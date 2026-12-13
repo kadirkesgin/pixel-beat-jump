@@ -12,7 +12,8 @@
   "keep_vars": true,
   "vars": {
     "PADDLE_MODE": "live",
-    "PADDLE_CLIENT_TOKEN": "live_9644d1d6d795737194fecab3486"
+    "PADDLE_CLIENT_TOKEN": "live_9644d1d6d795737194fecab3486",
+    "ADSENSE_CLIENT_ID": "ca-pub-6504052384002004"
   },
   "observability": {
     "enabled": true,

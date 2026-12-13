@@ -18,19 +18,23 @@
         if (!/^ca-pub-\d{16}$/.test(client || '')) return;
 
         window.adsbygoogle = window.adsbygoogle || [];
-        window.adBreak = window.adConfig = options => window.adsbygoogle.push(options);
+        if (typeof window.adBreak !== 'function') {
+          window.adBreak = window.adConfig = options => window.adsbygoogle.push(options);
+        }
         window.adConfig({
           preloadAdBreaks: 'on',
           onReady: () => { this.ready = true; },
         });
 
-        const script = document.createElement('script');
-        script.async = true;
-        script.crossOrigin = 'anonymous';
-        script.dataset.adClient = client;
-        script.dataset.adFrequencyHint = '30s';
-        script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${client}`;
-        document.head.appendChild(script);
+        if (!document.querySelector('script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]')) {
+          const script = document.createElement('script');
+          script.async = true;
+          script.crossOrigin = 'anonymous';
+          script.dataset.adClient = client;
+          script.dataset.adFrequencyHint = '30s';
+          script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${client}`;
+          document.head.appendChild(script);
+        }
       } catch {
         // Offline play and the shop remain available if ads cannot initialize.
       }
