@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PIXEL BEAT JUMP — BiBLoX 8-Bit Ritim Oyunu</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="theme-color" content="#ff6ec7">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+  <header class="arcade-header">
+    <div class="brand">
+      <span class="brand-badge" aria-hidden="true">BiBLoX</span>
+      <h1 class="brand-title">PIXEL BEAT <span>JUMP</span></h1>
+    </div>
+
+    <div class="wallet-strip" aria-label="Oyuncu cüzdanı">
+      <span class="wallet-pill wallet-pill--points" title="Kazanılan oyun puanları">
+        ★ <strong id="walletPoints">0</strong> PUAN
+      </span>
+      <span class="wallet-pill wallet-pill--gold" title="Toplanan toplam altın">
+        ● <strong id="walletGold">0</strong> GOLD
+      </span>
+      <span class="wallet-pill wallet-pill--vip" id="walletVipBadge" hidden>VIP</span>
+    </div>
+
+    <div class="header-actions" role="toolbar" aria-label="Oyun kontrolleri">
+      <button type="button" id="btnShop" class="px-btn px-btn--pink">♫ MÜZİK MAĞAZASI</button>
+      <button type="button" id="btnInstallApp" class="px-btn">📲 TELEFONA EKLE</button>
+      <button type="button" id="btnPause" class="px-btn" disabled>DURAKLAT</button>
+      <button type="button" id="btnRestart" class="px-btn">YENİDEN</button>
+      <button type="button" id="btnMute" class="px-btn" aria-pressed="false">SES: AÇIK</button>
+      <button type="button" id="btnHelp" class="px-btn">?</button>
+      <button type="button" id="btnSettings" class="px-btn">AYARLAR</button>
+    </div>
+  </header>
+
+  <!-- Stripe Payment Confirmation Banner -->
+  <div id="paymentBanner" class="payment-banner" role="status" aria-live="polite" hidden>
+    <span id="paymentBannerText">✓ Ödeme tamamlandı!</span>
+    <button type="button" id="btnBannerClose" class="px-btn px-btn--mini">TAMAM</button>
+  </div>
+
+  <main class="stage-main">
+    <div class="cabinet">
+      <div class="screen-frame scanlines" id="screenFrame">
+        <canvas
+          id="gameCanvas"
+          width="640"
+          height="360"
+          aria-label="PIXEL BEAT JUMP 8-bit ritim platform oyun alanı"
+        ></canvas>
+
+        <!-- Start Overlay -->
+        <div class="screen-overlay" id="startOverlay">
+          <div class="overlay-card">
+            <p class="overlay-kicker">BiBLoX ARCADE · %100 ÖZGÜN 8-BİT RİTİM OYUNU</p>
+            <h2 class="overlay-logo" id="overlayTrackTitle">STARLIGHT HOP</h2>
+
+            <div class="active-track-banner" id="activeTrackBanner">
+              <span class="track-dot" id="activeTrackDot" aria-hidden="true"></span>
+              <span id="activeTrackMeta">STARLIGHT HOP · 138 BPM · NORMAL</span>
+              <button type="button" id="btnOverlayShop" class="px-btn px-btn--mini">ŞARKI SEÇ</button>
+            </div>
+
+            <p class="overlay-sub">
+              <strong>NOVA · LUNA · KAI · ZARA</strong> ile canlı müzik notalarında zıplayarak melodiyi SEN çal!
+              <strong>PUAN</strong> biriktirip yeni hit şarkılar aç ya da <strong>Stripe</strong> ile anında satın al.
+            </p>
+
+            <div class="mode-pills" role="group" aria-label="Oyun modu seçimi">
+              <button type="button" class="px-btn mode-btn" data-mode="rhythm" aria-pressed="true">
+                NORMAL (HYPE BAR)
+              </button>
+              <button type="button" class="px-btn mode-btn" data-mode="arcade" aria-pressed="false">
+                ZOR (3 CAN)
+              </button>
+              <button type="button" class="px-btn mode-btn" data-mode="autoplay" aria-pressed="false">
+                İZLE (AUTO)
+              </button>
+            </div>
+
+            <div class="overlay-cta-row">
+              <button type="button" id="btnPlay" class="px-btn px-btn--pink px-btn--large">
+                HEMEN OYNA!
+              </button>
+              <button type="button" id="btnPlayIntro" class="px-btn px-btn--large">
+                İNTRO İLE BAŞLA
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Music Timeline -->
+      <div class="timeline-row" aria-label="Şarkı ilerlemesi">
+        <span class="time-code" id="timeCurrent">0:00</span>
+        <div class="progress-track" role="progressbar" aria-label="Şarkı ilerleme çubuğu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBar">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <span class="time-code" id="timeTotal">1:42</span>
+      </div>
+
+      <!-- Section Practice & Controls -->
+      <div class="control-deck">
+        <div class="deck-group">
+          <label class="deck-label" for="sectionSelect">SAHNE:</label>
+          <select id="sectionSelect" class="px-select"></select>
+          <button type="button" id="btnJumpSection" class="px-btn">SAHNEYE GİT</button>
+        </div>
+
+        <div class="key-hints" aria-label="Klavye kısayolları">
+          <span><kbd>←</kbd> <kbd>→</kbd> Hareket</span>
+          <span><kbd>SPACE</kbd> / <kbd>↑</kbd> Zıpla (x2)</span>
+          <span><kbd>↓</kbd> Hızlı İn</span>
+          <span><kbd>P</kbd> Duraklat</span>
+        </div>
+      </div>
+
+      <!-- Large Touch / Mouse Arcade Buttons -->
+      <div class="touch-bar">
+        <button type="button" id="btnTouchLeft" class="px-btn touch-move-btn" aria-label="Sola git">◀</button>
+        <button type="button" id="btnTouchRight" class="px-btn touch-move-btn" aria-label="Sağa git">▶</button>
+        <button type="button" id="btnTouchJump" class="px-btn px-btn--pink touch-jump-btn">
+          ▲ ZIPLA / NOTA ÇAL (SPACE)
+        </button>
+        <button type="button" id="btnTouchDrop" class="px-btn touch-drop-btn">
+          ▼ HIZLI İN
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <footer class="arcade-footer">
+    © 2026 BiBLoX Arcade · PIXEL BEAT JUMP · Özgün 8-Bit Müzik &amp; Stripe Güvenli Ödeme
+  </footer>
+
+  <div id="srAnnouncer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- MUSIC STORE & STRIPE MONETIZATION DIALOG -->
+  <dialog id="shopDialog" class="arcade-dialog arcade-dialog--wide" closedby="any" aria-labelledby="shopTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="shopTitle">♫ MÜZİK MAĞAZASI &amp; STRIPE STORE</h1>
+        <form method="dialog">
+          <button type="submit" class="px-btn" value="close" aria-label="Mağazayı kapat">X</button>
+        </form>
+      </div>
+
+      <div class="shop-balance-bar">
+        <span>BAKİYEN: <strong id="shopPointsVal">0</strong> PUAN · <strong id="shopGoldVal">0</strong> GOLD</span>
+        <span class="shop-status-msg" id="shopToast" aria-live="polite"></span>
+      </div>
+
+      <div class="shop-tabs" role="tablist" aria-label="Mağaza kategorileri">
+        <button type="button" class="px-btn shop-tab" data-tab="tracks" role="tab" aria-selected="true">
+          ♫ 8-BİT ŞARKILAR (5)
+        </button>
+        <button type="button" class="px-btn shop-tab" data-tab="packs" role="tab" aria-selected="false">
+          ★ VIP &amp; PUAN PAKETLERİ
+        </button>
+        <button type="button" class="px-btn shop-tab" data-tab="studio" role="tab" aria-selected="false">
+          ♪ DJ STUDIO (ÖZEL MP3)
+        </button>
+      </div>
+
+      <div id="shopPanelTracks" class="shop-grid" role="tabpanel"></div>
+      <div id="shopPanelPacks" class="shop-grid" role="tabpanel" hidden></div>
+
+      <div id="shopPanelStudio" class="studio-panel" role="tabpanel" hidden>
+        <p class="studio-desc">
+          Telefonundaki veya bilgisayarındaki herhangi bir <strong>.MP3</strong> / <strong>.WAV</strong> şarkıyı seç;
+          oyun BPM hızını otomatik analiz edip sana özel oynanabilir 8-bit ritim parkuru oluştursun!
+          <em>(Dosyan sadece kendi cihazında işlenir, sunucuya yüklenmez.)</em>
+        </p>
+        <div id="studioLockedBox" class="studio-box">
+          <p class="studio-lock-text">🔒 DJ Studio özelliği <strong>VIP ALL-ACCESS PASS</strong> ile açılır.</p>
+          <button type="button" id="btnStudioBuyVip" class="px-btn px-btn--pink">
+            💳 VIP PASS AL (₺349,90) — TÜM ŞARKILAR + DJ STUDIO
+          </button>
+        </div>
+        <div id="studioUnlockedBox" class="studio-box" hidden>
+          <label for="customAudioInput" class="px-btn px-btn--pink studio-upload-label">
+            ♫ MP3 / WAV DOSYASI SEÇ VE OYNA
+          </label>
+          <input id="customAudioInput" type="file" accept="audio/*" class="visually-hidden">
+          <p id="studioStatus" class="studio-status"></p>
+        </div>
+      </div>
+
+      <form method="dialog" class="dialog-actions">
+        <button type="submit" class="px-btn" value="close">KAPAT</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- REAL STRIPE CHECKOUT REDIRECT DIALOG -->
+  <dialog id="checkoutDialog" class="arcade-dialog" closedby="any" aria-labelledby="checkoutTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="checkoutTitle">STRIPE GÜVENLİ ÖDEME</h1>
+        <form method="dialog">
+          <button type="submit" class="px-btn" value="cancel" aria-label="İptal">X</button>
+        </form>
+      </div>
+
+      <div class="checkout-summary">
+        <span class="checkout-badge" id="checkoutBadge">POWERED BY STRIPE</span>
+        <h2 class="checkout-item-name" id="checkoutItemTitle">NEON RUSH</h2>
+        <p class="checkout-item-desc" id="checkoutItemDesc"></p>
+        <p class="checkout-price" id="checkoutPrice">₺49,90</p>
+      </div>
+
+      <p class="stripe-trust-box">
+        <strong>🔒 Stripe Güvenli Ödeme Sayfası:</strong> Butona bastığında doğrudan <strong>BiBLoX Stripe Checkout</strong>
+        sayfasına yönlendirilirsin (Kredi/Banka Kartı · Apple Pay · Google Pay · İndirim Kodu destekli).
+        Ödeme tamamlandığında otomatik olarak oyuna dönüp ürünün anında açılır!<br><br>
+        <em>Test modu aktifken kart numarası olarak <code>4242 4242 4242 4242</code> ile deneyebilirsin.</em>
+      </p>
+
+      <div class="dialog-actions">
+        <button type="button" id="btnCheckoutCancel" class="px-btn">İPTAL</button>
+        <button type="button" id="btnCheckoutConfirm" class="px-btn px-btn--pink" autofocus>
+          💳 STRIPE İLE ÖDE
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- PWA Add to Home Screen Modal -->
+  <dialog id="installDialog" class="arcade-dialog" closedby="any" aria-labelledby="installTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="installTitle">📲 TELEFONA UYGULAMA GİBİ EKLE</h1>
+        <form method="dialog">
+          <button type="submit" class="px-btn" value="close" aria-label="Kapat">X</button>
+        </form>
+      </div>
+      <ul class="dialog-list">
+        <li><strong>Android (Chrome — Family Link Engeli Yok!):</strong> Sağ üstteki <strong>⋮</strong> menüsüne dokun → <strong>"Uygulamayı yükle"</strong> veya <strong>"Ana ekrana ekle"</strong> seç.</li>
+        <li><strong>iPhone / iPad (Safari):</strong> Alttaki <strong>Paylaş (↑)</strong> butonuna dokun → <strong>"Ana Ekrana Ekle"</strong> seç.</li>
+        <li>Özel piksel-art ikonuyla ana ekrana yerleşir, tam ekran açılır ve internet yokken bile çalışır!</li>
+      </ul>
+      <form method="dialog" class="dialog-actions">
+        <button type="submit" class="px-btn px-btn--pink" value="ok" autofocus>TAMAM</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- How to Play Modal -->
+  <dialog id="helpDialog" class="arcade-dialog" closedby="any" aria-labelledby="helpTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="helpTitle">NASIL OYNANIR?</h1>
+        <form method="dialog">
+          <button type="submit" class="px-btn" value="close" aria-label="Kapat">X</button>
+        </form>
+      </div>
+      <ul class="dialog-list">
+        <li><strong>Canlı Nota Platformları:</strong> Her platform şarkının gerçek bir müzik notasıdır (<code>♪E5</code>, <code>♪A5</code>...). Üstüne bastığında gerçek notayı SEN çalarsın!</li>
+        <li><strong>Kontroller:</strong> <kbd>←</kbd>/<kbd>→</kbd> hareket · <kbd>SPACE</kbd>/<kbd>↑</kbd> (veya ekrana dokun) zıplama + çift zıplama · <kbd>↓</kbd> hızlı inme.</li>
+        <li><strong>4 Üye Bayrak Yarışı:</strong> <strong>NOVA, LUNA, KAI, ZARA</strong> imza renkleriyle sırayla sahneye çıkar; nakarat lazer engellerinde 4'ü birlikte zıplar!</li>
+        <li><strong>Mağaza &amp; VIP:</strong> Oynadıkça puan toplayıp kilitli şarkıları açabilir veya <strong>Stripe</strong> ile anında satın alabilirsin.</li>
+      </ul>
+      <form method="dialog" class="dialog-actions">
+        <button type="submit" class="px-btn px-btn--pink" value="ok" autofocus>ANLADIM!</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Settings Modal -->
+  <dialog id="settingsDialog" class="arcade-dialog" closedby="any" aria-labelledby="settingsTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="settingsTitle">AYARLAR</h1>
+        <form method="dialog">
+          <button type="submit" class="px-btn" value="close" aria-label="Kapat">X</button>
+        </form>
+      </div>
+      <div>
+        <div class="setting-row">
+          <label for="optMusicVol">Müzik Sesi</label>
+          <input id="optMusicVol" type="range" min="0" max="100" value="85">
+        </div>
+        <div class="setting-row">
+          <label for="optSfxVol">8-Bit Nota &amp; Efekt Sesi</label>
+          <input id="optSfxVol" type="range" min="0" max="100" value="80">
+        </div>
+        <div class="setting-row">
+          <label for="optScanlines">Retro CRT Çizgileri</label>
+          <input id="optScanlines" type="checkbox" checked>
+        </div>
+        <div class="setting-row">
+          <label for="optCameraFx">Eğik Kamera &amp; Ekran Sarsıntısı</label>
+          <input id="optCameraFx" type="checkbox" checked>
+        </div>
+        <div class="setting-row">
+          <label for="optInteractiveNotes">Canlı Nota Çalma (Guitar Hero Modu)</label>
+          <input id="optInteractiveNotes" type="checkbox" checked>
+        </div>
+        <div class="setting-row">
+          <label for="optJumpGuide">Ritim Zıplama Yayı Kılavuzu</label>
+          <input id="optJumpGuide" type="checkbox" checked>
+        </div>
+        <div class="setting-row">
+          <span>Yerel Cüzdan &amp; Test Verileri</span>
+          <button type="button" id="btnResetWallet" class="px-btn px-btn--mini">SIFIRLA</button>
+        </div>
+      </div>
+      <form method="dialog" class="dialog-actions">
+        <button type="submit" class="px-btn px-btn--pink" value="save" autofocus>TAMAM</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Results Modal -->
+  <dialog id="resultsDialog" class="arcade-dialog" closedby="any" aria-labelledby="resultsTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="resultsTitle">SAHNE TAMAMLANDI!</h1>
+        <form method="dialog">
+          <button type="submit" class="px-btn" value="close" aria-label="Kapat">X</button>
+        </form>
+      </div>
+      <p class="result-grade" id="resGrade">S+</p>
+      <p class="reward-banner" id="resRewardBanner">+0 PUAN CÜZDANA EKLENDİ!</p>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <span class="stat-label">SCORE</span>
+          <span class="stat-val" id="resScore">00000</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">GOLD</span>
+          <span class="stat-val" id="resGold">000</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">MAX COMBO</span>
+          <span class="stat-val" id="resCombo">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">İSABET</span>
+          <span class="stat-val" id="resAcc">100%</span>
+        </div>
+      </div>
+      <form method="dialog" class="dialog-actions">
+        <button type="submit" class="px-btn" value="shop">♫ MAĞAZA</button>
+        <button type="submit" class="px-btn" value="menu">MENÜ</button>
+        <button type="submit" class="px-btn px-btn--pink" value="replay" autofocus>TEKRAR OYNA</button>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="tracks.js?v=1"></script>
+  <script src="store.js?v=1"></script>
+  <script src="audio.js?v=1"></script>
+  <script src="sprites.js?v=1"></script>
+  <script src="game.js?v=1"></script>
+  <script src="pwa.js?v=1"></script>
+</body>
+</html>
