@@ -1,4 +1,6 @@
-// PIXEL BEAT JUMP - Hardened Cloudflare Worker (Security Headers, Anti-Cheat Payment Verify & Replay-Protected Webhooks)
+import { DurableObject } from 'cloudflare:workers';
+
+// PIXEL BEAT JUMP - Hardened Cloudflare Worker (Security Headers, Anti-Cheat Payment Verify, Global Leaderboard DO & Analytics DO)
 // Secrets (set in Cloudflare Dashboard -> Worker -> Settings -> Variables & Secrets — NEVER hardcode!):
 //   LEMON_SQUEEZY_API_KEY         (verifies Lemon Squeezy paid orders)
 //   LEMON_SQUEEZY_WEBHOOK_SECRET  (HMAC-SHA256 X-Signature on /api/webhook/lemonsqueezy)
@@ -319,6 +321,15 @@ export default {
       if (p === '/api/webhook/stripe' && request.method === 'POST') {
         return await handleStripeWebhook(request, env);
       }
+      if (p === '/api/leaderboard' && (request.method === 'GET' || request.method === 'POST')) {
+        return await handleLeaderboardRequest(request, url, env);
+      }
+      if (p === '/api/analytics/event' && request.method === 'POST') {
+        return await handleAnalyticsEvent(request, url, env);
+      }
+      if (p === '/api/analytics/summary' && request.method === 'GET') {
+        return await handleAnalyticsSummary(request, url, env);
+      }
     } catch (err) {
       console.error(JSON.stringify({
         event: 'api_error',
@@ -331,3 +342,278 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
+
+// === Global Weekly Leaderboard & Funnel Analytics (SQLite Durable Objects) ===
+const OFFICIAL_TRACK_IDS = new Set(['starlight-hop', 'neon-rush', 'venom-pulse', 'classic-bit', 'hyper-bounce']);
+const ALLOWED_GRADES = new Set(['C', 'B', 'A', 'S', 'S+']);
+const ALLOWED_SKINS = new Set(['skin-classic', 'skin-cyber', 'skin-gold']);
+const ALLOWED_ANALYTICS_EVENTS = new Set([
+  'page_view', 'game_start', 'game_finish', 'shop_open', 'checkout_click',
+  'purchase_complete', 'daily_claim', 'mp3_upload', 'mp_room_create', 'share_click', 'ad_reward',
+]);
+
+function isoWeekKey(date = new Date()) {
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+function utcDayKey(offsetDays = 0) {
+  const d = new Date(Date.now() - offsetDays * 86400000);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+
+async function constantTimeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(a));
+  return crypto.subtle.verify('HMAC', key, sig, enc.encode(b));
+}
+
+export class LeaderboardDO extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS scores (
+          player_key TEXT PRIMARY KEY,
+          player_name TEXT NOT NULL,
+          score INTEGER NOT NULL,
+          lap INTEGER NOT NULL,
+          acc INTEGER NOT NULL,
+          grade TEXT NOT NULL,
+          skin TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_scores_rank ON scores (score DESC, updated_at ASC);
+      `);
+    });
+  }
+
+  async submitScore({ playerKey, playerName, score, lap, acc, grade, skin }) {
+    const now = Date.now();
+    const existing = this.ctx.storage.sql.exec(
+      'SELECT score, updated_at FROM scores WHERE player_key = ?',
+      playerKey
+    ).toArray()[0];
+
+    let bestScore = score;
+    let isNewBest = false;
+    let rateLimited = false;
+
+    if (existing && now - Number(existing.updated_at) < 5000) {
+      bestScore = Math.max(Number(existing.score), score);
+      rateLimited = true;
+    } else if (!existing || score > Number(existing.score)) {
+      this.ctx.storage.sql.exec(
+        `INSERT INTO scores (player_key, player_name, score, lap, acc, grade, skin, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(player_key) DO UPDATE SET
+           player_name = excluded.player_name,
+           score = excluded.score,
+           lap = excluded.lap,
+           acc = excluded.acc,
+           grade = excluded.grade,
+           skin = excluded.skin,
+           updated_at = excluded.updated_at`,
+        playerKey, playerName, score, lap, acc, grade, skin, now
+      );
+      bestScore = score;
+      isNewBest = true;
+    } else {
+      bestScore = Number(existing.score);
+      this.ctx.storage.sql.exec(
+        'UPDATE scores SET player_name = ?, skin = ?, updated_at = ? WHERE player_key = ?',
+        playerName, skin, now, playerKey
+      );
+    }
+
+    const rankRow = this.ctx.storage.sql.exec(
+      'SELECT COUNT(*) + 1 AS rank FROM scores WHERE score > ?',
+      bestScore
+    ).one();
+    return {
+      ok: true,
+      rank: Number(rankRow.rank) || 1,
+      bestScore,
+      isNewBest,
+      rateLimited,
+    };
+  }
+
+  async getTop(limit = 20) {
+    const cleanLimit = Math.max(1, Math.min(20, Math.floor(Number(limit) || 20)));
+    const rows = this.ctx.storage.sql.exec(
+      'SELECT player_name AS name, score, lap, acc, grade, skin, updated_at AS updatedAt FROM scores ORDER BY score DESC, updated_at ASC LIMIT ?',
+      cleanLimit
+    ).toArray();
+    return rows.map((r, i) => ({
+      rank: i + 1,
+      name: r.name,
+      score: Number(r.score),
+      lap: Number(r.lap),
+      acc: Number(r.acc),
+      grade: r.grade,
+      skin: r.skin,
+      updatedAt: Number(r.updatedAt),
+    }));
+  }
+}
+
+export class AnalyticsDO extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS events (
+          event_name TEXT NOT NULL,
+          label TEXT NOT NULL,
+          count INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (event_name, label)
+        );
+      `);
+    });
+  }
+
+  async track(eventName, label = '') {
+    this.ctx.storage.sql.exec(
+      `INSERT INTO events (event_name, label, count) VALUES (?, ?, 1)
+       ON CONFLICT(event_name, label) DO UPDATE SET count = count + 1`,
+      eventName, label
+    );
+  }
+
+  async summary() {
+    const rows = this.ctx.storage.sql.exec(
+      'SELECT event_name, label, count FROM events ORDER BY count DESC LIMIT 100'
+    ).toArray();
+    const totals = {};
+    for (const r of rows) {
+      totals[r.event_name] = (totals[r.event_name] || 0) + Number(r.count);
+    }
+    return { totals, breakdown: rows };
+  }
+}
+
+async function handleLeaderboardRequest(request, url, env) {
+  if (!env.LEADERBOARD) {
+    return jsonResponse({ error: 'Leaderboard binding unavailable' }, 503);
+  }
+  const week = isoWeekKey();
+
+  if (request.method === 'GET') {
+    const track = String(url.searchParams.get('track') || 'starlight-hop').trim();
+    if (!OFFICIAL_TRACK_IDS.has(track)) {
+      return jsonResponse({ error: 'Unknown track' }, 400);
+    }
+    const stub = env.LEADERBOARD.getByName(`${track}:${week}`);
+    const entries = await stub.getTop(20);
+    return jsonResponse({ ok: true, trackId: track, week, entries });
+  }
+
+  if (request.headers.get('origin') !== url.origin) {
+    return jsonResponse({ error: 'Invalid origin' }, 403);
+  }
+  const bytes = await readBoundedBytes(request, 1024);
+  if (!bytes) return jsonResponse({ error: 'Payload too large' }, 413);
+
+  let body;
+  try {
+    body = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON' }, 400);
+  }
+
+  const trackId = String(body && body.trackId || '').trim();
+  const isAuto = Boolean(body && body.auto === true);
+  const score = Math.floor(Number(body && body.score));
+  const lap = Math.floor(Number(body && body.lap) || 1);
+  const acc = Math.floor(Number(body && body.acc) || 0);
+  const grade = String(body && body.grade || 'C').trim();
+  const skin = ALLOWED_SKINS.has(body && body.skin) ? body.skin : 'skin-classic';
+  const playerKey = String(body && body.playerKey || '').trim();
+  const playerName = String(body && body.playerName || '')
+    .replace(/[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ _-]/g, '')
+    .trim()
+    .slice(0, 16);
+
+  if (
+    !OFFICIAL_TRACK_IDS.has(trackId) ||
+    isAuto ||
+    !Number.isFinite(score) || score < 1 || score > 5000000 ||
+    !Number.isFinite(lap) || lap < 1 || lap > 50 ||
+    score > lap * 120000 ||
+    !Number.isFinite(acc) || acc < 0 || acc > 100 ||
+    !ALLOWED_GRADES.has(grade) ||
+    !/^[a-zA-Z0-9_:-]{4,48}$/.test(playerKey) ||
+    playerName.length < 2
+  ) {
+    return jsonResponse({ error: 'Invalid leaderboard entry' }, 400);
+  }
+
+  const stub = env.LEADERBOARD.getByName(`${trackId}:${week}`);
+  const result = await stub.submitScore({ playerKey, playerName, score, lap, acc, grade, skin });
+  return jsonResponse({ trackId, week, ...result });
+}
+
+async function handleAnalyticsEvent(request, url, env) {
+  if (request.headers.get('origin') !== url.origin) {
+    return jsonResponse({ error: 'Invalid origin' }, 403);
+  }
+  const bytes = await readBoundedBytes(request, 512);
+  if (!bytes) return jsonResponse({ error: 'Payload too large' }, 413);
+
+  let body;
+  try {
+    body = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON' }, 400);
+  }
+
+  const type = String(body && body.event || '').trim();
+  if (!ALLOWED_ANALYTICS_EVENTS.has(type)) {
+    return jsonResponse({ error: 'Unknown event' }, 400);
+  }
+  const label = String(body && body.label || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 32);
+  const day = utcDayKey(0);
+
+  console.log(JSON.stringify({ event: 'analytics', type, label, day }));
+  if (env.ANALYTICS) {
+    try {
+      await env.ANALYTICS.getByName(`day:${day}`).track(type, label);
+    } catch {
+      // Never block user experience if analytics write hits quota
+    }
+  }
+  return jsonResponse({ ok: true });
+}
+
+async function handleAnalyticsSummary(request, url, env) {
+  if (!env.ANALYTICS_ADMIN_KEY) {
+    return new Response('Not Found', { status: 404, headers: { 'x-content-type-options': 'nosniff' } });
+  }
+  const auth = request.headers.get('authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const valid = await constantTimeEqual(token, String(env.ANALYTICS_ADMIN_KEY));
+  if (!valid) {
+    return jsonResponse({ error: 'Unauthorized' }, 401);
+  }
+  if (!env.ANALYTICS) {
+    return jsonResponse({ error: 'Analytics binding unavailable' }, 503);
+  }
+  const count = Math.max(1, Math.min(14, Math.floor(Number(url.searchParams.get('days')) || 7)));
+  const days = await Promise.all(
+    Array.from({ length: count }, async (_, idx) => {
+      const day = utcDayKey(idx);
+      const data = await env.ANALYTICS.getByName(`day:${day}`).summary();
+      return { day, ...data };
+    })
+  );
+  return jsonResponse({ ok: true, days });
+}

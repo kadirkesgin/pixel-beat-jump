@@ -10,6 +10,22 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
+  function yesterdayKey() {
+    const now = new Date();
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  const DAILY_REWARDS = [
+    { day: 1, kind: 'points', amount: 500, icon: '★', labelTr: '+500 PUAN', labelEn: '+500 PTS' },
+    { day: 2, kind: 'points', amount: 1000, icon: '★', labelTr: '+1.000 PUAN', labelEn: '+1,000 PTS' },
+    { day: 3, kind: 'booster', booster: 'shield', amount: 1, icon: '🛡️', labelTr: '1x KALKAN', labelEn: '1x SHIELD' },
+    { day: 4, kind: 'points', amount: 1500, icon: '★', labelTr: '+1.500 PUAN', labelEn: '+1,500 PTS' },
+    { day: 5, kind: 'booster', booster: 'magnet', amount: 1, icon: '🧲', labelTr: '1x MIKNATIS', labelEn: '1x MAGNET' },
+    { day: 6, kind: 'booster', booster: 'double', amount: 1, icon: '⚡', labelTr: '1x 2x BOOST', labelEn: '1x 2x BOOST' },
+    { day: 7, kind: 'mega', points: 3500, mp3: 1, icon: '👑', labelTr: '+3.500 + 1 MP3', labelEn: '+3.5K + 1 MP3' },
+  ];
+
   function randomSaltHex() {
     const b = new Uint8Array(16);
     if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(b);
@@ -64,6 +80,8 @@
       selectedTrackId: 'starlight-hop',
       bestScores: {},
       bestLap: 1,
+      clientId: randomSaltHex(),
+      dailyStreak: { count: 0, lastClaimDate: null },
       processedSessions: [],
       purchases: [],
     };
@@ -87,6 +105,15 @@
       },
       bestScores: parsed.bestScores && typeof parsed.bestScores === 'object' ? parsed.bestScores : {},
       bestLap: Math.max(1, Number(parsed.bestLap) || 1),
+      clientId: typeof parsed.clientId === 'string' && /^[0-9a-f]{16,64}$/i.test(parsed.clientId)
+        ? parsed.clientId
+        : base.clientId,
+      dailyStreak: parsed.dailyStreak && typeof parsed.dailyStreak === 'object'
+        ? {
+            count: Math.max(0, Math.min(7, Math.floor(Number(parsed.dailyStreak.count) || 0))),
+            lastClaimDate: typeof parsed.dailyStreak.lastClaimDate === 'string' ? parsed.dailyStreak.lastClaimDate : null,
+          }
+        : base.dailyStreak,
       processedSessions: Array.isArray(parsed.processedSessions) ? parsed.processedSessions : [],
       purchases: Array.isArray(parsed.purchases) ? parsed.purchases : [],
     };
@@ -126,6 +153,10 @@
       },
       bestLap: Math.max(a.bestLap || 1, b.bestLap || 1),
       bestScores: { ...a.bestScores, ...b.bestScores },
+      clientId: a.clientId || b.clientId,
+      dailyStreak: (b.dailyStreak && b.dailyStreak.lastClaimDate && (!a.dailyStreak || !a.dailyStreak.lastClaimDate || b.dailyStreak.lastClaimDate >= a.dailyStreak.lastClaimDate))
+        ? b.dailyStreak
+        : a.dailyStreak,
       processedSessions: Array.from(new Set([...a.processedSessions, ...b.processedSessions])).slice(-50),
       purchases: [...a.purchases, ...b.purchases].slice(-80),
       boostersMigratedV6: true,
@@ -721,6 +752,56 @@
 
     consumeStripeReturnFromUrl() {
       return null;
+    }
+
+    getLeaderboardPlayerKey() {
+      const user = this.getCurrentUser();
+      if (user && user.username) return `u:${user.username}`;
+      return `g:${this.state.clientId}`;
+    }
+
+    getDailyStreakStatus() {
+      const today = todayKey();
+      const yesterday = yesterdayKey();
+      const st = this.state.dailyStreak || { count: 0, lastClaimDate: null };
+      const count = Math.max(0, Math.min(7, Math.floor(Number(st.count) || 0)));
+      const last = st.lastClaimDate || null;
+      const claimedToday = last === today;
+      const continuing = last === yesterday;
+      const nextDay = claimedToday
+        ? Math.min(7, Math.max(1, count))
+        : (continuing ? (count % 7) + 1 : 1);
+      const streakCount = claimedToday ? count : (continuing ? count : 0);
+      return {
+        rewards: DAILY_REWARDS,
+        claimedToday,
+        canClaim: !claimedToday,
+        streakCount,
+        nextDay,
+      };
+    }
+
+    claimDailyReward() {
+      const status = this.getDailyStreakStatus();
+      if (status.claimedToday) {
+        return { ok: false, already: true };
+      }
+      const nextDay = status.nextDay;
+      const reward = DAILY_REWARDS.find((r) => r.day === nextDay) || DAILY_REWARDS[0];
+      this.state.dailyStreak = { count: nextDay, lastClaimDate: todayKey() };
+      this._ensureToday();
+
+      if (reward.kind === 'points') {
+        this.state.points += reward.amount;
+      } else if (reward.kind === 'booster') {
+        this.state.boosters[reward.booster] = (this.state.boosters[reward.booster] || 0) + reward.amount;
+      } else if (reward.kind === 'mega') {
+        this.state.points += reward.points;
+        this.state.dailyMp3Bonus = (this.state.dailyMp3Bonus || 0) + reward.mp3;
+      }
+
+      this._save();
+      return { ok: true, day: nextDay, reward };
     }
 
     resetAll() {

@@ -1265,3 +1265,114 @@ dialog.arcade-dialog::backdrop {
     transition: none;
   }
 }
+
+/* Daily Streak & Global Leaderboard */
+@keyframes pbDailyPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 62, 168, 0.7); }
+  50% { box-shadow: 0 0 0 6px rgba(255, 62, 168, 0); }
+}
+.px-btn--pulse {
+  animation: pbDailyPulse 1.6s ease-in-out infinite;
+}
+
+.rank-banner {
+  margin: 0;
+  padding: 0.45rem 0.65rem;
+  border: 2px solid #5ceeff;
+  background: rgba(92, 238, 255, 0.1);
+  color: #5ceeff;
+  font-family: var(--font-pixel);
+  font-size: 0.65rem;
+  text-align: center;
+}
+
+.lb-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lb-week-badge {
+  font-family: var(--font-pixel);
+  font-size: 0.62rem;
+  color: var(--gold-accent);
+  border: 1px solid var(--gold-accent);
+  padding: 0.25rem 0.5rem;
+}
+
+.lb-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.lb-tab[aria-selected="true"] {
+  background: var(--pb-accent);
+  color: #0b0a1a;
+  border-color: var(--pb-accent);
+}
+
+.lb-status {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.lb-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  max-block-size: 320px;
+  overflow-y: auto;
+}
+
+.lb-row {
+  display: grid;
+  grid-template-columns: 2.6rem 1fr auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border-pixel);
+  background: rgba(15, 13, 31, 0.75);
+  font-size: 0.76rem;
+}
+
+.lb-row--top1 { border-color: #ffd24c; background: rgba(255, 210, 76, 0.12); }
+.lb-row--top2 { border-color: #c8d3e6; background: rgba(200, 211, 230, 0.08); }
+.lb-row--top3 { border-color: #ff9c5c; background: rgba(255, 156, 92, 0.08); }
+.lb-row--me { outline: 2px solid #5ceeff; }
+
+.lb-rank { font-family: var(--font-pixel); font-size: 0.68rem; color: var(--gold-accent); }
+.lb-name { font-weight: 700; color: var(--ink-white); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-meta { color: var(--ink-muted); font-size: 0.68rem; }
+.lb-score { font-family: var(--font-pixel); font-size: 0.68rem; color: #5ceeff; }
+
+.daily-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 0.55rem;
+}
+
+.daily-card {
+  display: grid;
+  gap: 0.3rem;
+  place-items: center;
+  text-align: center;
+  padding: 0.65rem 0.45rem;
+  border: 2px solid var(--border-pixel);
+  background: rgba(15, 13, 31, 0.8);
+}
+
+.daily-card--claimed { border-color: #3ce88b; background: rgba(60, 232, 139, 0.1); }
+.daily-card--today { border-color: var(--pb-accent); background: rgba(255, 62, 168, 0.16); box-shadow: 0 0 12px rgba(255, 62, 168, 0.25); }
+.daily-card--locked { opacity: 0.65; }
+
+.daily-day { font-family: var(--font-pixel); font-size: 0.58rem; color: var(--ink-muted); }
+.daily-icon { font-size: 1.35rem; line-height: 1.1; }
+.daily-val { font-family: var(--font-pixel); font-size: 0.58rem; color: var(--ink-white); }
+.daily-tag { font-size: 0.64rem; color: #3ce88b; font-weight: 700; }
+.daily-card--today .daily-tag { color: #ff9be0; }
+.daily-card--locked .daily-tag { color: var(--ink-muted); }

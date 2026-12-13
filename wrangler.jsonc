@@ -25,5 +25,14 @@
       "enabled": true,
       "head_sampling_rate": 0.1
     }
-  }
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "LEADERBOARD", "class_name": "LeaderboardDO" },
+      { "name": "ANALYTICS", "class_name": "AnalyticsDO" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["LeaderboardDO", "AnalyticsDO"] }
+  ]
 }

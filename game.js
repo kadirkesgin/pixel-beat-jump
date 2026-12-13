@@ -107,6 +107,8 @@
 
   const btnLang = document.getElementById('btnLang');
   const btnShop = document.getElementById('btnShop');
+  const btnLeaderboard = document.getElementById('btnLeaderboard');
+  const btnDailyReward = document.getElementById('btnDailyReward');
   const btnOverlayShop = document.getElementById('btnOverlayShop');
   const btnPlay = document.getElementById('btnPlay');
   const btnPlayIntro = document.getElementById('btnPlayIntro');
@@ -154,6 +156,17 @@
   const btnResWatchAd = document.getElementById('btnResWatchAd');
   const btnResShare = document.getElementById('btnResShare');
   const btnResWhatsapp = document.getElementById('btnResWhatsapp');
+  const btnResLeaderboard = document.getElementById('btnResLeaderboard');
+  const resRankBanner = document.getElementById('resRankBanner');
+  const leaderboardDialog = document.getElementById('leaderboardDialog');
+  const leaderboardWeekBadge = document.getElementById('leaderboardWeekBadge');
+  const lbTrackTabs = document.getElementById('lbTrackTabs');
+  const lbStatus = document.getElementById('lbStatus');
+  const lbList = document.getElementById('lbList');
+  const dailyRewardDialog = document.getElementById('dailyRewardDialog');
+  const dailyStreakSub = document.getElementById('dailyStreakSub');
+  const dailyRewardGrid = document.getElementById('dailyRewardGrid');
+  const btnClaimDaily = document.getElementById('btnClaimDaily');
   const btnWatchAd = document.getElementById('btnWatchAd');
   const mp3LimitDialog = document.getElementById('mp3LimitDialog');
   const btnLimitWatchAd = document.getElementById('btnLimitWatchAd');
@@ -263,6 +276,8 @@
     if (btnLang) btnLang.textContent = lang === 'tr' ? '🌐 TR' : '🌐 EN';
     if (btnMultiplayer) btnMultiplayer.textContent = I18n.t('btnMultiplayer');
     if (btnShop) btnShop.textContent = I18n.t('btnShop');
+    if (btnLeaderboard) btnLeaderboard.textContent = I18n.t('btnLeaderboard');
+    if (btnDailyReward) btnDailyReward.textContent = I18n.t('btnDailyReward');
     if (btnRestart) btnRestart.textContent = I18n.t('btnRestart');
     if (btnSettings) btnSettings.textContent = I18n.t('btnSettings');
     if (btnPause) btnPause.textContent = state === 'paused' ? I18n.t('btnResume') : I18n.t('btnPause');
@@ -333,6 +348,12 @@
     if (btnLogout) btnLogout.textContent = I18n.t('btnLogout');
     if (btnResShare) btnResShare.textContent = I18n.t('btnResShare');
     if (btnResWhatsapp) btnResWhatsapp.textContent = I18n.t('btnResWhatsapp');
+    if (btnResLeaderboard) btnResLeaderboard.textContent = I18n.t('btnResLeaderboard');
+    const lbTitle = document.getElementById('leaderboardTitle');
+    if (lbTitle) lbTitle.textContent = I18n.t('lbTitle');
+    const dailyTitle = document.getElementById('dailyRewardTitle');
+    if (dailyTitle) dailyTitle.textContent = I18n.t('dailyTitle');
+    if (dailyRewardDialog && dailyRewardDialog.open) renderDailyModal();
 
     document.querySelectorAll('.mp-tab').forEach((b) => {
       if (b.dataset.mpTab === 'online') b.textContent = I18n.t('mpTabOnline');
@@ -568,7 +589,26 @@
     showShopToast._timer = setTimeout(() => { shopToast.textContent = ''; }, 3500);
   }
 
+  function trackEvent(event, label = '') {
+    try {
+      if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+      fetch('/api/analytics/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event, label }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch {}
+  }
+
+  function refreshDailyBadge() {
+    if (!btnDailyReward || !store.getDailyStreakStatus) return;
+    const st = store.getDailyStreakStatus();
+    btnDailyReward.classList.toggle('px-btn--pulse', Boolean(st.canClaim));
+  }
+
   function renderWalletUI() {
+    refreshDailyBadge();
     const pts = store.getPoints();
     const gld = store.getTotalGold();
     const vip = store.isVip();
@@ -913,6 +953,7 @@
     switchShopTab(tabName);
     renderShop();
     if (!shopDialog.open) shopDialog.showModal();
+    trackEvent('shop_open', tabName);
   }
 
   function switchShopTab(tabName) {
@@ -1020,6 +1061,7 @@
           if (result.paid) {
             const granted = store.fulfillPaidItem(purchase.itemId, purchase.transactionId, { refresh: true });
             if (!granted.ok && !granted.duplicate) throw new Error('Purchase could not be saved');
+            trackEvent('purchase_complete', purchase.itemId);
             showPaymentBanner(granted.message);
           }
           localStorage.removeItem(key);
@@ -1057,6 +1099,7 @@
       return;
     }
     paddleOpening = true;
+    trackEvent('checkout_click', item.id);
     try {
       const paddle = await loadPaddleCheckout();
       const username = paddleUsername();
@@ -1208,6 +1251,7 @@
       store.consumeCustomMp3Play();
       loadTrack(customTrack);
       setUploadStatus(`✓ ${customTrack.title} (${customTrack.bpm} BPM) hazır!`);
+      trackEvent('mp3_upload', String(customTrack.bpm));
       audio.sfxUnlock();
       if (shopDialog.open) shopDialog.close();
       startGame(getDefaultPlayBeat());
@@ -1458,6 +1502,7 @@
     audio.setManualMode(gameMode !== 'autoplay');
     audio.start(startSec);
     announce(`${activeTrack.title} başladı!`);
+    trackEvent('game_start', activeTrack.id);
   }
 
   function togglePause() {
@@ -1602,6 +1647,27 @@
 
     if (!isGameOver) audio.sfxUnlock();
     announce(runUsedAuto ? rewardMsg : `Oyun bitti. ${earnedPoints} puan cüzdanına eklendi.`);
+    trackEvent('game_finish', activeTrack.id);
+
+    if (resRankBanner) {
+      resRankBanner.hidden = true;
+      resRankBanner.textContent = '';
+    }
+    const isOfficialTrack = Tracks.TRACKS.some((t) => t.id === activeTrack.id);
+    if (!runUsedAuto && isOfficialTrack && finalScoreInt > 0 && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      submitScoreToLeaderboard({
+        trackId: activeTrack.id,
+        playerKey: store.getLeaderboardPlayerKey(),
+        playerName: getDisplayName(),
+        score: finalScoreInt,
+        lap,
+        acc,
+        grade,
+        skin: store.getEquippedSkin(),
+        auto: false,
+      });
+    }
+
     if (!resultsDialog.open) resultsDialog.showModal();
   }
 
@@ -1619,6 +1685,7 @@
       onUnavailable: announceAdUnavailable,
       onReward: () => {
         store.grantRewardedPoints(350);
+        trackEvent('ad_reward', 'wallet');
         showPaymentBanner(I18n.t('rewardedPointsAdded'));
         renderWalletUI();
       },
@@ -1637,6 +1704,7 @@
           if (requestedRun !== runNumber || runUsedAuto || resultsAdClaimed) return;
           resultsAdClaimed = true;
           store.grantRewardedPoints(350);
+          trackEvent('ad_reward', 'results');
           audio.sfxUnlock();
           btnResWatchAd.disabled = true;
           btnResWatchAd.textContent = '✓ +350 BONUS PUAN EKLENDİ!';
@@ -1688,6 +1756,7 @@
   }
 
   btnResShare?.addEventListener('click', async () => {
+    trackEvent('share_click', 'native_or_copy');
     const { text, url } = buildChallengeSharePayload();
     if (typeof navigator.share === 'function') {
       try {
@@ -1707,8 +1776,164 @@
   });
 
   btnResWhatsapp?.addEventListener('click', () => {
+    trackEvent('share_click', 'whatsapp');
     const { text, url } = buildChallengeSharePayload();
     window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank', 'noopener,noreferrer');
+  });
+
+  // === 7-Day Daily Streak Modal ===
+  function renderDailyModal() {
+    if (!dailyRewardGrid) return;
+    const lang = I18n.getLang();
+    const st = store.getDailyStreakStatus();
+    if (dailyStreakSub) {
+      dailyStreakSub.innerHTML = I18n.t('dailyStreakText', st.streakCount);
+    }
+    dailyRewardGrid.replaceChildren();
+    for (const r of st.rewards) {
+      const card = document.createElement('div');
+      const isClaimed = st.claimedToday ? r.day <= st.nextDay : r.day < st.nextDay;
+      const isToday = !st.claimedToday && r.day === st.nextDay;
+      card.className = 'daily-card ' + (isClaimed ? 'daily-card--claimed' : (isToday ? 'daily-card--today' : 'daily-card--locked'));
+
+      const dayEl = document.createElement('span');
+      dayEl.className = 'daily-day';
+      dayEl.textContent = I18n.t('dailyDayLabel', r.day);
+
+      const iconEl = document.createElement('span');
+      iconEl.className = 'daily-icon';
+      iconEl.textContent = r.icon;
+
+      const valEl = document.createElement('span');
+      valEl.className = 'daily-val';
+      valEl.textContent = lang === 'en' ? r.labelEn : r.labelTr;
+
+      const tagEl = document.createElement('span');
+      tagEl.className = 'daily-tag';
+      tagEl.textContent = isClaimed ? I18n.t('dailyTagClaimed') : (isToday ? I18n.t('dailyTagToday') : I18n.t('dailyTagLocked'));
+
+      card.append(dayEl, iconEl, valEl, tagEl);
+      dailyRewardGrid.appendChild(card);
+    }
+    if (btnClaimDaily) {
+      btnClaimDaily.disabled = st.claimedToday;
+      btnClaimDaily.textContent = st.claimedToday ? I18n.t('dailyClaimedBtn') : I18n.t('dailyClaimBtn');
+    }
+  }
+
+  btnDailyReward?.addEventListener('click', () => {
+    if (state === 'playing') togglePause();
+    renderDailyModal();
+    if (dailyRewardDialog && !dailyRewardDialog.open) dailyRewardDialog.showModal();
+  });
+
+  btnClaimDaily?.addEventListener('click', () => {
+    const res = store.claimDailyReward();
+    if (!res.ok) return;
+    audio.sfxUnlock();
+    trackEvent('daily_claim', `day-${res.day}`);
+    renderWalletUI();
+    renderDailyModal();
+    const label = I18n.getLang() === 'en' ? res.reward.labelEn : res.reward.labelTr;
+    showPaymentBanner(I18n.t('dailyClaimToast', res.day, label));
+  });
+
+  // === Global Weekly Top 20 Leaderboard ===
+  let activeLbTrackId = 'starlight-hop';
+
+  async function submitScoreToLeaderboard(payload) {
+    try {
+      const resp = await fetch('/api/leaderboard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data && data.ok && data.rank && resRankBanner) {
+        resRankBanner.textContent = I18n.t('lbRankResult', data.rank, data.week || '');
+        resRankBanner.hidden = false;
+      }
+    } catch {}
+  }
+
+  function renderLeaderboardRows(entries) {
+    if (!lbList) return;
+    lbList.replaceChildren();
+    if (!entries || entries.length === 0) {
+      if (lbStatus) lbStatus.textContent = I18n.t('lbEmpty');
+      return;
+    }
+    if (lbStatus) lbStatus.textContent = '';
+    const myName = getDisplayName();
+    for (const entry of entries) {
+      const li = document.createElement('li');
+      const topCls = entry.rank <= 3 ? ` lb-row--top${entry.rank}` : '';
+      const meCls = entry.name === myName ? ' lb-row--me' : '';
+      li.className = `lb-row${topCls}${meCls}`;
+
+      const rankSpan = document.createElement('span');
+      rankSpan.className = 'lb-rank';
+      rankSpan.textContent = entry.rank === 1 ? '🥇' : (entry.rank === 2 ? '🥈' : (entry.rank === 3 ? '🥉' : `#${entry.rank}`));
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'lb-name';
+      const skinIcon = entry.skin === 'skin-gold' ? '👑 ' : (entry.skin === 'skin-cyber' ? '⚡ ' : '');
+      nameSpan.textContent = `${skinIcon}${entry.name}`;
+
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'lb-meta';
+      metaSpan.textContent = `TUR ${entry.lap} · ${entry.acc}% · ${entry.grade}`;
+
+      const scoreSpan = document.createElement('span');
+      scoreSpan.className = 'lb-score';
+      scoreSpan.textContent = formatNum(entry.score);
+
+      li.append(rankSpan, nameSpan, metaSpan, scoreSpan);
+      lbList.appendChild(li);
+    }
+  }
+
+  async function loadLeaderboardTrack(trackId) {
+    const cleanTrack = Tracks.TRACKS.some((t) => t.id === trackId) ? trackId : 'starlight-hop';
+    activeLbTrackId = cleanTrack;
+    if (lbTrackTabs) {
+      lbTrackTabs.querySelectorAll('.lb-tab').forEach((btn) => {
+        btn.setAttribute('aria-selected', String(btn.dataset.track === cleanTrack));
+      });
+    }
+    if (lbStatus) lbStatus.textContent = I18n.t('lbLoading');
+    if (lbList) lbList.replaceChildren();
+    try {
+      const resp = await fetch(`/api/leaderboard?track=${encodeURIComponent(cleanTrack)}`, { cache: 'no-store' });
+      if (!resp.ok) throw new Error('lb_failed');
+      const data = await resp.json();
+      if (leaderboardWeekBadge && data.week) {
+        leaderboardWeekBadge.textContent = I18n.t('lbWeekLabel', data.week);
+      }
+      renderLeaderboardRows(data.entries || []);
+    } catch {
+      if (lbStatus) lbStatus.textContent = I18n.t('lbError');
+    }
+  }
+
+  function openLeaderboard(trackId) {
+    if (state === 'playing') togglePause();
+    const target = Tracks.TRACKS.some((t) => t.id === trackId) ? trackId : 'starlight-hop';
+    if (leaderboardDialog && !leaderboardDialog.open) leaderboardDialog.showModal();
+    void loadLeaderboardTrack(target);
+  }
+
+  lbTrackTabs?.querySelectorAll('.lb-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      void loadLeaderboardTrack(btn.dataset.track);
+    });
+  });
+
+  btnLeaderboard?.addEventListener('click', () => openLeaderboard(activeTrack.id));
+  btnResLeaderboard?.addEventListener('click', () => {
+    if (resultsDialog.open) resultsDialog.close('close');
+    openLeaderboard(activeTrack.id);
   });
 
   function takeoverFromAutoPlay() {
@@ -3053,6 +3278,7 @@
 
   if (btnMpCreateRoom) {
     btnMpCreateRoom.addEventListener('click', () => {
+      trackEvent('mp_room_create');
       mp.createRoom({ name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
     });
   }
@@ -3104,7 +3330,7 @@
 
   // Keyboard Controls (Supports Solo + Split Local 2P: P1=WASD, P2=Arrows!)
   window.addEventListener('keydown', (e) => {
-    if (helpDialog.open || settingsDialog.open || shopDialog.open || (accountDialog && accountDialog.open) || (multiplayerDialog && multiplayerDialog.open)) return;
+    if (helpDialog.open || settingsDialog.open || shopDialog.open || (accountDialog && accountDialog.open) || (multiplayerDialog && multiplayerDialog.open) || (leaderboardDialog && leaderboardDialog.open) || (dailyRewardDialog && dailyRewardDialog.open)) return;
     if (resultsDialog.open) {
       if (e.code === 'Space' || e.code === 'KeyR') {
         e.preventDefault();
@@ -3255,6 +3481,7 @@
   } catch {}
 
   resetRun(getDefaultPlayBeat());
+  trackEvent('page_view');
 
   const inviteRoom = mp.readRoomCodeFromUrl();
   if (inviteRoom) {
