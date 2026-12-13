@@ -148,7 +148,7 @@
       kind: 'vip',
       title: 'VIP ALL-ACCESS PASS',
       badge: '₺479,60 YERİNE %27 İNDİRİM',
-      description: '4 ücretli şarkının TAMAMINI beklemeden aç + DJ Studio (Özel MP3) + kalıcı +%50 puan bonusu!',
+      description: '4 ücretli stüdyo şarkısının TAMAMINI beklemeden aç + kalıcı +%50 puan bonusu + özel VIP rozeti!',
       priceTRY: 349.90,
       stripePriceId: 'price_1Um9JWQofIADABmaFggClRZX',
       stripePaymentLink: 'https://buy.stripe.com/test_4gMcN72EvfiU1JF5pn4ow04',
@@ -217,23 +217,44 @@
   function buildTrackChart(track) {
     const bpm = track.bpm || 138;
     const beatSec = 60 / bpm;
-    const totalBeats = Math.floor((track.duration || 96) / beatSec);
+    const totalBeats = Math.max(80, Math.floor((track.duration || 96) / beatSec));
     const rng = mulberry32(hashStr(track.id + ':' + bpm));
     const diff = track.difficulty || 3;
+    const profile = Array.isArray(track.customBeatProfile) ? track.customBeatProfile : null;
 
-    const sections = [
-      { id: 'intro',        label: 'Giriş (4 Üye)',         startBeat: 0,   endBeat: 8,   mode: 'intro',    member: 'SQUAD' },
-      { id: 'v1_nova',      label: 'NOVA (Bölüm 1)',        startBeat: 8,   endBeat: 32,  mode: 'platform', member: 'NOVA' },
-      { id: 'v1_luna',      label: 'LUNA (Bölüm 1)',        startBeat: 32,  endBeat: 56,  mode: 'platform', member: 'LUNA', coins: 'arc' },
-      { id: 'v1_kai',       label: 'KAI (Ön Nakarat)',      startBeat: 56,  endBeat: 80,  mode: 'platform', member: 'KAI',  coins: 'dense' },
-      { id: 'chorus1',      label: 'NAKARAT 1 (4 Üye)',     startBeat: 80,  endBeat: 112, mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'NOVA' },
-      { id: 'turbo_zara',   label: 'ZARA (Turbo Hız)',      startBeat: 112, endBeat: 140, mode: 'turbo',    member: 'ZARA', speedMult: 1.45 },
-      { id: 'tilt_luna',    label: 'LUNA (Eğik Kamera)',    startBeat: 140, endBeat: 168, mode: 'tilt',     member: 'LUNA', tiltDeg: 20, coins: 'stream' },
-      { id: 'chorus2',      label: 'NAKARAT 2 (4 Üye)',     startBeat: 168, endBeat: 196, mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'ZARA' },
-      { id: 'pan_up',       label: 'Çatıya Tırmanış',       startBeat: 196, endBeat: 206, mode: 'pan_up',   member: 'SQUAD' },
-      { id: 'rooftop',      label: 'ÇATI FİNALİ (BiBLoX)',  startBeat: 206, endBeat: Math.max(226, totalBeats - 12), mode: 'rooftop', member: 'SQUAD', lead: 'NOVA' },
-      { id: 'outro',        label: 'Final',                 startBeat: Math.max(226, totalBeats - 12), endBeat: Math.max(238, totalBeats), mode: 'outro', member: 'SQUAD' },
-    ];
+    // Scale sections proportionally for longer/shorter user MP3 files while preserving exact default layout for built-ins
+    let sections;
+    if (profile && totalBeats > 250) {
+      const s = (frac) => Math.max(8, Math.round((totalBeats * frac) / 4) * 4);
+      const outStart = Math.max(totalBeats - 12, s(0.92));
+      sections = [
+        { id: 'intro',        label: 'Giriş (4 Üye)',         startBeat: 0,       endBeat: 8,         mode: 'intro',    member: 'SQUAD' },
+        { id: 'v1_nova',      label: 'NOVA (Bölüm 1)',        startBeat: 8,       endBeat: s(0.16),   mode: 'platform', member: 'NOVA' },
+        { id: 'v1_luna',      label: 'LUNA (Bölüm 1)',        startBeat: s(0.16), endBeat: s(0.28),   mode: 'platform', member: 'LUNA', coins: 'arc' },
+        { id: 'v1_kai',       label: 'KAI (Ön Nakarat)',      startBeat: s(0.28), endBeat: s(0.38),   mode: 'platform', member: 'KAI',  coins: 'dense' },
+        { id: 'chorus1',      label: 'NAKARAT 1 (4 Üye)',     startBeat: s(0.38), endBeat: s(0.50),   mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'NOVA' },
+        { id: 'turbo_zara',   label: 'ZARA (Turbo Hız)',      startBeat: s(0.50), endBeat: s(0.62),   mode: 'turbo',    member: 'ZARA', speedMult: 1.45 },
+        { id: 'tilt_luna',    label: 'LUNA (Eğik Kamera)',    startBeat: s(0.62), endBeat: s(0.73),   mode: 'tilt',     member: 'LUNA', tiltDeg: 20, coins: 'stream' },
+        { id: 'chorus2',      label: 'NAKARAT 2 (4 Üye)',     startBeat: s(0.73), endBeat: s(0.84),   mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'ZARA' },
+        { id: 'pan_up',       label: 'Çatıya Tırmanış',       startBeat: s(0.84), endBeat: s(0.87),   mode: 'pan_up',   member: 'SQUAD' },
+        { id: 'rooftop',      label: 'ÇATI FİNALİ (BiBLoX)',  startBeat: s(0.87), endBeat: outStart,  mode: 'rooftop',  member: 'SQUAD', lead: 'NOVA' },
+        { id: 'outro',        label: 'Final',                 startBeat: outStart, endBeat: totalBeats, mode: 'outro',  member: 'SQUAD' },
+      ];
+    } else {
+      sections = [
+        { id: 'intro',        label: 'Giriş (4 Üye)',         startBeat: 0,   endBeat: 8,   mode: 'intro',    member: 'SQUAD' },
+        { id: 'v1_nova',      label: 'NOVA (Bölüm 1)',        startBeat: 8,   endBeat: 32,  mode: 'platform', member: 'NOVA' },
+        { id: 'v1_luna',      label: 'LUNA (Bölüm 1)',        startBeat: 32,  endBeat: 56,  mode: 'platform', member: 'LUNA', coins: 'arc' },
+        { id: 'v1_kai',       label: 'KAI (Ön Nakarat)',      startBeat: 56,  endBeat: 80,  mode: 'platform', member: 'KAI',  coins: 'dense' },
+        { id: 'chorus1',      label: 'NAKARAT 1 (4 Üye)',     startBeat: 80,  endBeat: 112, mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'NOVA' },
+        { id: 'turbo_zara',   label: 'ZARA (Turbo Hız)',      startBeat: 112, endBeat: 140, mode: 'turbo',    member: 'ZARA', speedMult: 1.45 },
+        { id: 'tilt_luna',    label: 'LUNA (Eğik Kamera)',    startBeat: 140, endBeat: 168, mode: 'tilt',     member: 'LUNA', tiltDeg: 20, coins: 'stream' },
+        { id: 'chorus2',      label: 'NAKARAT 2 (4 Üye)',     startBeat: 168, endBeat: 196, mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'ZARA' },
+        { id: 'pan_up',       label: 'Çatıya Tırmanış',       startBeat: 196, endBeat: 206, mode: 'pan_up',   member: 'SQUAD' },
+        { id: 'rooftop',      label: 'ÇATI FİNALİ (BiBLoX)',  startBeat: 206, endBeat: Math.max(226, totalBeats - 12), mode: 'rooftop', member: 'SQUAD', lead: 'NOVA' },
+        { id: 'outro',        label: 'Final',                 startBeat: Math.max(226, totalBeats - 12), endBeat: Math.max(238, totalBeats), mode: 'outro', member: 'SQUAD' },
+      ];
+    }
 
     const platforms = [];
     const coins = [];
@@ -244,6 +265,8 @@
     const minMidi = Math.min(...allNotes, 69);
     const maxMidi = Math.max(...allNotes, 84);
     const midiSpan = Math.max(6, maxMidi - minMidi);
+    // Pentatonic scale used for harmonious custom-MP3 note feedback
+    const customScale = [69, 72, 74, 76, 79, 81, 84];
 
     for (const sec of sections) {
       const sb = sec.startBeat;
@@ -253,20 +276,39 @@
         let prevTier = 1;
         while (b < eb - 1.0) {
           const step = Math.round(b * 2);
-          const phrase = Math.floor(step / 32) % 2;
-          const seq = phrase === 1 ? leadB : leadA;
-          const idx = ((step % 16) + 16) % 16;
-          const midi = seq[idx];
-          if (!midi || midi <= 0) { b += 0.5; continue; }
-
-          const norm = Math.max(0, Math.min(1, (midi - minMidi) / midiSpan));
-          let tier = Math.round(norm * 4);
-          if (tier > prevTier + 2) tier = prevTier + 2;
-          if (tier < prevTier - 3) tier = prevTier - 3;
-
+          let midi = 76;
+          let tier = 1;
           let dur = sec.mode === 'turbo' ? 1.25 : 0.75;
-          const nextMidi = seq[(idx + 1) % 16];
-          if (nextMidi === 0 || nextMidi === midi) dur += 0.5;
+
+          if (profile && step < profile.length) {
+            const pCell = profile[step];
+            // Skip silent gaps unless we've waited > 1.5 beats
+            if (pCell.energy < 0.08 && rng() < 0.65) {
+              b += 0.5;
+              continue;
+            }
+            const rawTier = Math.round(Math.max(0, Math.min(1, pCell.brightness * 0.65 + pCell.energy * 0.35)) * 4);
+            tier = rawTier;
+            if (tier > prevTier + 2) tier = prevTier + 2;
+            if (tier < prevTier - 3) tier = prevTier - 3;
+            midi = customScale[Math.min(customScale.length - 1, Math.max(0, tier + (pCell.energy > 0.65 ? 2 : 0)))];
+            if (pCell.energy > 0.55) dur += 0.35;
+          } else {
+            const phrase = Math.floor(step / 32) % 2;
+            const seq = phrase === 1 ? leadB : leadA;
+            const idx = ((step % 16) + 16) % 16;
+            midi = seq[idx];
+            if (!midi || midi <= 0) { b += 0.5; continue; }
+
+            const norm = Math.max(0, Math.min(1, (midi - minMidi) / midiSpan));
+            tier = Math.round(norm * 4);
+            if (tier > prevTier + 2) tier = prevTier + 2;
+            if (tier < prevTier - 3) tier = prevTier - 3;
+
+            const nextMidi = seq[(idx + 1) % 16];
+            if (nextMidi === 0 || nextMidi === midi) dur += 0.5;
+          }
+
           if (sec.mode === 'turbo' && dur < 1.5) dur = 1.5;
           const clampedDur = Math.min(dur, Math.max(0.55, eb - b - 0.45));
 
@@ -279,8 +321,9 @@
             sec: sec.id,
           });
 
-          if (sec.coins === 'dense' || sec.coins === 'stream' || rng() < 0.4) {
-            const count = sec.coins === 'dense' ? 3 : 2;
+          const energyBoost = profile && step < profile.length ? profile[step].energy > 0.6 : false;
+          if (sec.coins === 'dense' || sec.coins === 'stream' || energyBoost || rng() < 0.4) {
+            const count = (sec.coins === 'dense' || energyBoost) ? 3 : 2;
             for (let ci = 0; ci < count; ci++) {
               coins.push({
                 beat: Number((b + 0.15 + ci * (clampedDur / (count + 0.4))).toFixed(3)),
@@ -300,31 +343,36 @@
         while (b < eb - 1) {
           const step = Math.round(b * 2);
           const midi = leadB[((step % 16) + 16) % 16] || leadA[0] || 76;
-          squadBeats.push({ beat: Number(b.toFixed(3)), big: idx % 2 === 0, midi, note: midiToName(midi), sec: sec.id });
+          const isBig = profile && step < profile.length ? profile[step].energy > 0.62 : (idx % 2 === 0);
+          squadBeats.push({ beat: Number(b.toFixed(3)), big: isBig, midi, note: midiToName(midi), sec: sec.id });
           b += spacing;
           idx++;
         }
       }
     }
 
+    const secById = (id) => sections.find((x) => x.id === id) || { startBeat: 8 };
+    const c1 = secById('chorus1').startBeat;
+    const c2 = secById('chorus2').startBeat;
+    const roof = secById('rooftop').startBeat;
     const popups = [
-      { beat: 9,   text: 'NOVA',       style: 'member' },
-      { beat: 32,  text: 'LUNA',       style: 'member' },
-      { beat: 56,  text: 'KAI',        style: 'member' },
-      { beat: 76,  text: '1',          style: 'count' },
-      { beat: 77,  text: '2',          style: 'count' },
-      { beat: 78,  text: '3',          style: 'count' },
-      { beat: 79,  text: 'JUMP!',      style: 'jump' },
-      { beat: 112, text: 'ZARA',       style: 'member' },
-      { beat: 140, text: 'TILT!',      style: 'lyric' },
-      { beat: 168, text: 'JUMP!',      style: 'jump' },
-      { beat: 207, text: 'PIXEL BEAT', style: 'finale' },
-      { beat: 211, text: 'FINALE!',    style: 'finale' },
+      { beat: secById('v1_nova').startBeat + 1, text: 'NOVA',       style: 'member' },
+      { beat: secById('v1_luna').startBeat,     text: 'LUNA',       style: 'member' },
+      { beat: secById('v1_kai').startBeat,      text: 'KAI',        style: 'member' },
+      { beat: c1 - 4,                           text: '1',          style: 'count' },
+      { beat: c1 - 3,                           text: '2',          style: 'count' },
+      { beat: c1 - 2,                           text: '3',          style: 'count' },
+      { beat: c1 - 1,                           text: 'JUMP!',      style: 'jump' },
+      { beat: secById('turbo_zara').startBeat,  text: 'ZARA',       style: 'member' },
+      { beat: secById('tilt_luna').startBeat,   text: 'TILT!',      style: 'lyric' },
+      { beat: c2,                               text: 'JUMP!',      style: 'jump' },
+      { beat: roof + 1,                         text: 'PIXEL BEAT', style: 'finale' },
+      { beat: roof + 5,                         text: 'FINALE!',    style: 'finale' },
     ];
 
     return {
       bpm,
-      beatOffset: 0.1,
+      beatOffset: typeof track.beatOffset === 'number' ? track.beatOffset : 0.1,
       duration: Math.max(track.duration || 94, sections[sections.length - 1].endBeat * beatSec),
       sections,
       platforms,
@@ -335,37 +383,103 @@
   }
 
   function buildCustomAudioTrack(fileName, audioBuffer) {
-    const dur = Math.min(240, Math.max(30, audioBuffer.duration));
+    const dur = Math.min(260, Math.max(25, audioBuffer.duration));
     const ch = audioBuffer.getChannelData(0);
     const sr = audioBuffer.sampleRate;
-    const hop = Math.floor(sr * 0.02);
-    const maxFrames = Math.min(2500, Math.floor(ch.length / hop));
-    const env = new Float32Array(maxFrames);
-    for (let i = 0; i < maxFrames; i++) {
-      let sum = 0;
-      const start = i * hop;
-      for (let j = 0; j < hop; j += 4) { const v = ch[start + j] || 0; sum += v * v; }
-      env[i] = Math.sqrt(sum / (hop / 4));
-    }
+    const hop = Math.max(256, Math.floor(sr * 0.02)); // 20ms analysis frames (50 fps)
+    const totalFrames = Math.floor(Math.min(ch.length, dur * sr) / hop);
     const fps = sr / hop;
-    let bestBpm = 136;
-    let bestScore = -1;
-    for (let bpm = 108; bpm <= 165; bpm += 2) {
-      const lag = Math.round((60 / bpm) * fps);
-      let s = 0;
-      for (let i = lag; i < maxFrames; i++) s += env[i] * env[i - lag];
-      if (s > bestScore) { bestScore = s; bestBpm = bpm; }
+
+    const rms = new Float32Array(totalFrames);
+    const zcr = new Float32Array(totalFrames);
+    const onset = new Float32Array(totalFrames);
+
+    let maxRms = 1e-5;
+    let maxZcr = 1e-5;
+    for (let i = 0; i < totalFrames; i++) {
+      let sumSq = 0;
+      let crossings = 0;
+      let prev = 0;
+      const start = i * hop;
+      const samplesCount = Math.floor(hop / 2);
+      for (let j = 0; j < hop; j += 2) {
+        const v = ch[start + j] || 0;
+        sumSq += v * v;
+        if ((v >= 0 && prev < 0) || (v < 0 && prev >= 0)) crossings++;
+        prev = v;
+      }
+      const r = Math.sqrt(sumSq / Math.max(1, samplesCount));
+      const z = crossings / Math.max(1, samplesCount);
+      rms[i] = r;
+      zcr[i] = z;
+      if (r > maxRms) maxRms = r;
+      if (z > maxZcr) maxZcr = z;
+      onset[i] = i > 0 ? Math.max(0, r - rms[i - 1]) : 0;
     }
-    const cleanName = fileName.replace(/\.[^.]+$/, '').slice(0, 26);
+
+    // 1. Sharp BPM detection using onset-flux autocorrelation across middle 45s
+    const winStart = Math.min(totalFrames - 1, Math.floor(fps * 4));
+    const winEnd = Math.min(totalFrames, winStart + Math.floor(fps * 50));
+    let bestBpm = 132;
+    let bestScore = -1;
+    for (let bpm = 98; bpm <= 166; bpm += 1) {
+      const lag = Math.round((60 / bpm) * fps);
+      if (winStart + lag >= winEnd) continue;
+      let s = 0;
+      for (let i = winStart + lag; i < winEnd; i++) {
+        s += onset[i] * onset[i - lag];
+      }
+      // Subtle preference toward crisp dance tempos (116–152 BPM) to avoid half/double-time errors
+      const prior = (bpm >= 116 && bpm <= 152) ? 1.12 : 1.0;
+      if (s * prior > bestScore) {
+        bestScore = s * prior;
+        bestBpm = bpm;
+      }
+    }
+
+    // 2. Beat Phase Offset Detection (locks downbeats cleanly to real kicks/hits!)
+    const beatFrames = (60 / bestBpm) * fps;
+    let bestPhase = 0;
+    let bestPhaseScore = -1;
+    const phaseSteps = Math.max(4, Math.round(beatFrames));
+    for (let p = 0; p < phaseSteps; p++) {
+      let ps = 0;
+      for (let k = 0; k < 48; k++) {
+        const fi = Math.round(p + k * beatFrames);
+        if (fi >= totalFrames) break;
+        ps += onset[fi];
+      }
+      if (ps > bestPhaseScore) {
+        bestPhaseScore = ps;
+        bestPhase = p;
+      }
+    }
+    const beatOffset = Number((bestPhase / fps).toFixed(3));
+
+    // 3. Build Per-Half-Beat Energy & Brightness Profile for Platform Placement
+    const beatSec = 60 / bestBpm;
+    const totalSteps = Math.ceil((dur / beatSec) * 2);
+    const customBeatProfile = [];
+    for (let st = 0; st < totalSteps; st++) {
+      const tSec = beatOffset + st * (beatSec * 0.5);
+      const fi = Math.max(0, Math.min(totalFrames - 1, Math.round(tSec * fps)));
+      const fi2 = Math.min(totalFrames - 1, fi + 2);
+      const e = Math.min(1, ((rms[fi] + rms[fi2]) * 0.5) / maxRms);
+      const b = Math.min(1, ((zcr[fi] + zcr[fi2]) * 0.5) / maxZcr);
+      customBeatProfile.push({ energy: e, brightness: b });
+    }
+
+    const cleanName = fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 26);
     return {
       id: 'custom-' + Date.now(),
       title: cleanName || 'ÖZEL MÜZİK',
-      artist: `DJ Studio · ${bestBpm} BPM`,
-      rarity: 'ÖZEL',
+      artist: `SENİN ŞARKIN · ${bestBpm} BPM`,
+      rarity: 'ÖZEL MP3',
       bpm: bestBpm,
+      beatOffset,
       duration: dur,
       difficulty: 3,
-      diffLabel: 'CUSTOM',
+      diffLabel: 'CİHAZINDAN',
       pricePoints: 0,
       priceTRY: 0,
       free: true,
@@ -375,7 +489,8 @@
       accentDark: '#0b6638',
       audioType: 'customBuffer',
       customBuffer: audioBuffer,
-      description: 'Kendi seçtiğin ses dosyasından cihazında üretilen özel 8-bit ritim parkuru!',
+      customBeatProfile,
+      description: 'Kendi cihazından seçtiğin MP3/WAV dosyasının gerçek ritim vuruşlarıyla anlık üretilen özel parkur!',
     };
   }
 

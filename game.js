@@ -80,11 +80,10 @@
   const shopPanelTracks = document.getElementById('shopPanelTracks');
   const shopPanelPacks = document.getElementById('shopPanelPacks');
   const shopPanelStudio = document.getElementById('shopPanelStudio');
-  const studioLockedBox = document.getElementById('studioLockedBox');
   const studioUnlockedBox = document.getElementById('studioUnlockedBox');
-  const btnStudioBuyVip = document.getElementById('btnStudioBuyVip');
   const customAudioInput = document.getElementById('customAudioInput');
   const studioStatus = document.getElementById('studioStatus');
+  const overlayUploadStatus = document.getElementById('overlayUploadStatus');
 
   const checkoutDialog = document.getElementById('checkoutDialog');
   const checkoutBadge = document.getElementById('checkoutBadge');
@@ -294,8 +293,7 @@
     walletVipBadge.hidden = !vip;
     shopPointsVal.textContent = formatNum(pts);
     shopGoldVal.textContent = formatNum(gld);
-    studioLockedBox.hidden = vip;
-    studioUnlockedBox.hidden = !vip;
+    if (studioUnlockedBox) studioUnlockedBox.hidden = false;
   }
 
   function renderShop() {
@@ -468,27 +466,27 @@
     }
   });
 
-  // Custom MP3 DJ Studio Handler (VIP Perk)
-  btnStudioBuyVip.addEventListener('click', () => {
-    const vipPack = Tracks.SHOP_PACKS.find((p) => p.kind === 'vip');
-    if (vipPack) openCheckout(vipPack);
-  });
+  // Free Local MP3/WAV Analyzer & Instant Player (Available on Start Screen + DJ Studio!)
+  function setUploadStatus(msg) {
+    if (studioStatus) studioStatus.textContent = msg;
+    if (overlayUploadStatus) overlayUploadStatus.textContent = msg;
+  }
 
   customAudioInput.addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    studioStatus.textContent = '⏳ Müzik analiz ediliyor ve 8-bit ritim parkuru oluşturuluyor...';
+    setUploadStatus('⏳ Ritim, BPM ve vuruşlar analiz ediliyor...');
     try {
       const decoded = await audio.decodeUserFile(file);
       const customTrack = Tracks.buildCustomAudioTrack(file.name, decoded);
       loadTrack(customTrack);
-      studioStatus.textContent = `✓ ${customTrack.title} (${customTrack.bpm} BPM) hazır!`;
+      setUploadStatus(`✓ ${customTrack.title} (${customTrack.bpm} BPM) hazır!`);
       audio.sfxUnlock();
-      shopDialog.close();
+      if (shopDialog.open) shopDialog.close();
       startGame(getDefaultPlayBeat());
     } catch {
       audio.sfxMiss();
-      studioStatus.textContent = 'Ses dosyası çözümlenemedi. Lütfen geçerli bir MP3 veya WAV dosyası seç.';
+      setUploadStatus('Ses dosyası okunamadı. Lütfen geçerli bir MP3 veya WAV dosyası seç.');
     } finally {
       customAudioInput.value = '';
     }

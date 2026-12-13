@@ -386,6 +386,30 @@ body {
   gap: 0.6rem;
 }
 
+.overlay-custom-row {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  padding-block-start: 0.35rem;
+  border-block-start: 1px dashed var(--border-pixel);
+}
+
+.overlay-mp3-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 38px;
+  font-size: 0.56rem;
+}
+
+.overlay-upload-status {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: 0.5rem;
+  color: #3ce88b;
+  min-block-size: 0.7rem;
+}
+
 .px-btn--large {
   min-block-size: 44px;
   padding-inline: 1.25rem;

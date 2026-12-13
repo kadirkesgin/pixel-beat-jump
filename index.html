@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
   <header class="arcade-header">
@@ -97,6 +97,14 @@
                 İNTRO İLE BAŞLA
               </button>
             </div>
+
+            <div class="overlay-custom-row">
+              <label for="customAudioInput" id="btnOverlayUpload" class="px-btn px-btn--gold overlay-mp3-btn">
+                ♫ KENDİ ŞARKINI SEÇ (MP3/WAV · ÜCRETSİZ)
+              </label>
+              <input id="customAudioInput" type="file" accept="audio/*" class="visually-hidden">
+              <p id="overlayUploadStatus" class="overlay-upload-status" aria-live="polite"></p>
+            </div>
           </div>
         </div>
       </div>
@@ -169,7 +177,7 @@
           ★ VIP &amp; PUAN PAKETLERİ
         </button>
         <button type="button" class="px-btn shop-tab" data-tab="studio" role="tab" aria-selected="false">
-          ♪ DJ STUDIO (ÖZEL MP3)
+          ♪ DJ STUDIO (ÜCRETSİZ MP3)
         </button>
       </div>
 
@@ -178,21 +186,14 @@
 
       <div id="shopPanelStudio" class="studio-panel" role="tabpanel" hidden>
         <p class="studio-desc">
-          Telefonundaki veya bilgisayarındaki herhangi bir <strong>.MP3</strong> / <strong>.WAV</strong> şarkıyı seç;
-          oyun BPM hızını otomatik analiz edip sana özel oynanabilir 8-bit ritim parkuru oluştursun!
-          <em>(Dosyan sadece kendi cihazında işlenir, sunucuya yüklenmez.)</em>
+          <strong>TAMAMEN ÜCRETSİZ!</strong> Telefonundaki veya bilgisayarındaki herhangi bir <strong>.MP3</strong> / <strong>.WAV</strong> şarkıyı seç;
+          oyun gerçek ritim vuruşlarını, BPM hızını ve ses enerjisini cihazında analiz edip o şarkıya özel canlı ritim parkuru oluştursun!
+          <em>(Dosyan sadece kendi cihazında işlenir, hiçbir sunucuya yüklenmez.)</em>
         </p>
-        <div id="studioLockedBox" class="studio-box">
-          <p class="studio-lock-text">🔒 DJ Studio özelliği <strong>VIP ALL-ACCESS PASS</strong> ile açılır.</p>
-          <button type="button" id="btnStudioBuyVip" class="px-btn px-btn--pink">
-            💳 VIP PASS AL (₺349,90) — TÜM ŞARKILAR + DJ STUDIO
-          </button>
-        </div>
-        <div id="studioUnlockedBox" class="studio-box" hidden>
-          <label for="customAudioInput" class="px-btn px-btn--pink studio-upload-label">
-            ♫ MP3 / WAV DOSYASI SEÇ VE OYNA
+        <div id="studioUnlockedBox" class="studio-box">
+          <label for="customAudioInput" class="px-btn px-btn--gold studio-upload-label">
+            ♫ MP3 / WAV DOSYASI SEÇ VE HEMEN OYNA
           </label>
-          <input id="customAudioInput" type="file" accept="audio/*" class="visually-hidden">
           <p id="studioStatus" class="studio-status"></p>
         </div>
       </div>
@@ -359,11 +360,11 @@
     </div>
   </dialog>
 
-  <script src="tracks.js?v=3"></script>
-  <script src="store.js?v=3"></script>
-  <script src="audio.js?v=3"></script>
-  <script src="sprites.js?v=3"></script>
-  <script src="game.js?v=3"></script>
-  <script src="pwa.js?v=3"></script>
+  <script src="tracks.js?v=4"></script>
+  <script src="store.js?v=4"></script>
+  <script src="audio.js?v=4"></script>
+  <script src="sprites.js?v=4"></script>
+  <script src="game.js?v=4"></script>
+  <script src="pwa.js?v=4"></script>
 </body>
 </html>
