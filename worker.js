@@ -78,6 +78,74 @@ async function verifyHmacSha256(secret, payloadBytes, signatureHex) {
   return crypto.subtle.verify('HMAC', key, sigBytes, payloadBytes);
 }
 
+const PADDLE_TRACK = 'neon-rush';
+const LIVE_NEON_RUSH_PRICE_ID = 'pri_01m9qzwwj20sfamy2p7v3ypaas';
+
+// PADDLE_API_KEY is a Worker secret. The mode, client token and price ID are configuration.
+function getPaddleConfig(env) {
+  if (env.PADDLE_MODE !== 'live' && env.PADDLE_MODE !== 'sandbox') return null;
+  const live = env.PADDLE_MODE === 'live';
+  const token = env.PADDLE_CLIENT_TOKEN || '';
+  const priceId = live ? LIVE_NEON_RUSH_PRICE_ID : env.PADDLE_NEON_RUSH_PRICE_ID;
+  const tokenPattern = live ? /^live_[a-z0-9]+$/i : /^test_[a-z0-9]+$/i;
+  if (!env.PADDLE_API_KEY || !tokenPattern.test(token) || !/^pri_[a-z0-9]+$/i.test(priceId || '')) return null;
+  return {
+    mode: env.PADDLE_MODE,
+    token,
+    priceId,
+    api: live ? 'https://api.paddle.com' : 'https://sandbox-api.paddle.com',
+  };
+}
+
+async function hashClaim(claim) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(claim));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function handlePaddleCheckout(request, env, verify) {
+  const config = getPaddleConfig(env);
+  if (!config) return jsonResponse({ enabled: false }, 503);
+  if (request.headers.get('origin') !== new URL(request.url).origin) {
+    return jsonResponse({ error: 'Invalid origin' }, 403);
+  }
+  let input;
+  try {
+    const bytes = await readBoundedBytes(request, 2048);
+    input = bytes && JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return jsonResponse({ error: 'Invalid request' }, 400);
+  }
+  if (typeof input?.claim !== 'string' || !/^[0-9a-f]{64}$/.test(input.claim) ||
+      (verify && (typeof input.transactionId !== 'string' || !/^txn_[a-z0-9]+$/i.test(input.transactionId)))) {
+    return jsonResponse({ error: 'Invalid request' }, 400);
+  }
+  const claimHash = await hashClaim(input.claim);
+  const headers = {
+    Authorization: `Bearer ${env.PADDLE_API_KEY}`,
+    'Content-Type': 'application/json',
+    'Paddle-Version': '1',
+  };
+  const response = verify
+    ? await fetch(`${config.api}/transactions/${input.transactionId}`, { headers })
+    : await fetch(`${config.api}/transactions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          items: [{ price_id: config.priceId, quantity: 1 }],
+          custom_data: { game_item: PADDLE_TRACK, claim_hash: claimHash },
+        }),
+      });
+  if (!response.ok) return jsonResponse({ error: 'Paddle API unavailable' }, 502);
+  const { data } = await response.json();
+  if (!verify) return jsonResponse({ transactionId: data.id });
+  if (data.custom_data?.claim_hash !== claimHash ||
+      data.custom_data?.game_item !== PADDLE_TRACK || data.items?.length !== 1 ||
+      data.items[0].price?.id !== config.priceId || data.items[0].quantity !== 1) {
+    return jsonResponse({ error: 'Purchase does not match' }, 403);
+  }
+  return jsonResponse({ paid: data.status === 'completed', itemId: PADDLE_TRACK });
+}
+
 async function handleVerifySession(url, env) {
   const sessionId = String(url.searchParams.get('session_id') || '').trim();
   const orderId = String(url.searchParams.get('order_id') || '').trim();
@@ -197,6 +265,15 @@ export default {
     }
 
     try {
+      if (p === '/api/paddle/config' && request.method === 'GET') {
+        const config = getPaddleConfig(env);
+        return jsonResponse(config
+          ? { enabled: true, token: config.token, mode: config.mode }
+          : { enabled: false });
+      }
+      if (request.method === 'POST' && (p === '/api/paddle/start' || p === '/api/paddle/verify')) {
+        return await handlePaddleCheckout(request, env, p.endsWith('/verify'));
+      }
       if (p === '/api/health' && request.method === 'GET') {
         return jsonResponse({ ok: true, service: 'pixel-beat-jump-worker' });
       }

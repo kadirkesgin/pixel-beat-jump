@@ -722,9 +722,23 @@
         const buyBtn = document.createElement('button');
         buyBtn.type = 'button';
         buyBtn.className = 'px-btn px-btn--pink';
-        buyBtn.textContent = `💳 STRIPE (${formatTRY(track.priceTRY)})`;
-        buyBtn.addEventListener('click', () => openCheckout(track));
+        const paddleLive = track.id === 'neon-rush' && paddleConfig?.mode === 'live';
+        buyBtn.textContent = paddleLive
+          ? `💳 PADDLE (${formatTRY(track.priceTRY)})`
+          : `💳 STRIPE (${formatTRY(track.priceTRY)})`;
+        buyBtn.addEventListener('click', () => {
+          if (paddleLive) void openPaddleCheckout(buyBtn);
+          else openCheckout(track);
+        });
         actions.appendChild(buyBtn);
+        if (track.id === 'neon-rush' && paddleConfig?.mode === 'sandbox') {
+          const paddleButton = document.createElement('button');
+          paddleButton.type = 'button';
+          paddleButton.className = 'px-btn px-btn--pink';
+          paddleButton.textContent = 'PADDLE · TEST';
+          paddleButton.addEventListener('click', () => void openPaddleCheckout(paddleButton));
+          actions.appendChild(paddleButton);
+        }
       }
 
       shopPanelTracks.appendChild(card);
@@ -927,6 +941,120 @@
     if (shopPanelBoosters) shopPanelBoosters.hidden = tabName !== 'boosters';
     shopPanelPacks.hidden = tabName !== 'packs';
     shopPanelStudio.hidden = tabName !== 'studio';
+  }
+
+  function paddlePendingKey() {
+    return `pb-paddle-${paddleConfig.mode}-pending`;
+  }
+  let paddleConfig;
+  let paddleLoading;
+
+  async function paddleRequest(action, data) {
+    const response = await fetch(`/api/paddle/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) throw new Error('Paddle checkout request failed');
+    return response.json();
+  }
+
+  function loadPaddleCheckout() {
+    if (paddleLoading) return paddleLoading;
+    paddleLoading = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.paddle.com/paddle/v2/paddle.js';
+      script.onerror = () => {
+        script.remove();
+        paddleLoading = null;
+        reject(new Error('Paddle.js failed to load'));
+      };
+      script.onload = () => {
+        try {
+          if (paddleConfig.mode === 'sandbox') window.Paddle.Environment.set('sandbox');
+          window.Paddle.Initialize({
+            token: paddleConfig.token,
+            eventCallback(event) {
+              if (event.name === 'checkout.completed') void verifyPaddlePurchase(6);
+            },
+          });
+          resolve(window.Paddle);
+        } catch (error) {
+          script.remove();
+          paddleLoading = null;
+          reject(error);
+        }
+      };
+      document.head.appendChild(script);
+    });
+    return paddleLoading;
+  }
+
+  async function verifyPaddlePurchase(attempts = 1) {
+    let purchase;
+    try {
+      purchase = JSON.parse(localStorage.getItem(paddlePendingKey()));
+      if (!purchase || purchase.username !== (store.getCurrentUser()?.username || null)) return;
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        const result = await paddleRequest('verify', purchase);
+        if (result.paid && result.itemId === 'neon-rush') {
+          if (localStorage.getItem(paddlePendingKey()) !== JSON.stringify(purchase) ||
+              purchase.username !== (store.getCurrentUser()?.username || null)) return;
+          const granted = store.fulfillPaidItem(result.itemId, purchase.transactionId);
+          if (!granted.ok && !granted.duplicate) throw new Error('Purchase could not be saved');
+          localStorage.removeItem(paddlePendingKey());
+          renderShop();
+          showPaymentBanner(granted.message);
+          return;
+        }
+        if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 1500));
+      }
+    } catch {
+      if (attempts === 1) return;
+    }
+    if (attempts > 1) showPaymentBanner('Ödeme henüz doğrulanamadı. Oyunu yenileyerek tekrar kontrol edebilirsin.');
+  }
+
+  async function openPaddleCheckout(button) {
+    button.disabled = true;
+    try {
+      const paddle = await loadPaddleCheckout();
+      const username = store.getCurrentUser()?.username || null;
+      let purchase = JSON.parse(localStorage.getItem(paddlePendingKey()));
+      if (purchase && purchase.username !== username) {
+        showShopToast('Bekleyen ödeme için önce önceki oyuncu profiline dön.');
+        return;
+      }
+      if (!purchase) {
+        const claim = Array.from(crypto.getRandomValues(new Uint8Array(32)),
+          byte => byte.toString(16).padStart(2, '0')).join('');
+        const { transactionId } = await paddleRequest('start', { claim });
+        purchase = { transactionId, claim, username };
+        localStorage.setItem(paddlePendingKey(), JSON.stringify(purchase));
+      } else {
+        await verifyPaddlePurchase();
+        if (!localStorage.getItem(paddlePendingKey())) return;
+      }
+      if (shopDialog.open) shopDialog.close();
+      paddle.Checkout.open({ transactionId: purchase.transactionId });
+    } catch {
+      showPaymentBanner('Paddle ödeme penceresi açılamadı.');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  if (location.hostname === 'pixel-beat-jump.jumpbeatarcade.workers.dev' ||
+      ['localhost', '127.0.0.1'].includes(location.hostname)) {
+    fetch('/api/paddle/config', { cache: 'no-store' })
+      .then(response => response.json())
+      .then(config => {
+        if (!config.enabled) return;
+        paddleConfig = config;
+        if (shopDialog.open) renderShop();
+        return verifyPaddlePurchase();
+      })
+      .catch(() => {});
   }
 
   function openCheckout(item) {
