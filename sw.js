@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixel-beat-jump-v1';
+const CACHE_NAME = 'pixel-beat-jump-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -28,18 +28,18 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Network-first so GitHub Pages updates appear immediately, with seamless offline fallback!
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((res) => {
+    fetch(event.request)
+      .then((res) => {
         if (res && res.status === 200 && res.type === 'basic') {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
         }
         return res;
-      });
-    })
+      })
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });

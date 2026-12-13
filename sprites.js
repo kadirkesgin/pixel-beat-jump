@@ -1,546 +1,934 @@
-// PIXEL BEAT JUMP - Original 8-Bit Character Sprites (NOVA, LUNA, KAI, ZARA), Neon City, Rooftop & HUD
+// PIXEL BEAT JUMP (BiBLoX Arcade) - Rich 8-Bit Chibi & Monochrome City Pixel-Art Renderer
 (() => {
-  const SQUAD_ORDER = ['NOVA', 'LUNA', 'KAI', 'ZARA'];
+  const PIXEL = 2; // Each art pixel = 2x2 logical canvas pixels on 640x360
 
-  const MEMBER_PALETTES = {
+  // Dynamic active track color theme (defaults to Neon Pink!)
+  const THEME = {
+    accent: '#ff99d6',
+    accentBright: '#ffe6f7',
+    accentHot: '#ff5ebc',
+    accentDark: '#8c2d68',
+  };
+
+  function setTheme(track) {
+    if (!track) return;
+    THEME.accent = track.accent || '#ff99d6';
+    THEME.accentBright = track.accentBright || '#ffe6f7';
+    THEME.accentHot = track.accentHot || '#ff5ebc';
+    THEME.accentDark = track.accentDark || '#8c2d68';
+  }
+
+  // 4 Original Copyright-Free Chibi Characters with Iconic Silhouettes & Signature Colors
+  const SQUAD_ORDER = ['ZARA', 'NOVA', 'KAI', 'LUNA'];
+
+  const MEMBERS = {
     NOVA: {
-      name: 'NOVA',
-      primary: '#ff6ec7',
-      bright: '#ffd6f0',
-      hot: '#ff3ea8',
-      dark: '#6e174e',
-      hair: '#ff4fa8',
-      hairHi: '#ffb8e0',
-      outfit: '#26142e',
-      trim: '#ff6ec7',
-      skin: '#ffdfc4',
-      accessory: 'buns',
+      label: 'NOVA',
+      hair: '#f2d9b8',
+      hairDark: '#c9a678',
+      hairHi: '#fff3de',
+      skin: '#ffe3cc',
+      top: '#f4f4f8',
+      bottom: '#b8b8c4',
+      shoes: '#ff5ebc',
+      signature: '#ff6ec7',
+      style: 'nova',
     },
     LUNA: {
-      name: 'LUNA',
-      primary: '#5ceeff',
-      bright: '#d4fcff',
-      hot: '#00d4ff',
-      dark: '#0f5c73',
-      hair: '#1f2847',
+      label: 'LUNA',
+      hair: '#1a1a22',
+      hairDark: '#0b0b10',
       hairHi: '#5ceeff',
-      outfit: '#152538',
-      trim: '#5ceeff',
-      skin: '#ffe2c8',
-      accessory: 'headphones',
+      skin: '#ffe0c6',
+      top: '#00b8d9',
+      bottom: '#1f1f28',
+      shoes: '#ffffff',
+      signature: '#5ceeff',
+      style: 'luna',
     },
     KAI: {
-      name: 'KAI',
-      primary: '#ffd24c',
-      bright: '#fff3c4',
-      hot: '#ffae00',
-      dark: '#755200',
-      hair: '#f5b82e',
-      hairHi: '#fff0a6',
-      outfit: '#261e12',
-      trim: '#ffd24c',
-      skin: '#f6cfa9',
-      accessory: 'shades',
+      label: 'KAI',
+      hair: '#1b1b20',
+      hairDark: '#09090d',
+      hairHi: '#ffd24c',
+      skin: '#ffe3cc',
+      top: '#ffd24c',
+      bottom: '#19191f',
+      shoes: '#19191f',
+      signature: '#ffd24c',
+      style: 'kai',
     },
     ZARA: {
-      name: 'ZARA',
-      primary: '#c678ff',
-      bright: '#edd9ff',
-      hot: '#a63dff',
-      dark: '#4c1878',
-      hair: '#6922b8',
-      hairHi: '#d9a6ff',
-      outfit: '#1d122e',
-      trim: '#c678ff',
-      skin: '#f1c29b',
-      accessory: 'ponytail',
+      label: 'ZARA',
+      hair: '#d996ff',
+      hairDark: '#8a3ec4',
+      hairHi: '#f3dbff',
+      skin: '#ffe0c4',
+      top: '#241930',
+      bottom: '#f0f0f6',
+      shoes: '#c678ff',
+      signature: '#c678ff',
+      style: 'zara',
     },
   };
 
-  function getMemberPalette(name) {
-    return MEMBER_PALETTES[name] || MEMBER_PALETTES.NOVA;
-  }
-
-  function pxRect(ctx, x, y, w, h, color) {
+  function px(ctx, x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
-  // Neon City Street Background (BiBLoX Arcade District)
-  function drawStreetBackground(ctx, W, H, scrollX, beat, palette, isTurbo) {
-    // Deep night sky gradient
-    const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#090616');
-    sky.addColorStop(0.55, '#191033');
-    sky.addColorStop(1, '#2a1238');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, W, H);
+  // Draw one of the 4 Chibi Characters (origin = bottom-center of feet!)
+  function drawMember(ctx, memberKey, cx, footY, animTime, isAir, showTag = true, showArrow = false) {
+    const m = MEMBERS[memberKey] || MEMBERS.NOVA;
+    const S = PIXEL;
+    const step = isAir ? 1 : Math.floor(animTime * 11) % 4;
+    const bob = isAir ? -2 : (step % 2 === 1 ? -2 : 0);
 
-    // Subtle stars
-    for (let i = 0; i < 36; i++) {
-      const sx = ((i * 73 - scrollX * 0.08) % W + W) % W;
-      const sy = 14 + ((i * 37) % 110);
-      const twinkle = Math.sin(beat * 2 + i) > 0.35 ? 2 : 1;
-      pxRect(ctx, sx, sy, twinkle, twinkle, i % 4 === 0 ? palette.bright : '#ffffff');
+    const ox = Math.round(cx - 8 * S);
+    const oy = Math.round(footY - 17 * S + bob);
+
+    // --- Hair Back / Flowing Tail ---
+    if (m.style === 'luna' || m.style === 'kai') {
+      px(ctx, ox + 1 * S, oy + 3 * S, 4 * S, 7 * S, '#000');
+      px(ctx, ox + 2 * S, oy + 4 * S, 3 * S, 5 * S, m.hair);
+    } else if (m.style === 'zara') {
+      // Iconic violet bob flaring slightly left
+      px(ctx, ox + 1 * S, oy + 3 * S, 4 * S, 7 * S, '#000');
+      px(ctx, ox + 2 * S, oy + 4 * S, 3 * S, 5 * S, m.hair);
+      px(ctx, ox + 1 * S, oy + 7 * S, 2 * S, 2 * S, m.hairDark);
     }
 
-    // Far skyline silhouettes
-    const farOffset = (scrollX * 0.22) % 320;
-    for (let i = -1; i < 4; i++) {
-      const bx = i * 320 - farOffset;
-      const heights = [125, 165, 110, 185, 140, 155];
-      heights.forEach((bh, idx) => {
-        const x = bx + idx * 54;
-        pxRect(ctx, x, H - 70 - bh, 48, bh, '#110a24');
-        // Lit windows
-        for (let wy = H - 64 - bh; wy < H - 82; wy += 14) {
-          for (let wx = x + 6; wx < x + 40; wx += 12) {
-            if (((idx + wy + wx) % 5) === 0) {
-              pxRect(ctx, wx, wy, 5, 7, (idx % 2 === 0) ? palette.dark : '#2e2252');
-            }
-          }
-        }
-      });
+    // --- Head Outline & Chibi Face (facing right) ---
+    px(ctx, ox + 4 * S, oy + 0 * S, 9 * S, 1 * S, '#000');
+    px(ctx, ox + 3 * S, oy + 1 * S, 11 * S, 9 * S, '#000');
+    px(ctx, ox + 4 * S, oy + 10 * S, 9 * S, 1 * S, '#000');
+
+    // Hair Cap
+    px(ctx, ox + 4 * S, oy + 1 * S, 9 * S, 4 * S, m.hair);
+    px(ctx, ox + 4 * S, oy + 2 * S, 3 * S, 7 * S, m.hair);
+    px(ctx, ox + 4 * S, oy + 1 * S, 9 * S, 1 * S, m.hairDark);
+
+    // Cute character hair accents
+    if (m.style === 'nova') {
+      px(ctx, ox + 5 * S, oy + 2 * S, 6 * S, 2 * S, m.hairHi);
+    } else if (m.style === 'luna') {
+      // High ponytail puff + cyan ribbon
+      px(ctx, ox + 2 * S, oy + 1 * S, 3 * S, 3 * S, '#000');
+      px(ctx, ox + 3 * S, oy + 2 * S, 2 * S, 2 * S, m.hair);
+      px(ctx, ox + 4 * S, oy + 2 * S, 2 * S, 1 * S, m.hairHi);
+    } else if (m.style === 'zara') {
+      // Bangs fringe + violet highlight
+      px(ctx, ox + 7 * S, oy + 4 * S, 6 * S, 1 * S, m.hair);
+      px(ctx, ox + 8 * S, oy + 2 * S, 4 * S, 1 * S, m.hairHi);
+    } else if (m.style === 'kai') {
+      // Gold headband highlight
+      px(ctx, ox + 6 * S, oy + 2 * S, 5 * S, 1 * S, m.hairHi);
     }
 
-    // Midground arcade buildings with original BiBLoX / ARCADE / BEAT neon signs
-    const midOffset = (scrollX * 0.48) % 420;
-    const signs = ['BiBLoX', 'ARCADE', '8-BIT', 'NEON'];
-    for (let i = -1; i < 3; i++) {
-      const base = i * 420 - midOffset;
-      for (let b = 0; b < 4; b++) {
-        const x = base + b * 105;
-        const bh = 95 + ((b * 31) % 62);
-        const y = H - 62 - bh;
-        pxRect(ctx, x, y, 94, bh, '#1a1230');
-        pxRect(ctx, x, y, 94, 4, palette.primary);
+    // Face skin
+    px(ctx, ox + 7 * S, oy + 4 * S, 6 * S, 6 * S, m.skin);
+    // Cute chibi eyes (facing right)
+    px(ctx, ox + 10 * S, oy + 6 * S, 1 * S, 2 * S, '#000');
+    px(ctx, ox + 12 * S, oy + 6 * S, 1 * S, 2 * S, '#000');
+    // Rosy cheek pixel
+    px(ctx, ox + 9 * S, oy + 8 * S, 1 * S, 1 * S, '#ffb0cc');
 
-        // Neon storefront sign
-        const pulse = 0.72 + 0.28 * Math.sin(beat * Math.PI + b);
-        ctx.save();
-        ctx.globalAlpha = pulse;
-        pxRect(ctx, x + 10, y + 14, 74, 18, '#0b0714');
-        ctx.strokeStyle = b % 2 === 0 ? palette.primary : '#5ceeff';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(Math.round(x + 10), Math.round(y + 14), 74, 18);
-        ctx.fillStyle = b % 2 === 0 ? palette.bright : '#d4fcff';
-        ctx.font = 'bold 8px "Press Start 2P", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(signs[b % signs.length], Math.round(x + 47), Math.round(y + 27));
-        ctx.restore();
+    // --- Torso / Outfit ---
+    px(ctx, ox + 5 * S, oy + 10 * S, 7 * S, 5 * S, '#000');
+    px(ctx, ox + 6 * S, oy + 11 * S, 5 * S, 2 * S, m.top);
+    px(ctx, ox + 6 * S, oy + 13 * S, 5 * S, 1 * S, m.bottom);
 
-        // Storefront glass
-        pxRect(ctx, x + 12, H - 96, 70, 30, '#0f0a1d');
-        pxRect(ctx, x + 16, H - 92, 26, 22, '#241842');
-        pxRect(ctx, x + 48, H - 92, 30, 22, '#241842');
-      }
+    // Arm swing
+    const armShift = isAir ? -1 : (step === 0 ? -1 : step === 2 ? 1 : 0);
+    px(ctx, ox + (8 + armShift) * S, oy + 11 * S, 2 * S, 3 * S, '#000');
+    px(ctx, ox + (8 + armShift) * S, oy + 12 * S, 1 * S, 1 * S, m.skin);
+
+    // --- Legs (running cycle / jump tuck) ---
+    if (isAir) {
+      px(ctx, ox + 4 * S, oy + 14 * S, 3 * S, 3 * S, '#000');
+      px(ctx, ox + 5 * S, oy + 15 * S, 1 * S, 1 * S, m.shoes);
+      px(ctx, ox + 10 * S, oy + 14 * S, 3 * S, 3 * S, '#000');
+      px(ctx, ox + 11 * S, oy + 15 * S, 1 * S, 1 * S, m.shoes);
+    } else if (step === 0) {
+      px(ctx, ox + 5 * S, oy + 15 * S, 3 * S, 2 * S, '#000');
+      px(ctx, ox + 9 * S, oy + 14 * S, 3 * S, 3 * S, '#000');
+      px(ctx, ox + 10 * S, oy + 15 * S, 1 * S, 1 * S, m.shoes);
+    } else if (step === 2) {
+      px(ctx, ox + 4 * S, oy + 14 * S, 3 * S, 3 * S, '#000');
+      px(ctx, ox + 5 * S, oy + 15 * S, 1 * S, 1 * S, m.shoes);
+      px(ctx, ox + 9 * S, oy + 15 * S, 3 * S, 2 * S, '#000');
+    } else {
+      px(ctx, ox + 6 * S, oy + 15 * S, 2 * S, 2 * S, '#000');
+      px(ctx, ox + 9 * S, oy + 15 * S, 2 * S, 2 * S, '#000');
     }
 
-    // Turbo speed lines
-    if (isTurbo) {
-      ctx.save();
-      ctx.globalAlpha = 0.28;
-      for (let i = 0; i < 10; i++) {
-        const lx = ((i * 91 - scrollX * 2.8) % W + W) % W;
-        const ly = 36 + ((i * 31) % (H - 120));
-        pxRect(ctx, lx, ly, 44, 2, palette.bright);
-      }
-      ctx.restore();
-    }
-
-    // Ground street & neon beat curb
-    const groundY = H - 62;
-    pxRect(ctx, 0, groundY, W, 62, '#140e24');
-    pxRect(ctx, 0, groundY, W, 4, palette.primary);
-    pxRect(ctx, 0, groundY + 4, W, 2, '#000000');
-
-    // Scrolling neon tile markers on street
-    const tileStep = 40;
-    const tOff = ((scrollX % tileStep) + tileStep) % tileStep;
-    for (let x = -tOff; x < W + tileStep; x += tileStep) {
-      pxRect(ctx, x, groundY + 14, 18, 3, palette.dark);
-      pxRect(ctx, x + 10, groundY + 34, 22, 4, '#241b3d');
+    // --- Floating Pixel Name Tag ---
+    if (showTag) {
+      drawNameTag(ctx, m.label, cx, oy - 6, m.signature);
+    } else if (showArrow) {
+      px(ctx, cx - 5, oy - 10, 10, 2, '#000');
+      px(ctx, cx - 3, oy - 8, 6, 2, '#000');
+      px(ctx, cx - 1, oy - 6, 2, 2, '#000');
     }
   }
 
-  // Starry Rooftop Finale Background (BiBLoX & PIXEL BEAT Billboards)
-  function drawRooftopBackground(ctx, W, H, scrollX, beat, panProgress, palette) {
-    const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#050311');
-    sky.addColorStop(0.6, '#140b2e');
-    sky.addColorStop(1, '#2c1347');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, W, H);
-
-    // Big pixel crescent moon
+  function drawNameTag(ctx, text, cx, bottomY, accentColor = '#ffffff') {
     ctx.save();
-    ctx.fillStyle = '#fff3c4';
-    ctx.beginPath();
-    ctx.arc(W - 95, 62, 24, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#0c0620';
-    ctx.beginPath();
-    ctx.arc(W - 86, 56, 20, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    ctx.font = 'bold 9px "Press Start 2P", monospace';
+    const w = Math.max(36, Math.ceil(ctx.measureText(text).width) + 12);
+    const h = 15;
+    const x = Math.round(cx - w / 2);
+    const y = Math.round(bottomY - h);
 
-    // Twinkling stars
-    for (let i = 0; i < 65; i++) {
-      const sx = ((i * 53 - scrollX * 0.06) % W + W) % W;
-      const sy = 10 + ((i * 29) % 190);
-      const sz = Math.sin(beat * 3 + i) > 0.5 ? 2 : 1;
-      pxRect(ctx, sx, sy, sz, sz, i % 5 === 0 ? palette.primary : '#ffffff');
-    }
+    // Pill shadow/border
+    ctx.fillStyle = '#0f0d12';
+    ctx.fillRect(x + 2, y, w - 4, h);
+    ctx.fillRect(x, y + 2, w, h - 4);
+    // Top colored highlight line
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(x + 2, y + 1, w - 4, 2);
+    // Pointer triangle
+    ctx.fillStyle = '#0f0d12';
+    ctx.fillRect(Math.round(cx - 3), y + h, 6, 2);
+    ctx.fillRect(Math.round(cx - 1), y + h + 2, 2, 2);
 
-    // Twin glowing rooftop billboards
-    const shiftY = (1 - Math.max(0, Math.min(1, panProgress))) * 140;
-    const pulse = 0.8 + 0.2 * Math.sin(beat * Math.PI * 2);
-
-    ctx.save();
-    ctx.translate(0, shiftY);
-
-    // Left billboard: BiBLoX
-    pxRect(ctx, 74, 86, 170, 56, '#0d071b');
-    ctx.strokeStyle = '#ff6ec7';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(74, 86, 170, 56);
-    pxRect(ctx, 102, 142, 8, 156, '#2d2445');
-    pxRect(ctx, 210, 142, 8, 156, '#2d2445');
-    ctx.globalAlpha = pulse;
-    ctx.fillStyle = '#ffd6f0';
-    ctx.font = 'bold 16px "Press Start 2P", monospace';
+    ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
-    ctx.fillText('BiBLoX', 159, 122);
-    ctx.globalAlpha = 1;
-
-    // Right billboard: PIXEL BEAT
-    pxRect(ctx, 355, 76, 212, 62, '#0d071b');
-    ctx.strokeStyle = '#5ceeff';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(355, 76, 212, 62);
-    pxRect(ctx, 386, 138, 8, 160, '#2d2445');
-    pxRect(ctx, 532, 138, 8, 160, '#2d2445');
-    ctx.globalAlpha = pulse;
-    ctx.fillStyle = '#d4fcff';
-    ctx.font = 'bold 14px "Press Start 2P", monospace';
-    ctx.fillText('PIXEL BEAT', 461, 114);
-    ctx.globalAlpha = 1;
-
-    // Rooftop stage deck
-    const groundY = H - 62;
-    pxRect(ctx, 0, groundY, W, 62, '#1b1330');
-    pxRect(ctx, 0, groundY, W, 5, palette.primary);
-    for (let rx = 0; rx < W; rx += 32) {
-      pxRect(ctx, rx, groundY - 12, 4, 12, '#3d3063');
-    }
-    pxRect(ctx, 0, groundY - 12, W, 3, '#58478a');
-
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, Math.round(cx), y + 8);
     ctx.restore();
   }
 
-  // Musical Note Platform tinted in active singer's signature color
-  function drawNotePlatform(ctx, x, y, w, h, noteLabel, palette, isNext, isHit, beat) {
+  // Draw Monochrome Street Crowd NPC (pedestrians & chorus jumpers!)
+  function drawNpc(ctx, x, footY, variant, bouncePhase, excited) {
+    const S = 2;
+    const jumpH = excited ? Math.abs(Math.sin(bouncePhase)) * 18 : Math.abs(Math.sin(bouncePhase)) * 2;
+    const ox = Math.round(x - 6 * S);
+    const oy = Math.round(footY - 12 * S - jumpH);
+
+    // Shadow on street
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(Math.round(x - 8), Math.round(footY - 2), 16, 4);
+
+    // Chibi head
+    px(ctx, ox + 2 * S, oy + 0 * S, 8 * S, 7 * S, '#000');
+    const isDarkHair = variant % 2 === 0;
+    if (isDarkHair) {
+      px(ctx, ox + 3 * S, oy + 1 * S, 6 * S, 3 * S, '#18181b');
+      px(ctx, ox + 3 * S, oy + 3 * S, 6 * S, 3 * S, '#e2e2e5');
+      px(ctx, ox + 2 * S, oy + 2 * S, 2 * S, 4 * S, '#18181b');
+      px(ctx, ox + 8 * S, oy + 2 * S, 2 * S, 4 * S, '#18181b');
+    } else {
+      px(ctx, ox + 3 * S, oy + 1 * S, 6 * S, 5 * S, '#dedee2');
+    }
+    // Tiny eyes
+    px(ctx, ox + 4 * S, oy + 4 * S, 1 * S, 1 * S, '#000');
+    px(ctx, ox + 7 * S, oy + 4 * S, 1 * S, 1 * S, '#000');
+
+    // Body
+    px(ctx, ox + 3 * S, oy + 7 * S, 6 * S, 4 * S, '#000');
+    px(ctx, ox + 4 * S, oy + 8 * S, 4 * S, 2 * S, isDarkHair ? '#6e6e76' : '#c6c6cc');
+
+    // Feet
+    if (excited && jumpH > 4) {
+      px(ctx, ox + 2 * S, oy + 10 * S, 2 * S, 2 * S, '#000');
+      px(ctx, ox + 8 * S, oy + 10 * S, 2 * S, 2 * S, '#000');
+    } else {
+      px(ctx, ox + 3 * S, oy + 11 * S, 2 * S, 1 * S, '#000');
+      px(ctx, ox + 7 * S, oy + 11 * S, 2 * S, 1 * S, '#000');
+    }
+  }
+
+  // Draw Vibrant Musical-Note Platform (with pulsing ♪ beat-head & pitch label!)
+  function drawNotePlatform(ctx, x, y, w, h, hit, hitAge, noteLabel = '', beatPulse = 0, isNextTarget = false) {
     const rx = Math.round(x);
     const ry = Math.round(y);
-    const rw = Math.round(w);
+    const rw = Math.max(22, Math.round(w));
     const rh = Math.round(h);
 
-    ctx.save();
-    if (isNext || isHit) {
-      ctx.shadowColor = isHit ? '#3ce88b' : palette.primary;
-      ctx.shadowBlur = isHit ? 14 : 10 + 4 * Math.sin(beat * Math.PI * 2);
-    }
+    const pressOffset = hit && hitAge < 0.14 ? Math.sin((hitAge / 0.14) * Math.PI) * 3 : 0;
+    const py = ry + Math.round(pressOffset);
 
-    // Shadow & body
-    pxRect(ctx, rx + 2, ry + 3, rw, rh, '#05030a');
-    pxRect(ctx, rx, ry, rw, rh, isHit ? '#154d33' : palette.dark);
-    // Glowing top rail
-    pxRect(ctx, rx, ry, rw, 5, isHit ? '#3ce88b' : palette.primary);
-    pxRect(ctx, rx + 2, ry + 1, rw - 4, 2, isHit ? '#d4ffe8' : palette.bright);
-
-    // Pixel border
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(rx, ry, rw, rh);
-    ctx.restore();
-
-    // Musical note pill above / inside platform
-    if (noteLabel) {
+    if (!hit && isNextTarget) {
       ctx.save();
-      ctx.font = 'bold 8px "Press Start 2P", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#000';
-      ctx.fillText(`♪${noteLabel}`, rx + rw / 2 + 1, ry - 4);
-      ctx.fillStyle = isHit ? '#6dffb3' : palette.bright;
-      ctx.fillText(`♪${noteLabel}`, rx + rw / 2, ry - 5);
+      ctx.globalAlpha = 0.26 + beatPulse * 0.22;
+      ctx.fillStyle = THEME.accentBright;
+      ctx.fillRect(rx - 3, py - 3, rw + 6, rh + 6);
       ctx.restore();
     }
+
+    // Outer black pixel border (with cut bottom corners!)
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(rx, py, rw, rh - 4);
+    ctx.fillRect(rx + 2, py + rh - 4, rw - 4, 2);
+    ctx.fillRect(rx + 5, py + rh - 2, rw - 10, 2);
+
+    if (!hit) {
+      ctx.fillStyle = isNextTarget ? '#ffffff' : THEME.accentBright;
+      ctx.fillRect(rx + 2, py + 2, rw - 4, 3);
+      ctx.fillStyle = THEME.accent;
+      ctx.fillRect(rx + 2, py + 5, rw - 4, rh - 11);
+      ctx.fillStyle = THEME.accentHot;
+      ctx.fillRect(rx + 4, py + rh - 6, rw - 8, 2);
+      ctx.fillRect(rx + 6, py + rh - 4, rw - 12, 2);
+
+      // Left-edge beat onset bar
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(rx + 3, py + 3, 3, rh - 9);
+
+      if (noteLabel) {
+        ctx.save();
+        ctx.font = 'bold 7px "Press Start 2P", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        const floatY = py - 3 - Math.round(beatPulse * 2);
+        ctx.fillStyle = '#000000';
+        ctx.fillText(`♪${noteLabel}`, rx + 2, floatY + 1);
+        ctx.fillStyle = isNextTarget ? '#ffffff' : THEME.accentBright;
+        ctx.fillText(`♪${noteLabel}`, rx + 1, floatY);
+        ctx.restore();
+      }
+    } else {
+      ctx.fillStyle = THEME.accentDark;
+      ctx.fillRect(rx + 2, py + 2, rw - 4, 2);
+      ctx.fillStyle = '#241020';
+      ctx.fillRect(rx + 2, py + 4, rw - 4, rh - 10);
+      ctx.fillStyle = THEME.accentDark;
+      ctx.fillRect(rx + 4, py + rh - 6, rw - 8, 2);
+      ctx.fillRect(rx + 6, py + rh - 4, rw - 12, 2);
+    }
   }
 
-  // Dotted Neon Jump Arc Guide to the Next Note Platform
-  function drawJumpGuide(ctx, x1, y1, x2, y2, palette) {
-    if (x2 <= x1 + 10 || x2 - x1 > 340) return;
+  // Draw Dotted Musical Jump Arc Guide connecting player to next upcoming note platform
+  function drawJumpArcGuide(ctx, fromX, fromY, toX, toY, animTime) {
+    const dx = toX - fromX;
+    if (dx < 18 || dx > 280) return;
+    const peakY = Math.min(fromY, toY) - Math.min(54, Math.max(24, dx * 0.24));
     ctx.save();
-    const steps = 9;
-    const peakY = Math.min(y1, y2) - 42;
-    for (let i = 1; i < steps; i++) {
-      const t = i / steps;
-      const gx = x1 + (x2 - x1) * t;
-      const gy = (1 - t) * (1 - t) * y1 + 2 * (1 - t) * t * peakY + t * t * y2;
-      ctx.globalAlpha = 0.32 + 0.45 * Math.sin(t * Math.PI);
-      pxRect(ctx, gx - 2, gy - 2, 4, 4, palette.bright);
+    const dots = 7;
+    for (let i = 1; i <= dots; i++) {
+      const t = (i / (dots + 1) + (animTime * 0.9) % (1 / (dots + 1)));
+      if (t <= 0 || t >= 1) continue;
+      const u = 1 - t;
+      const mx = (fromX + toX) * 0.5;
+      const pxPos = u * u * fromX + 2 * u * t * mx + t * t * toX;
+      const pyPos = u * u * fromY + 2 * u * t * peakY + t * t * toY;
+      ctx.globalAlpha = 0.65 * (1 - Math.abs(t - 0.5));
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(Math.round(pxPos - 2), Math.round(pyPos - 2), 5, 5);
+      ctx.fillStyle = i % 2 === 0 ? '#ffffff' : THEME.accentBright;
+      ctx.fillRect(Math.round(pxPos - 1), Math.round(pyPos - 1), 3, 3);
     }
     ctx.restore();
   }
 
-  function drawCoin(ctx, x, y, t) {
-    const bob = Math.sin(t * 7 + x * 0.05) * 3;
-    const spinW = Math.max(4, Math.abs(Math.cos(t * 6 + x * 0.04)) * 12);
-    const cx = Math.round(x);
-    const cy = Math.round(y + bob);
+  // Draw Floating Musical Note Particle (♪ / ♫)
+  function drawMusicNoteParticle(ctx, x, y, symbol, color, alpha) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.font = 'bold 12px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#000000';
+    ctx.fillText(symbol, Math.round(x) + 1, Math.round(y) + 1);
+    ctx.fillStyle = color;
+    ctx.fillText(symbol, Math.round(x), Math.round(y));
+    ctx.restore();
+  }
 
-    pxRect(ctx, cx - spinW / 2 - 1, cy - 7, spinW + 2, 14, '#000');
-    pxRect(ctx, cx - spinW / 2, cy - 6, spinW, 12, '#ffd24c');
-    if (spinW > 6) {
-      pxRect(ctx, cx - spinW / 4, cy - 4, spinW / 2, 8, '#fff4bf');
+  // Draw rotating Accent GOLD Coin
+  function drawCoin(ctx, cx, cy, animTime) {
+    const frame = Math.floor(animTime * 8) % 4;
+    const widths = [12, 8, 4, 8];
+    const w = widths[frame];
+    const h = 16;
+    const x = Math.round(cx - w / 2);
+    const y = Math.round(cy - h / 2);
+
+    ctx.fillStyle = '#000';
+    ctx.fillRect(x - 2, y + 2, w + 4, h - 4);
+    ctx.fillRect(x, y, w, h);
+
+    ctx.fillStyle = THEME.accent;
+    ctx.fillRect(x, y + 2, w, h - 4);
+    if (w >= 8) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x + 2, y + 3, 2, h - 6);
     }
   }
 
-  function drawLaser(ctx, x, groundY, big, beat, palette) {
-    const h = big ? 48 : 32;
-    const w = 14;
+  // Draw Iconic Monochrome City Street Background (Modular Brick Buildings, Garage, GAMES Shop, Fence, Road)
+  function drawStreetBackground(ctx, scrollX, W, H, turboIntensity = 0) {
+    const sidewalkTop = 212;
+    const curbY = 236;
+    const roadTop = 244;
+
+    if (turboIntensity > 0.05) {
+      drawTurboBackground(ctx, scrollX, W, H, sidewalkTop, curbY, roadTop, turboIntensity);
+      return;
+    }
+
+    ctx.fillStyle = '#8b8b92';
+    ctx.fillRect(0, 0, W, sidewalkTop);
+
+    const BLOCK_W = 800;
+    const startBlock = Math.floor(scrollX / BLOCK_W) - 1;
+    const endBlock = startBlock + Math.ceil(W / BLOCK_W) + 2;
+
+    for (let b = startBlock; b <= endBlock; b++) {
+      const bx = Math.round(b * BLOCK_W - scrollX);
+      drawCityBlock(ctx, bx, sidewalkTop);
+    }
+
+    // Sidewalk tiles
+    ctx.fillStyle = '#c8c8ce';
+    ctx.fillRect(0, sidewalkTop, W, curbY - sidewalkTop);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, sidewalkTop, W, 2);
+    ctx.fillRect(0, curbY, W, 2);
+    ctx.fillStyle = '#9999a0';
+    ctx.fillRect(0, curbY + 2, W, roadTop - curbY - 2);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, roadTop, W, 2);
+
+    // Sidewalk vertical seam lines
+    const tileW = 28;
+    const firstTile = -((Math.round(scrollX) % tileW) + tileW) % tileW;
+    ctx.fillStyle = '#606068';
+    for (let tx = firstTile; tx < W; tx += tileW) {
+      ctx.fillRect(tx, sidewalkTop + 2, 2, curbY - sidewalkTop - 2);
+      ctx.fillRect(tx, sidewalkTop + 12, tileW, 2);
+    }
+
+    // Asphalt Road
+    ctx.fillStyle = '#b4b4ba';
+    ctx.fillRect(0, roadTop + 2, W, H - roadTop - 2);
+
+    // White dashed road center line
+    const dashPeriod = 64;
+    const dashStart = -((Math.round(scrollX) % dashPeriod) + dashPeriod) % dashPeriod;
+    ctx.fillStyle = '#f5f5f7';
+    for (let dx = dashStart; dx < W; dx += dashPeriod) {
+      ctx.fillRect(dx, roadTop + 50, 28, 6);
+    }
+  }
+
+  function drawBrickWall(ctx, x, y, w, h, lightColor, darkColor) {
+    ctx.fillStyle = lightColor;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = darkColor;
+    const rowH = 8;
+    const brickW = 18;
+    for (let ry = y; ry < y + h; ry += rowH) {
+      ctx.fillRect(x, ry, w, 2);
+      const offset = ((Math.floor((ry - y) / rowH)) % 2) * (brickW / 2);
+      for (let rx = x + offset; rx < x + w; rx += brickW) {
+        if (rx > x && rx < x + w - 2) {
+          ctx.fillRect(rx, ry, 2, rowH);
+        }
+      }
+    }
+    ctx.fillStyle = '#000';
+    ctx.fillRect(x, y, 2, h);
+    ctx.fillRect(x + w - 2, y, 2, h);
+  }
+
+  function drawCityBlock(ctx, bx, floorY) {
+    // 1. Dark Brick Building + Glass Elevator Doors (0..185)
+    drawBrickWall(ctx, bx, 0, 185, floorY, '#84848c', '#4b4b52');
+    ctx.fillStyle = '#000';
+    ctx.fillRect(bx + 56, floorY - 86, 68, 86);
+    ctx.fillStyle = '#c4c4cc';
+    ctx.fillRect(bx + 60, floorY - 82, 28, 82);
+    ctx.fillRect(bx + 92, floorY - 82, 28, 82);
+    ctx.fillStyle = '#e8e8ee';
+    ctx.fillRect(bx + 66, floorY - 70, 6, 26);
+    ctx.fillRect(bx + 98, floorY - 56, 6, 26);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(bx + 84, floorY - 102, 12, 10);
+    ctx.fillStyle = '#d4d4dc';
+    ctx.fillRect(bx + 86, floorY - 100, 8, 6);
+
+    // 2. Garage Shutter & Upper Windows Building (185..385)
+    ctx.fillStyle = '#73737a';
+    ctx.fillRect(bx + 185, 0, 200, floorY);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(bx + 185, 0, 2, floorY);
+    for (let wi = 0; wi < 2; wi++) {
+      const wx = bx + 216 + wi * 62;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(wx, 18, 42, 48);
+      ctx.fillStyle = '#b8b8c2';
+      ctx.fillRect(wx + 4, 22, 34, 40);
+      ctx.fillStyle = '#e5e5eb';
+      ctx.fillRect(wx + 8, 26, 8, 22);
+    }
+    ctx.fillStyle = '#000';
+    ctx.fillRect(bx + 206, floorY - 96, 138, 96);
+    ctx.fillStyle = '#c4c4cc';
+    ctx.fillRect(bx + 210, floorY - 92, 130, 92);
+    ctx.fillStyle = '#5a5a62';
+    for (let sy = floorY - 84; sy < floorY; sy += 10) {
+      ctx.fillRect(bx + 210, sy, 130, 2);
+    }
+    ctx.fillStyle = '#000';
+    ctx.fillRect(bx + 360, 0, 14, floorY);
+    ctx.fillStyle = '#d0d0d8';
+    ctx.fillRect(bx + 362, 0, 10, floorY);
+    ctx.fillStyle = '#7e7e86';
+    ctx.fillRect(bx + 368, 0, 4, floorY);
+
+    // 3. GAMES Arcade Storefront (385..595)
+    drawBrickWall(ctx, bx + 385, 0, 210, floorY, '#c2c2c8', '#8f8f96');
+    ctx.fillStyle = '#000';
+    ctx.fillRect(bx + 412, floorY - 86, 54, 86);
+    ctx.fillStyle = '#55555e';
+    ctx.fillRect(bx + 416, floorY - 82, 46, 82);
+    ctx.fillStyle = '#2a2a30';
+    ctx.fillRect(bx + 410, floorY + 4, 58, 12);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(bx + 404, floorY - 120, 72, 26);
+    ctx.fillStyle = '#f2f2f6';
+    ctx.fillRect(bx + 408, floorY - 116, 64, 18);
+    ctx.fillStyle = '#18181d';
+    ctx.font = 'bold 10px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('GAMES', bx + 440, floorY - 106);
+
+    // Bulletin board / posters
+    ctx.fillStyle = '#000';
+    ctx.fillRect(bx + 488, floorY - 94, 84, 54);
+    ctx.fillStyle = '#b4b4be';
+    ctx.fillRect(bx + 492, floorY - 90, 76, 46);
+    ctx.fillStyle = '#f2f2f6';
+    ctx.fillRect(bx + 498, floorY - 84, 24, 30);
+    ctx.fillRect(bx + 528, floorY - 80, 32, 22);
+    ctx.fillStyle = '#6c6c75';
+    ctx.fillRect(bx + 502, floorY - 76, 16, 14);
+
+    // 4. Courtyard + Wooden Picket Fence (595..800)
+    ctx.fillStyle = '#adadb4';
+    ctx.fillRect(bx + 595, 0, 205, floorY);
+    ctx.fillStyle = '#6c6c74';
+    ctx.beginPath();
+    ctx.moveTo(bx + 595, 0);
+    ctx.lineTo(bx + 650, 0);
+    ctx.lineTo(bx + 650, floorY - 70);
+    ctx.lineTo(bx + 595, floorY - 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#65656e';
+    ctx.fillRect(bx + 680, 42, 10, 4);
+    ctx.fillRect(bx + 735, 86, 12, 4);
+    ctx.fillRect(bx + 705, 118, 8, 4);
+
+    const fenceTop = floorY - 68;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(bx + 595, fenceTop + 14, 205, 8);
+    ctx.fillRect(bx + 595, floorY - 20, 205, 8);
+    for (let fx = bx + 598; fx < bx + 796; fx += 14) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(fx, fenceTop + 4, 12, 64);
+      ctx.fillRect(fx + 2, fenceTop, 8, 6);
+      ctx.fillStyle = '#8b8b94';
+      ctx.fillRect(fx + 2, fenceTop + 4, 8, 62);
+      ctx.fillStyle = '#a4a4ad';
+      ctx.fillRect(fx + 2, fenceTop + 4, 3, 62);
+    }
+  }
+
+  // Turbo Speed Motion-Blur Background
+  function drawTurboBackground(ctx, scrollX, W, H, sidewalkTop, curbY, roadTop, intensity) {
+    ctx.fillStyle = '#b8b8c0';
+    ctx.fillRect(0, 0, W, sidewalkTop);
+
+    const fastScroll = scrollX * 3.2;
+    for (let y = 0; y < sidewalkTop; y += 6) {
+      const shade = ((Math.floor(y / 6) * 37) % 5);
+      const cols = ['#66666e', '#94949c', '#c6c6ce', '#4e4e56', '#dedee6'];
+      ctx.fillStyle = cols[shade];
+      ctx.fillRect(0, y, W, 6);
+
+      const streakX = W - (((fastScroll + y * 17) % (W + 320)) - 160);
+      ctx.fillStyle = shade % 2 === 0 ? 'rgba(20,20,24,0.45)' : 'rgba(255,255,255,0.45)';
+      ctx.fillRect(streakX, y, 160 + (y % 90), 4);
+    }
+
+    ctx.fillStyle = '#d4d4dc';
+    ctx.fillRect(0, sidewalkTop, W, curbY - sidewalkTop);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, sidewalkTop, W, 2);
+    ctx.fillRect(0, curbY, W, 2);
+    ctx.fillRect(0, roadTop, W, 2);
+    ctx.fillStyle = '#a8a8b2';
+    ctx.fillRect(0, roadTop + 2, W, H - roadTop - 2);
+
+    const dashPeriod = 150;
+    const dashStart = -((Math.round(fastScroll * 0.7) % dashPeriod) + dashPeriod) % dashPeriod;
+    ctx.fillStyle = '#ffffff';
+    for (let dx = dashStart; dx < W; dx += dashPeriod) {
+      ctx.fillRect(dx, roadTop + 50, 92, 6);
+    }
+
+    ctx.fillStyle = `rgba(255, 153, 214, ${0.06 * intensity})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Draw Rooftop Finale Starry Night Sky + Skyscrapers + BiBLoX/JUMP Billboards + Skybridge!
+  function drawRooftopBackground(ctx, scrollX, panProgress, W, H, animTime) {
+    ctx.fillStyle = '#07070a';
+    ctx.fillRect(0, 0, W, H);
+
+    for (let i = 0; i < 75; i++) {
+      const sx = ((i * 97 + Math.floor(scrollX * 0.1)) % W + W) % W;
+      const sy = (i * 43) % 190;
+      const blink = Math.sin(animTime * 4 + i * 1.7) > -0.4;
+      if (blink) {
+        ctx.fillStyle = i % 7 === 0 ? THEME.accentBright : '#ffffff';
+        ctx.fillRect(sx, sy, 2, 2);
+      }
+    }
+
+    const SKY_W = 640;
+    const baseOffsetY = Math.round((1 - panProgress) * 260);
+    const startB = Math.floor((scrollX * 0.65) / SKY_W) - 1;
+    const endB = startB + 3;
+
+    for (let b = startB; b <= endB; b++) {
+      const ox = Math.round(b * SKY_W - scrollX * 0.65);
+
+      // Building 1: Tall dark tower with BiBLoX billboard
+      drawSkyscraper(ctx, ox + 20, 74 + baseOffsetY, 150, 320, '#6a6a72', '#b8b8c0');
+      drawBillboard(ctx, ox + 36, 36 + baseOffsetY, 118, 38, 'BiBLoX');
+
+      // Building 2: Wide brick rooftop with twin JUMP billboards
+      drawBrickWall(ctx, ox + 195, 110 + baseOffsetY, 210, 280, '#a6a6ae', '#6f6f78');
+      drawBillboard(ctx, ox + 208, 72 + baseOffsetY, 84, 38, 'JUMP');
+      drawBillboard(ctx, ox + 302, 72 + baseOffsetY, 84, 38, 'BEAT');
+
+      // Building 3: Rooftop yard + dark office block
+      ctx.fillStyle = '#8b8b94';
+      ctx.fillRect(ox + 420, 145 + baseOffsetY, 195, 250);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(ox + 420, 145 + baseOffsetY, 195, 3);
+      for (let fx = ox + 424; fx < ox + 610; fx += 12) {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(fx, 126 + baseOffsetY, 10, 20);
+        ctx.fillStyle = '#7c7c85';
+        ctx.fillRect(fx + 2, 128 + baseOffsetY, 6, 16);
+      }
+    }
+
+    // Elevated Skybridge Deck
+    if (panProgress > 0.65) {
+      const bridgeY = Math.round(238 + (1 - Math.min(1, (panProgress - 0.65) / 0.35)) * 140);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, bridgeY, W, 24);
+      ctx.fillStyle = '#d4d4dc';
+      ctx.fillRect(0, bridgeY + 2, W, 18);
+      const seg = 16;
+      const sx0 = -((Math.round(scrollX) % seg) + seg) % seg;
+      ctx.fillStyle = '#484850';
+      for (let rx = sx0; rx < W; rx += seg) {
+        ctx.fillRect(rx, bridgeY + 4, 4, 14);
+        ctx.fillRect(rx + 8, bridgeY + 8, 4, 6);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, bridgeY + 2, W, 2);
+    }
+  }
+
+  function drawSkyscraper(ctx, x, y, w, h, wallCol, winCol) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+    ctx.fillStyle = wallCol;
+    ctx.fillRect(x, y, w, h);
+    for (let wy = y + 18; wy < y + h - 30; wy += 44) {
+      for (let wx = x + 16; wx < x + w - 26; wx += 42) {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(wx, wy, 28, 30);
+        ctx.fillStyle = winCol;
+        ctx.fillRect(wx + 3, wy + 3, 22, 24);
+        ctx.fillStyle = '#ececf2';
+        ctx.fillRect(wx + 6, wy + 6, 6, 14);
+      }
+    }
+  }
+
+  function drawBillboard(ctx, x, y, w, h, text) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#ececf2';
+    ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(x + 6, y + 6, w - 12, h - 12);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 8, y + 8, w - 16, h - 16);
+
+    ctx.save();
+    ctx.fillStyle = '#15151a';
+    ctx.font = text.length <= 4 ? 'bold 13px "Press Start 2P", monospace' : 'bold 10px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + w / 2, y + h / 2 + 1);
+    ctx.restore();
+  }
+
+  // Draw Exact Iconic Top-Left Slanted HUD (SCORE black badge + GOLD accent badge) + HYPE Bar + Active Singer Pill
+  function drawHud(ctx, score, gold, combo, lives, hype, mode, W, activeMember = 'NOVA', isSquad = false) {
+    ctx.save();
+
+    // Black slanted SCORE block
+    ctx.fillStyle = '#000000';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(118, 0);
+    ctx.lineTo(94, 44);
+    ctx.lineTo(0, 44);
+    ctx.closePath();
+    ctx.fill();
+
+    // Slanted GOLD block (uses active track accent)
+    ctx.fillStyle = THEME.accent;
+    ctx.beginPath();
+    ctx.moveTo(118, 0);
+    ctx.lineTo(208, 0);
+    ctx.lineTo(186, 44);
+    ctx.lineTo(94, 44);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(118, 0);
+    ctx.lineTo(94, 44);
+    ctx.lineTo(186, 44);
+    ctx.lineTo(208, 0);
+    ctx.stroke();
+
+    // SCORE text
+    ctx.fillStyle = '#d4d0dc';
+    ctx.font = 'bold 9px "Press Start 2P", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('SCORE', 10, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 14px "Press Start 2P", monospace';
+    ctx.fillText(String(Math.floor(score)).padStart(5, '0'), 8, 22);
+
+    // GOLD text
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 9px "Press Start 2P", monospace';
+    ctx.fillText('GOLD', 120, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 14px "Press Start 2P", monospace';
+    ctx.fillText(String(gold).padStart(3, '0'), 112, 22);
+
+    // Top-center HYPE Energy Bar (in Normal mode)
+    if (mode === 'rhythm') {
+      const bx = 224;
+      const by = 8;
+      const bw = 148;
+      const bh = 16;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+      ctx.fillStyle = '#241c2c';
+      ctx.fillRect(bx, by, bw, bh);
+      const pct = Math.max(0, Math.min(1, hype / 100));
+      ctx.fillStyle = pct < 0.3 ? '#ff4466' : (pct > 0.75 ? THEME.accentHot : THEME.accent);
+      ctx.fillRect(bx, by, Math.round(bw * pct), bh);
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillRect(bx, by, Math.round(bw * pct), 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 8px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`HYPE ${Math.round(hype)}%`, bx + bw / 2, by + 4);
+    }
+
+    // Active Singer Spotlight Pill (centered underneath or right of HYPE)
+    const mInfo = MEMBERS[activeMember] || MEMBERS.NOVA;
+    const pillText = isSquad ? '♪ SQUAD' : `♪ ${mInfo.label}`;
+    const pillX = 382;
+    const pillY = 8;
+    const pillW = 94;
+    ctx.fillStyle = '#0f0d14';
+    ctx.fillRect(pillX, pillY, pillW, 18);
+    ctx.strokeStyle = isSquad ? THEME.accent : mInfo.signature;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(pillX, pillY, pillW, 18);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 8px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(pillText, pillX + pillW / 2, pillY + 5);
+
+    // Top-right compact Combo & Lives / Mode badge
+    ctx.textAlign = 'right';
+    if (combo >= 2) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(W - 140, 8, 132, 22);
+      ctx.strokeStyle = THEME.accent;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(W - 140, 8, 132, 22);
+      ctx.fillStyle = THEME.accent;
+      ctx.font = 'bold 10px "Press Start 2P", monospace';
+      ctx.fillText(`${combo}x COMBO`, W - 16, 15);
+    }
+
+    if (mode === 'arcade') {
+      for (let i = 0; i < 3; i++) {
+        const hx = W - 26 - i * 22;
+        const hy = combo >= 2 ? 38 : 12;
+        drawPixelHeart(ctx, hx, hy, i < lives);
+      }
+    } else if (mode === 'autoplay') {
+      ctx.fillStyle = 'rgba(0,0,0,0.88)';
+      ctx.fillRect(W - 216, combo >= 2 ? 36 : 8, 208, 20);
+      ctx.strokeStyle = THEME.accent;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(W - 216, combo >= 2 ? 36 : 8, 208, 20);
+      ctx.fillStyle = THEME.accent;
+      ctx.font = 'bold 7px "Press Start 2P", monospace';
+      ctx.fillText('AUTO (OYNAMAK İÇİN SPACE)', W - 14, combo >= 2 ? 43 : 15);
+    }
+
+    ctx.restore();
+  }
+
+  // Draw Interactive Laser Hurdle / Shockwave Obstacle during Chorus & Rooftop!
+  function drawSquadHurdle(ctx, x, groundY, big, cleared, hit, animTime) {
+    const h = big ? 38 : 26;
+    const w = big ? 20 : 14;
     const rx = Math.round(x - w / 2);
     const ry = Math.round(groundY - h);
 
     ctx.save();
-    ctx.shadowColor = '#ff3ea8';
-    ctx.shadowBlur = 12;
-    pxRect(ctx, rx - 2, groundY - 8, w + 4, 8, '#281f3d');
-    pxRect(ctx, rx + 2, ry, w - 4, h - 6, '#ff2e7a');
-    pxRect(ctx, rx + 5, ry + 2, w - 10, h - 10, '#ffffff');
-    // Pulsing warning tip
-    if (Math.sin(beat * Math.PI * 4) > 0) {
-      pxRect(ctx, rx, ry - 4, w, 4, palette.bright);
-    }
+    if (cleared) ctx.globalAlpha = 0.35;
+
+    ctx.fillStyle = hit ? 'rgba(255, 50, 80, 0.35)' : 'rgba(255, 153, 214, 0.22)';
+    ctx.fillRect(rx + 2, 0, w - 4, ry);
+
+    ctx.fillStyle = '#000';
+    ctx.fillRect(rx - 2, ry - 2, w + 4, h + 4);
+    ctx.fillStyle = hit ? '#ff3355' : (big ? THEME.accentHot : THEME.accent);
+    ctx.fillRect(rx, ry, w, h);
+
+    const pulse = Math.floor(animTime * 16) % 2 === 0;
+    ctx.fillStyle = pulse ? '#ffffff' : THEME.accentBright;
+    ctx.fillRect(rx + Math.floor(w / 2) - 2, ry + 4, 4, h - 8);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(rx + 2, ry, w - 4, 4);
+
+    ctx.fillStyle = '#000';
+    ctx.fillRect(rx - 4, groundY - 2, w + 8, 4);
+
     ctx.restore();
   }
 
-  // Original 16-bit Pixel Character Sprite (NOVA, LUNA, KAI, ZARA)
-  function drawCharacter(ctx, name, x, y, opts = {}) {
-    const p = getMemberPalette(name);
-    const onGround = opts.onGround !== false;
-    const vy = opts.vy || 0;
-    const t = opts.time || 0;
-    const scale = opts.scale || 1;
-    const flash = opts.flash || false;
-    const doubleSpin = opts.doubleSpin || 0;
+  // Draw Sidewalk Bounce Spring Pad
+  function drawSpringPad(ctx, x, groundY, animTime) {
+    const rx = Math.round(x - 14);
+    const ry = Math.round(groundY - 12);
+    const bob = Math.floor(animTime * 8) % 2;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(rx, ry + bob, 28, 12 - bob);
+    ctx.fillStyle = THEME.accentHot;
+    ctx.fillRect(rx + 2, ry + 2 + bob, 24, 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(rx + 6, ry + 6 + bob, 16, 4 - bob);
+  }
 
+  function drawPixelHeart(ctx, x, y, full) {
+    const c = full ? '#ff5ebc' : '#3a3240';
+    px(ctx, x + 2, y, 4, 2, '#000');
+    px(ctx, x + 10, y, 4, 2, '#000');
+    px(ctx, x, y + 2, 16, 6, '#000');
+    px(ctx, x + 2, y + 8, 12, 3, '#000');
+    px(ctx, x + 5, y + 11, 6, 3, '#000');
+    px(ctx, x + 2, y + 2, 4, 4, c);
+    px(ctx, x + 10, y + 2, 4, 4, c);
+    px(ctx, x + 2, y + 4, 12, 4, c);
+    px(ctx, x + 4, y + 8, 8, 2, c);
+    px(ctx, x + 6, y + 10, 4, 2, c);
+  }
+
+  // Draw Giant Pixel Popup Text (NOVA, LUNA, KAI, ZARA, 1, 2, 3, JUMP!, etc.)
+  function drawBigPopup(ctx, text, x, y, scale, alpha, style) {
     ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     ctx.translate(Math.round(x), Math.round(y));
     ctx.scale(scale, scale);
 
-    if (doubleSpin > 0) {
-      ctx.translate(0, -18);
-      ctx.rotate(doubleSpin * Math.PI * 2);
-      ctx.translate(0, 18);
-    }
+    const fontSize = style === 'count' ? 44 : (style === 'jump' || style === 'member' ? 38 : 28);
+    ctx.font = `bold ${fontSize}px "Press Start 2P", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
 
-    // Ground shadow
-    if (onGround) {
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillRect(-10, -2, 20, 4);
-    }
+    ctx.lineJoin = 'miter';
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#000000';
+    ctx.strokeText(text, 0, 0);
 
-    const stride = onGround ? Math.sin(t * 16) * 4 : 3;
-    const bodyBob = onGround ? Math.abs(Math.sin(t * 16)) * -2 : (vy < 0 ? -2 : 1);
+    ctx.fillStyle = '#000000';
+    ctx.fillText(text, 4, 5);
 
-    if (flash) {
-      ctx.globalAlpha = 0.55;
-    }
-
-    // Glow aura behind character
-    ctx.fillStyle = p.primary;
-    ctx.globalAlpha = (flash ? 0.12 : 0.22);
-    ctx.fillRect(-13, -38 + bodyBob, 26, 36);
-    ctx.globalAlpha = flash ? 0.55 : 1;
-
-    // Legs & neon boots
-    pxRect(ctx, -7 + stride * 0.5, -11, 5, 11, '#120c1c');
-    pxRect(ctx, 2 - stride * 0.5, -11, 5, 11, '#120c1c');
-    pxRect(ctx, -8 + stride * 0.5, -4, 7, 4, p.primary);
-    pxRect(ctx, 1 - stride * 0.5, -4, 7, 4, p.primary);
-
-    // Torso / stage jacket
-    pxRect(ctx, -9, -25 + bodyBob, 18, 15, '#000');
-    pxRect(ctx, -8, -24 + bodyBob, 16, 13, p.outfit);
-    pxRect(ctx, -8, -24 + bodyBob, 16, 3, p.trim);
-    pxRect(ctx, -2, -21 + bodyBob, 4, 8, p.bright);
-
-    // Arms swinging
-    pxRect(ctx, -12, -23 + bodyBob - stride * 0.4, 4, 10, p.outfit);
-    pxRect(ctx, 8, -23 + bodyBob + stride * 0.4, 4, 10, p.outfit);
-    pxRect(ctx, -12, -15 + bodyBob - stride * 0.4, 4, 3, p.skin);
-    pxRect(ctx, 8, -15 + bodyBob + stride * 0.4, 4, 3, p.skin);
-
-    // Head
-    pxRect(ctx, -9, -39 + bodyBob, 18, 15, '#000');
-    pxRect(ctx, -8, -38 + bodyBob, 16, 13, p.skin);
-
-    // Hair base
-    pxRect(ctx, -9, -41 + bodyBob, 18, 7, p.hair);
-    pxRect(ctx, -9, -37 + bodyBob, 4, 10, p.hair);
-    pxRect(ctx, 5, -37 + bodyBob, 4, 7, p.hair);
-    pxRect(ctx, -6, -40 + bodyBob, 10, 2, p.hairHi);
-
-    // Unique member accessories
-    if (p.accessory === 'buns') {
-      pxRect(ctx, -12, -44 + bodyBob, 6, 6, p.hair);
-      pxRect(ctx, 6, -44 + bodyBob, 6, 6, p.hair);
-      pxRect(ctx, -11, -43 + bodyBob, 3, 2, p.bright);
-      pxRect(ctx, 7, -43 + bodyBob, 3, 2, p.bright);
-    } else if (p.accessory === 'headphones') {
-      pxRect(ctx, -10, -43 + bodyBob, 20, 2, '#d4fcff');
-      pxRect(ctx, -11, -36 + bodyBob, 3, 7, p.primary);
-      pxRect(ctx, 8, -36 + bodyBob, 3, 7, p.primary);
-    } else if (p.accessory === 'shades') {
-      pxRect(ctx, -5, -34 + bodyBob, 13, 4, '#0c0814');
-      pxRect(ctx, -4, -33 + bodyBob, 5, 2, p.primary);
-      pxRect(ctx, 2, -33 + bodyBob, 5, 2, p.primary);
-    } else if (p.accessory === 'ponytail') {
-      const sway = Math.sin(t * 14) * 2;
-      pxRect(ctx, -14, -39 + bodyBob + sway, 6, 14, p.hair);
-      pxRect(ctx, -13, -37 + bodyBob + sway, 2, 8, p.hairHi);
-    }
-
-    // Eyes (unless wearing shades)
-    if (p.accessory !== 'shades') {
-      pxRect(ctx, -3, -33 + bodyBob, 3, 3, '#100814');
-      pxRect(ctx, 3, -33 + bodyBob, 3, 3, '#100814');
-      pxRect(ctx, -2, -33 + bodyBob, 1, 1, '#fff');
-      pxRect(ctx, 4, -33 + bodyBob, 1, 1, '#fff');
-    }
-
-    // Tiny smile
-    pxRect(ctx, 0, -28 + bodyBob, 4, 1, '#c96f6b');
+    const grad = ctx.createLinearGradient(0, -fontSize * 0.5, 0, fontSize * 0.5);
+    grad.addColorStop(0, THEME.accentBright);
+    grad.addColorStop(0.55, THEME.accent);
+    grad.addColorStop(1, THEME.accentHot);
+    ctx.fillStyle = grad;
+    ctx.fillText(text, 0, 0);
 
     ctx.restore();
   }
 
-  // Arcade Top HUD with Active Member Spotlight Badge
-  function drawHud(ctx, W, state) {
-    const p = getMemberPalette(state.activeMember);
-
-    // Top dark translucent strip
-    ctx.fillStyle = 'rgba(7, 5, 14, 0.78)';
-    ctx.fillRect(0, 0, W, 34);
-    pxRect(ctx, 0, 33, W, 2, p.primary);
-
-    ctx.font = 'bold 9px "Press Start 2P", monospace';
-    ctx.textBaseline = 'middle';
-
-    // SCORE
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#b5adc6';
-    ctx.fillText('SCORE', 10, 11);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(String(Math.floor(state.score)).padStart(6, '0'), 10, 24);
-
-    // GOLD
-    ctx.fillStyle = '#ffd24c';
-    ctx.fillText(`●${String(state.gold).padStart(3, '0')}`, 96, 17);
-
-    // COMBO
-    if (state.combo > 1) {
-      ctx.fillStyle = p.bright;
-      ctx.fillText(`${state.combo}x`, 164, 17);
-    }
-
-    // Center Active Singer Spotlight Pill
-    const badgeText = state.isSquad ? '♪ 4-ÜYE SQUAD' : `♪ ${state.activeMember}`;
-    const badgeW = state.isSquad ? 132 : 96;
-    const bx = Math.round(W / 2 - badgeW / 2);
-    pxRect(ctx, bx, 6, badgeW, 22, p.dark);
-    ctx.strokeStyle = p.primary;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(bx, 6, badgeW, 22);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(badgeText, W / 2, 18);
-
-    // Right: HYPE BAR or 3 HEARTS
-    if (state.mode === 'arcade') {
-      ctx.textAlign = 'right';
-      let hearts = '';
-      for (let i = 0; i < 3; i++) hearts += i < state.lives ? '♥ ' : '♡ ';
-      ctx.fillStyle = '#ff4a68';
-      ctx.fillText(hearts.trim(), W - 12, 18);
-    } else {
-      const barW = 92;
-      const barX = W - barW - 12;
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#b5adc6';
-      ctx.fillText('HYPE', barX - 6, 18);
-      pxRect(ctx, barX, 11, barW, 12, '#1f1733');
-      const fillW = Math.round(barW * Math.max(0, Math.min(1, state.hype / 100)));
-      pxRect(ctx, barX, 11, fillW, 12, state.hype > 75 ? '#3ce88b' : p.primary);
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(barX, 11, barW, 12);
-    }
-
-    // Auto-play pill indicator
-    if (state.mode === 'autoplay') {
-      pxRect(ctx, W - 98, 40, 88, 16, 'rgba(0,0,0,0.75)');
-      ctx.strokeStyle = '#5ceeff';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(W - 98, 40, 88, 16);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#5ceeff';
-      ctx.font = 'bold 7px "Press Start 2P", monospace';
-      ctx.fillText('AUTO İZLEME', W - 54, 49);
-    }
-
-    ctx.textBaseline = 'alphabetic';
-  }
-
-  function drawOutroLogo(ctx, W, H, t, palette) {
-    const cx = W / 2;
-    const cy = H * 0.4;
-    const pulse = 1 + Math.sin(t * 6) * 0.04;
-
+  // Draw Final Outro Pixel Logo ("JUMP" / "BiBLoX ARCADE")
+  function drawOutroLogo(ctx, cx, cy, alpha) {
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(pulse, pulse);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(cx - 128, cy - 42, 256, 86);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(cx - 124, cy - 38, 248, 78);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(cx - 118, cy - 32, 236, 66);
 
-    pxRect(ctx, -185, -48, 370, 96, 'rgba(10, 6, 20, 0.88)');
-    ctx.strokeStyle = palette.primary;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(-185, -48, 370, 96);
-
+    ctx.font = 'bold 30px "Press Start 2P", monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = palette.bright;
-    ctx.font = 'bold 20px "Press Start 2P", monospace';
-    ctx.fillText('PIXEL BEAT JUMP', 0, -6);
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = THEME.accent;
+    ctx.fillText('JUMP!', cx, cy - 8);
 
-    ctx.fillStyle = '#ffd24c';
-    ctx.font = 'bold 10px "Press Start 2P", monospace';
-    ctx.fillText('★ BiBLoX ARCADE · SAHNE TAMAM! ★', 0, 24);
-
+    ctx.font = 'bold 11px "Press Start 2P", monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('BiBLoX ARCADE', cx, cy + 20);
     ctx.restore();
   }
 
   window.PBSprites = {
     SQUAD_ORDER,
-    MEMBER_PALETTES,
-    getMemberPalette,
+    MEMBERS,
+    THEME,
+    setTheme,
+    drawMember,
+    drawNameTag,
+    drawNpc,
+    drawNotePlatform,
+    drawJumpArcGuide,
+    drawMusicNoteParticle,
+    drawCoin,
     drawStreetBackground,
     drawRooftopBackground,
-    drawNotePlatform,
-    drawJumpGuide,
-    drawCoin,
-    drawLaser,
-    drawCharacter,
     drawHud,
+    drawSquadHurdle,
+    drawSpringPad,
+    drawBigPopup,
     drawOutroLogo,
   };
 })();

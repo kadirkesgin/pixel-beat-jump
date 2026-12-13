@@ -1,27 +1,51 @@
-// PIXEL BEAT JUMP - Main 8-Bit Rhythm Platformer Engine + Stripe Store & DJ Studio Controller
+// PIXEL BEAT JUMP (BiBLoX Arcade) - Full Rich 8-Bit Rhythm Platformer Engine + Real Stripe Store
 (() => {
-  const W = 640;
-  const H = 360;
-  const GROUND_Y = H - 62;
-  const BASE_PLAYER_X = 148;
-  const GRAVITY = 1580;
-  const JUMP_VEL = -545;
-  const DOUBLE_JUMP_VEL = -485;
-  const PX_PER_BEAT = 132;
+  const Tracks = window.PB_TRACKS;
+  const store = new window.PBStore();
+  const Sprites = window.PBSprites;
+  const audio = new window.PBAudioEngine();
 
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
+  const W = canvas.width;   // 640
+  const H = canvas.height;  // 360
+
+  // Active Track & Chart
+  let activeTrack = Tracks.getTrackById(store.getSelectedTrackId());
+  let activeChart = Tracks.buildTrackChart(activeTrack);
+  let BPM = activeChart.bpm;
+  let BEAT_SEC = 60 / BPM;
+  let BEAT_OFFSET = activeChart.beatOffset;
+
+  // Physics & Layout Constants (identical rich arcade feel!)
+  const REF_X = 224;
+  const MIN_PLAYER_X = 96;
+  const MAX_PLAYER_X = 420;
+  const MOVE_SPEED = 240;
+
+  const SIDEWALK_Y = 234;
+  const ROAD_RUN_Y = 290;
+  const SKYBRIDGE_Y = 240;
+  const TIER_Y = [212, 182, 152, 122, 94];
+
+  const GRAVITY = 1950;
+  const JUMP_VEL = -555;
+  const DOUBLE_JUMP_VEL = -495;
+  const FAST_DROP_VEL = 760;
+  const COYOTE_MAX = 0.12;
+  const JUMP_BUF_MAX = 0.14;
+
   // DOM References
+  const screenFrame = document.getElementById('screenFrame');
   const startOverlay = document.getElementById('startOverlay');
   const overlayTrackTitle = document.getElementById('overlayTrackTitle');
-  const activeTrackMeta = document.getElementById('activeTrackMeta');
   const activeTrackDot = document.getElementById('activeTrackDot');
-  const screenFrame = document.getElementById('screenFrame');
+  const activeTrackMeta = document.getElementById('activeTrackMeta');
 
-  const walletPoints = document.getElementById('walletPoints');
-  const walletGold = document.getElementById('walletGold');
+  const walletPointsEl = document.getElementById('walletPoints');
+  const walletGoldEl = document.getElementById('walletGold');
   const walletVipBadge = document.getElementById('walletVipBadge');
 
   const paymentBanner = document.getElementById('paymentBanner');
@@ -30,33 +54,29 @@
 
   const btnShop = document.getElementById('btnShop');
   const btnOverlayShop = document.getElementById('btnOverlayShop');
+  const btnPlay = document.getElementById('btnPlay');
+  const btnPlayIntro = document.getElementById('btnPlayIntro');
   const btnPause = document.getElementById('btnPause');
   const btnRestart = document.getElementById('btnRestart');
   const btnMute = document.getElementById('btnMute');
   const btnHelp = document.getElementById('btnHelp');
   const btnSettings = document.getElementById('btnSettings');
-  const btnPlay = document.getElementById('btnPlay');
-  const btnPlayIntro = document.getElementById('btnPlayIntro');
-  const modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
-
-  const timeCurrent = document.getElementById('timeCurrent');
-  const timeTotal = document.getElementById('timeTotal');
-  const progressFill = document.getElementById('progressFill');
-  const progressBar = document.getElementById('progressBar');
   const sectionSelect = document.getElementById('sectionSelect');
   const btnJumpSection = document.getElementById('btnJumpSection');
-
   const btnTouchLeft = document.getElementById('btnTouchLeft');
   const btnTouchRight = document.getElementById('btnTouchRight');
   const btnTouchJump = document.getElementById('btnTouchJump');
   const btnTouchDrop = document.getElementById('btnTouchDrop');
+  const timeCurrentEl = document.getElementById('timeCurrent');
+  const timeTotalEl = document.getElementById('timeTotal');
+  const progressBar = document.getElementById('progressBar');
+  const progressFill = document.getElementById('progressFill');
+  const srAnnouncer = document.getElementById('srAnnouncer');
 
-  // Dialogs
   const shopDialog = document.getElementById('shopDialog');
   const shopPointsVal = document.getElementById('shopPointsVal');
   const shopGoldVal = document.getElementById('shopGoldVal');
   const shopToast = document.getElementById('shopToast');
-  const shopTabs = Array.from(document.querySelectorAll('.shop-tab'));
   const shopPanelTracks = document.getElementById('shopPanelTracks');
   const shopPanelPacks = document.getElementById('shopPanelPacks');
   const shopPanelStudio = document.getElementById('shopPanelStudio');
@@ -76,93 +96,103 @@
 
   const helpDialog = document.getElementById('helpDialog');
   const settingsDialog = document.getElementById('settingsDialog');
+  const resultsDialog = document.getElementById('resultsDialog');
+
   const optMusicVol = document.getElementById('optMusicVol');
   const optSfxVol = document.getElementById('optSfxVol');
   const optScanlines = document.getElementById('optScanlines');
   const optCameraFx = document.getElementById('optCameraFx');
   const optInteractiveNotes = document.getElementById('optInteractiveNotes');
   const optJumpGuide = document.getElementById('optJumpGuide');
-  const btnResetWallet = document.getElementById('btnResetWallet');
 
-  const resultsDialog = document.getElementById('resultsDialog');
-  const resGrade = document.getElementById('resGrade');
-  const resRewardBanner = document.getElementById('resRewardBanner');
-  const resScore = document.getElementById('resScore');
-  const resGold = document.getElementById('resGold');
-  const resCombo = document.getElementById('resCombo');
-  const resAcc = document.getElementById('resAcc');
-  const srAnnouncer = document.getElementById('srAnnouncer');
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReducedMotion) optCameraFx.checked = false;
 
-  // Engine Singletons
-  const store = new window.PBStore();
-  const audio = new window.PBAudioEngine();
-  const Sprites = window.PBSprites;
-
-  // Settings
-  const settings = {
-    cameraFx: true,
-    interactiveNotes: true,
-    jumpGuide: true,
-  };
+  // Fallback for <dialog closedby="any">
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const isOutside = (e, dlg) => {
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    for (const dlg of document.querySelectorAll('dialog[closedby="any"]')) {
+      let pressedOutside = false;
+      dlg.addEventListener('pointerdown', (e) => { pressedOutside = isOutside(e, dlg); });
+      dlg.addEventListener('pointerup', (e) => {
+        if (pressedOutside && isOutside(e, dlg)) dlg.close();
+      });
+    }
+  }
 
   // Game State
-  let currentTrack = window.PB_TRACKS.getTrackById(store.getSelectedTrackId());
-  let chart = window.PB_TRACKS.buildTrackChart(currentTrack);
+  let gameMode = 'rhythm'; // 'rhythm' | 'arcade' | 'autoplay'
+  let state = 'menu';      // 'menu' | 'playing' | 'paused' | 'ended'
+  let cameraFxEnabled = !prefersReducedMotion;
+  let jumpGuideEnabled = true;
   let pendingCheckoutItem = null;
 
-  const state = {
-    running: false,
-    paused: false,
-    finished: false,
-    mode: 'rhythm', // 'rhythm' | 'arcade' | 'autoplay'
-    time: 0,
-    beat: 0,
-    scrollX: 0,
-    activeSectionId: '',
-    activeMember: 'NOVA',
-    isSquad: false,
+  let songTime = 0;
+  let currentBeat = 0;
+  let animClock = 0;
+  let scrollX = 0;
+  let lastFrameMs = performance.now();
+  let runElapsed = 0;
 
-    // Player physics
-    playerX: BASE_PLAYER_X,
-    playerY: GROUND_Y,
+  // Score & Stakes
+  let score = 0;
+  let gold = 0;
+  let combo = 0;
+  let maxCombo = 0;
+  let lives = 3;
+  let hype = 100;
+  let hitsTotal = 0;
+  let missesTotal = 0;
+  let invulnTimer = 0;
+  let hurtFlash = 0;
+  let resultsShown = false;
+  let rewardsBanked = false;
+
+  const keys = { left: false, right: false };
+
+  const player = {
+    x: REF_X,
+    y: SIDEWALK_Y,
     vy: 0,
-    onGround: true,
+    grounded: true,
+    onPlatform: false,
     jumpsLeft: 2,
-    coyoteTimer: 0,
+    coyote: 0,
     jumpBuffer: 0,
-    doubleSpin: 0,
-    invulnTimer: 0,
-    shakeTimer: 0,
-    tiltDeg: 0,
-
-    // Scoring
-    score: 0,
-    gold: 0,
-    combo: 0,
-    maxCombo: 0,
-    hype: 80,
-    lives: 3,
-    notesHit: 0,
-    notesTotal: 0,
-
-    // Visual effects
-    particles: [],
-    floatingTexts: [],
-    hitPlatforms: new Set(),
-    collectedCoins: new Set(),
-    clearedLasers: new Set(),
-    hurtLasers: new Set(),
-    shownPopups: new Set(),
+    jumpHeld: false,
+    member: 'NOVA',
+    squadJumpY: 0,
+    squadJumpVy: 0,
+    squadJumpsLeft: 2,
+    swapFlash: 0,
+    squash: 0,
   };
 
-  const keys = {
-    left: false,
-    right: false,
-    down: false,
-  };
+  let platforms = [];
+  let coins = [];
+  let squadHurdles = [];
+  let springPads = [];
+  let activePopups = [];
+  let particles = [];
+  let noteParticles = [];
+  let floatingTexts = [];
+  let lasers = [];
+  let npcs = [];
+
+  let currentSectionId = '';
+  let currentTiltDeg = 0;
+  let currentTurbo = 0;
+  let shakeMag = 0;
+  let lastLaserBeat = -1;
+  let triggeredPopups = new Set();
 
   function announce(msg) {
-    if (srAnnouncer) srAnnouncer.textContent = msg;
+    if (!srAnnouncer) return;
+    srAnnouncer.textContent = '';
+    requestAnimationFrame(() => { srAnnouncer.textContent = msg; });
   }
 
   function formatTime(sec) {
@@ -172,108 +202,13 @@
     return `${m}:${String(r).padStart(2, '0')}`;
   }
 
-  function tierToY(tier) {
-    return GROUND_Y - 36 - tier * 36;
+  function formatTRY(amount) {
+    return store.formatTRY(amount);
   }
 
-  function applyTrackTheme(track) {
-    const root = document.documentElement.style;
-    root.setProperty('--pb-accent', track.accent || '#ff6ec7');
-    root.setProperty('--pb-accent-bright', track.accentBright || '#ffd1ee');
-    root.setProperty('--pb-accent-hot', track.accentHot || '#ff3ea8');
-    root.setProperty('--pb-accent-dark', track.accentDark || '#7d1e5b');
-    root.setProperty('--focus-ring', track.accent || '#ff6ec7');
-
-    overlayTrackTitle.textContent = track.title;
-    activeTrackMeta.textContent = `${track.title} · ${track.bpm} BPM · ${track.diffLabel}`;
-    activeTrackDot.style.background = track.accent || '#ff6ec7';
-    timeTotal.textContent = formatTime(chart.duration);
+  function formatNum(n) {
+    return store.formatInt(n);
   }
-
-  function populateSections() {
-    sectionSelect.innerHTML = '';
-    for (const sec of chart.sections) {
-      const opt = document.createElement('option');
-      opt.value = sec.id;
-      opt.textContent = sec.label;
-      sectionSelect.appendChild(opt);
-    }
-  }
-
-  function loadTrack(track) {
-    currentTrack = track;
-    chart = window.PB_TRACKS.buildTrackChart(track);
-    audio.loadTrack(track);
-    applyTrackTheme(track);
-    populateSections();
-    resetRunState();
-  }
-
-  function resetRunState() {
-    state.running = false;
-    state.paused = false;
-    state.finished = false;
-    state.time = 0;
-    state.beat = 0;
-    state.scrollX = 0;
-    state.activeSectionId = '';
-    state.activeMember = 'NOVA';
-    state.isSquad = false;
-
-    state.playerX = BASE_PLAYER_X;
-    state.playerY = GROUND_Y;
-    state.vy = 0;
-    state.onGround = true;
-    state.jumpsLeft = 2;
-    state.coyoteTimer = 0;
-    state.jumpBuffer = 0;
-    state.doubleSpin = 0;
-    state.invulnTimer = 0;
-    state.shakeTimer = 0;
-    state.tiltDeg = 0;
-
-    state.score = 0;
-    state.gold = 0;
-    state.combo = 0;
-    state.maxCombo = 0;
-    state.hype = 80;
-    state.lives = 3;
-    state.notesHit = 0;
-    state.notesTotal = Math.max(1, chart.platforms.length + chart.squadBeats.length);
-
-    state.particles = [];
-    state.floatingTexts = [];
-    state.hitPlatforms.clear();
-    state.collectedCoins.clear();
-    state.clearedLasers.clear();
-    state.hurtLasers.clear();
-    state.shownPopups.clear();
-
-    btnPause.disabled = true;
-    btnPause.textContent = 'DURAKLAT';
-    progressFill.style.inlineSize = '0%';
-    progressBar.setAttribute('aria-valuenow', '0');
-    timeCurrent.textContent = '0:00';
-  }
-
-  function updateWalletUi() {
-    const pts = store.formatInt(store.getPoints());
-    const gold = store.formatInt(store.getTotalGold());
-    walletPoints.textContent = pts;
-    walletGold.textContent = gold;
-    shopPointsVal.textContent = pts;
-    shopGoldVal.textContent = gold;
-
-    const vip = store.isVip();
-    walletVipBadge.hidden = !vip;
-    studioLockedBox.hidden = vip;
-    studioUnlockedBox.hidden = !vip;
-  }
-
-  store.onChange(() => {
-    updateWalletUi();
-    if (shopDialog.open) renderShop();
-  });
 
   function showPaymentBanner(msg) {
     paymentBannerText.textContent = `✓ ${msg}`;
@@ -285,181 +220,104 @@
     paymentBanner.hidden = true;
   });
 
-  function getSectionAtBeat(beat) {
-    for (let i = chart.sections.length - 1; i >= 0; i--) {
-      if (beat >= chart.sections[i].startBeat) return chart.sections[i];
-    }
-    return chart.sections[0];
-  }
-
-  function spawnParticles(x, y, color, count = 8, isNote = false) {
-    for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
-      const spd = 65 + Math.random() * 145;
-      state.particles.push({
-        x,
-        y,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 65,
-        color,
-        life: 0.45 + Math.random() * 0.35,
-        maxLife: 0.75,
-        size: isNote ? 10 : 4,
-        symbol: isNote ? (Math.random() > 0.5 ? '♪' : '♫') : null,
-      });
-    }
-  }
-
-  function spawnFloatingText(x, y, text, color = '#ffffff', big = false) {
-    state.floatingTexts.push({
-      x,
-      y,
-      text,
-      color,
-      big,
-      life: big ? 1.05 : 0.72,
-      maxLife: big ? 1.05 : 0.72,
+  function setModeUI(mode) {
+    gameMode = mode;
+    audio.setManualMode(mode !== 'autoplay');
+    document.querySelectorAll('.mode-btn').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
     });
   }
 
-  function triggerJump() {
-    if (!state.running || state.paused) return;
-    if (state.mode === 'autoplay') {
-      // Smooth manual takeover!
-      setMode('rhythm');
-      spawnFloatingText(state.playerX, state.playerY - 48, 'MANUEL KONTROL!', '#5ceeff', true);
-    }
-    state.jumpBuffer = 0.13;
+  // --- Track Loader & Dynamic Section Dropdown ---
+  function getDefaultPlayBeat() {
+    const firstPlay = activeChart.sections.find((s) => s.mode !== 'intro');
+    return firstPlay ? firstPlay.startBeat : 0;
   }
 
-  function executeJump() {
-    if (state.onGround || state.coyoteTimer > 0) {
-      state.vy = JUMP_VEL;
-      state.onGround = false;
-      state.coyoteTimer = 0;
-      state.jumpsLeft = 1;
-      state.jumpBuffer = 0;
-      audio.sfxJump(false);
-      spawnParticles(state.playerX, state.playerY, Sprites.getMemberPalette(state.activeMember).primary, 5);
-      return true;
+  function populateSectionSelect() {
+    sectionSelect.innerHTML = '';
+    const ordered = activeChart.sections.filter((s) => s.mode !== 'outro');
+    const introIdx = ordered.findIndex((s) => s.id === 'intro');
+    if (introIdx === 0 && ordered.length > 1) {
+      const [introSec] = ordered.splice(0, 1);
+      ordered.splice(1, 0, introSec);
     }
-    if (state.jumpsLeft > 0) {
-      state.vy = DOUBLE_JUMP_VEL;
-      state.jumpsLeft--;
-      state.doubleSpin = 0.01;
-      state.jumpBuffer = 0;
-      audio.sfxJump(true);
-      spawnParticles(state.playerX, state.playerY - 10, Sprites.getMemberPalette(state.activeMember).bright, 7, true);
-      return true;
-    }
-    return false;
-  }
 
-  function startGame(startBeat = 8) {
-    if (document.activeElement && typeof document.activeElement.blur === 'function') {
-      document.activeElement.blur();
-    }
-    resetRunState();
-    const beatSec = 60 / chart.bpm;
-    const startSec = Math.max(0, startBeat * beatSec);
-    state.running = true;
-    state.paused = false;
-    startOverlay.hidden = true;
-    btnPause.disabled = false;
-    btnPause.textContent = 'DURAKLAT';
-
-    audio.start(startSec);
-    state.time = startSec;
-    state.beat = startBeat;
-
-    // Immediately sync starting singer & color
-    const initSec = getSectionAtBeat(state.beat);
-    applySection(initSec, false);
-  }
-
-  function applySection(sec, playChime = true) {
-    if (!sec) return;
-    state.activeSectionId = sec.id;
-    state.isSquad = sec.member === 'SQUAD';
-    state.activeMember = sec.member === 'SQUAD' ? (sec.lead || 'NOVA') : sec.member;
-    if (sectionSelect.value !== sec.id) {
-      sectionSelect.value = sec.id;
-    }
-    if (playChime) {
-      audio.sfxSwap();
-      const label = state.isSquad ? '4-ÜYE SQUAD!' : `♪ ${state.activeMember}`;
-      spawnFloatingText(W / 2, 74, label, Sprites.getMemberPalette(state.activeMember).bright, true);
+    for (const s of ordered) {
+      const tSec = s.startBeat === 0 ? 0 : BEAT_OFFSET + s.startBeat * BEAT_SEC;
+      const opt = document.createElement('option');
+      opt.value = String(s.startBeat);
+      opt.textContent = `${formatTime(tSec)} - ${s.label || s.id}`;
+      sectionSelect.appendChild(opt);
     }
   }
 
-  function togglePause() {
-    if (!state.running || state.finished) return;
-    state.paused = !state.paused;
-    if (state.paused) {
-      audio.pause();
-      btnPause.textContent = 'DEVAM ET';
-    } else {
-      audio.resume();
-      btnPause.textContent = 'DURAKLAT';
-    }
+  function loadTrack(track) {
+    activeTrack = track;
+    activeChart = Tracks.buildTrackChart(track);
+    BPM = activeChart.bpm;
+    BEAT_SEC = 60 / BPM;
+    BEAT_OFFSET = activeChart.beatOffset;
+
+    // Sync CSS variables & sprite theme
+    const root = document.documentElement.style;
+    root.setProperty('--pb-accent', track.accent || '#ff6ec7');
+    root.setProperty('--pb-accent-bright', track.accentBright || '#ffd1ee');
+    root.setProperty('--pb-accent-hot', track.accentHot || '#ff3ea8');
+    root.setProperty('--pb-accent-dark', track.accentDark || '#7d1e5b');
+    root.setProperty('--focus-ring', track.accent || '#ff6ec7');
+
+    Sprites.setTheme(track);
+    audio.setTrack(track);
+
+    overlayTrackTitle.textContent = track.title.split(' (')[0];
+    activeTrackDot.style.background = track.accent;
+    activeTrackMeta.textContent = `${track.title} · ${track.bpm} BPM · ${track.diffLabel}`;
+    timeTotalEl.textContent = formatTime(activeChart.duration);
+
+    populateSectionSelect();
   }
 
-  function finishRun(cleared = true) {
-    if (state.finished) return;
-    state.finished = true;
-    state.running = false;
-    audio.stop();
-    btnPause.disabled = true;
-
-    const acc = Math.min(100, Math.round((state.notesHit / Math.max(1, state.notesTotal)) * 100));
-    let grade = 'B';
-    if (!cleared) grade = 'C';
-    else if (acc >= 92 && state.score >= 12000) grade = 'S+';
-    else if (acc >= 80) grade = 'S';
-    else if (acc >= 65) grade = 'A';
-
-    const reward = store.bankRunRewards({
-      trackId: currentTrack.id,
-      score: state.score,
-      gold: state.gold,
-    });
-
-    resGrade.textContent = grade;
-    resScore.textContent = String(Math.floor(state.score)).padStart(5, '0');
-    resGold.textContent = String(state.gold).padStart(3, '0');
-    resCombo.textContent = String(state.maxCombo);
-    resAcc.textContent = `${acc}%`;
-
-    const bonusTxt = reward.vipBonus > 0 ? ` (VIP +${store.formatInt(reward.vipBonus)} BONUS!)` : '';
-    resRewardBanner.textContent = `+${store.formatInt(reward.earnedPoints)} PUAN CÜZDANA EKLENDİ!${bonusTxt}`;
-
-    if (cleared) audio.sfxUnlock();
-    resultsDialog.showModal();
+  // --- Persistent Wallet & Stripe Music Store UI ---
+  function showShopToast(msg) {
+    shopToast.textContent = msg;
+    clearTimeout(showShopToast._timer);
+    showShopToast._timer = setTimeout(() => { shopToast.textContent = ''; }, 3500);
   }
 
-  function setMode(m) {
-    state.mode = m;
-    for (const btn of modeBtns) {
-      btn.setAttribute('aria-pressed', String(btn.dataset.mode === m));
-    }
+  function renderWalletUI() {
+    const pts = store.getPoints();
+    const gld = store.getTotalGold();
+    const vip = store.isVip();
+    walletPointsEl.textContent = formatNum(pts);
+    walletGoldEl.textContent = formatNum(gld);
+    walletVipBadge.hidden = !vip;
+    shopPointsVal.textContent = formatNum(pts);
+    shopGoldVal.textContent = formatNum(gld);
+    studioLockedBox.hidden = vip;
+    studioUnlockedBox.hidden = !vip;
   }
 
-  // Shop Rendering
   function renderShop() {
-    updateWalletUi();
+    renderWalletUI();
+    const pts = store.getPoints();
 
-    // 1. Tracks Panel
+    // 1. Render Playable Tracks
     shopPanelTracks.innerHTML = '';
-    for (const track of window.PB_TRACKS.TRACKS) {
+    for (const track of Tracks.TRACKS) {
       const unlocked = store.isUnlocked(track.id);
-      const isSelected = currentTrack.id === track.id;
-      const pct = track.pricePoints > 0
-        ? Math.min(100, Math.round((store.getPoints() / track.pricePoints) * 100))
-        : 100;
+      const isSelected = activeTrack.id === track.id;
+      const best = store.getBestScore(track.id);
+      const stars = '★'.repeat(track.difficulty) + '☆'.repeat(5 - track.difficulty);
 
       const card = document.createElement('article');
       card.className = `track-card${isSelected ? ' track-card--active' : ''}`;
       card.style.setProperty('--card-accent', track.accent);
+
+      const progressPct = track.pricePoints > 0
+        ? Math.min(100, Math.round((pts / track.pricePoints) * 100))
+        : 100;
+      const missingPts = Math.max(0, track.pricePoints - pts);
 
       card.innerHTML = `
         <div class="track-card-top">
@@ -467,22 +325,24 @@
             <h2 class="track-card-title">${track.title}</h2>
             <p class="track-card-sub">${track.artist}</p>
           </div>
-          <span class="track-badge">${track.rarity}</span>
+          <span class="track-badge">${track.rarity || (unlocked ? 'AÇIK' : 'KİLİTLİ')}${isSelected ? ' · SEÇİLİ' : ''}</span>
         </div>
         <div>
           <p class="track-card-desc">${track.description}</p>
           <div class="track-card-meta">
-            <span>♪ ${track.bpm} BPM</span>
-            <span>★ ${track.diffLabel}</span>
-            <span>${unlocked ? '✓ AÇIK' : `🔒 ${store.formatInt(track.pricePoints)} PUAN`}</span>
+            <span>${track.bpm} BPM</span>
+            <span>${stars}</span>
+            ${best > 0 ? `<span>REKOR: ${formatNum(best)}</span>` : ''}
           </div>
           ${!unlocked ? `
             <div class="unlock-progress">
               <div class="unlock-progress-label">
-                <span>PUAN İLERLEMESİ</span>
-                <strong>${pct}% (${store.formatInt(store.getPoints())} / ${store.formatInt(track.pricePoints)})</strong>
+                <span>${formatNum(pts)} / ${formatNum(track.pricePoints)} PUAN</span>
+                <strong>%${progressPct}</strong>
               </div>
-              <div class="unlock-bar"><div class="unlock-bar-fill" style="inline-size:${pct}%"></div></div>
+              <div class="unlock-bar">
+                <div class="unlock-bar-fill" style="inline-size: ${progressPct}%"></div>
+              </div>
             </div>
           ` : ''}
         </div>
@@ -493,71 +353,72 @@
       if (unlocked) {
         const playBtn = document.createElement('button');
         playBtn.type = 'button';
-        playBtn.className = isSelected ? 'px-btn px-btn--gold' : 'px-btn px-btn--pink';
-        playBtn.textContent = isSelected ? '▶ SEÇİLİ — OYNA' : '♫ SEÇ VE OYNA';
+        playBtn.className = 'px-btn px-btn--pink';
+        playBtn.textContent = isSelected ? '▶ BU ŞARKIYLA OYNA' : '▶ SEÇ VE OYNA';
         playBtn.addEventListener('click', () => {
           store.selectTrack(track.id);
           loadTrack(track);
           shopDialog.close();
-          startGame(8);
+          startGame(getDefaultPlayBeat());
         });
         actions.appendChild(playBtn);
       } else {
+        const canAfford = pts >= track.pricePoints;
         const ptsBtn = document.createElement('button');
         ptsBtn.type = 'button';
-        ptsBtn.className = 'px-btn px-btn--gold';
-        ptsBtn.textContent = `★ ${store.formatInt(track.pricePoints)} PUAN`;
+        ptsBtn.className = canAfford ? 'px-btn px-btn--gold' : 'px-btn';
+        ptsBtn.textContent = canAfford
+          ? `★ ${formatNum(track.pricePoints)} PUANLA AÇ`
+          : `🔒 ${formatNum(missingPts)} EKSİK`;
         ptsBtn.addEventListener('click', () => {
           const res = store.buyTrackWithPoints(track.id);
           if (res.ok) {
-            shopToast.textContent = res.message;
             audio.sfxUnlock();
             loadTrack(track);
+            showShopToast(`✓ ${track.title} açıldı!`);
             renderShop();
           } else {
-            shopToast.textContent = res.reason;
+            audio.sfxMiss();
+            showShopToast(res.reason);
           }
         });
+        actions.appendChild(ptsBtn);
 
         const buyBtn = document.createElement('button');
         buyBtn.type = 'button';
         buyBtn.className = 'px-btn px-btn--pink';
-        buyBtn.textContent = `💳 STRIPE (${store.formatTRY(track.priceTRY)})`;
+        buyBtn.textContent = `💳 STRIPE (${formatTRY(track.priceTRY)})`;
         buyBtn.addEventListener('click', () => openCheckout(track));
-
-        actions.append(ptsBtn, buyBtn);
+        actions.appendChild(buyBtn);
       }
 
       shopPanelTracks.appendChild(card);
     }
 
-    // 2. Packs Panel
+    // 2. Render Monetization Packs & VIP Pass
     shopPanelPacks.innerHTML = '';
-    for (const pack of window.PB_TRACKS.SHOP_PACKS) {
-      const ownedVip = pack.kind === 'vip' && store.isVip();
+    for (const pack of Tracks.SHOP_PACKS) {
+      const alreadyVip = pack.kind === 'vip' && store.isVip();
       const card = document.createElement('article');
-      card.className = `track-card${ownedVip ? ' track-card--active' : ''}`;
+      card.className = 'track-card';
       card.style.setProperty('--card-accent', pack.accent);
-
       card.innerHTML = `
         <div class="track-card-top">
           <div>
             <h2 class="track-card-title">${pack.title}</h2>
-            <p class="track-card-sub">Stripe Güvenli Ödeme</p>
           </div>
-          <span class="track-badge">${pack.badge}</span>
+          <span class="track-badge">${alreadyVip ? 'AKTİF' : pack.badge}</span>
         </div>
         <p class="track-card-desc">${pack.description}</p>
         <div class="track-card-actions"></div>
       `;
-
       const actions = card.querySelector('.track-card-actions');
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = ownedVip ? 'px-btn px-btn--gold' : 'px-btn px-btn--pink';
-      btn.disabled = ownedVip;
-      btn.textContent = ownedVip ? '✓ VIP AKTİF' : `💳 STRIPE İLE AL (${store.formatTRY(pack.priceTRY)})`;
-      if (!ownedVip) {
+      btn.className = 'px-btn px-btn--pink';
+      btn.disabled = alreadyVip;
+      btn.textContent = alreadyVip ? '✓ VIP AKTİF' : `💳 STRIPE İLE AL (${formatTRY(pack.priceTRY)})`;
+      if (!alreadyVip) {
         btn.addEventListener('click', () => openCheckout(pack));
       }
       actions.appendChild(btn);
@@ -565,418 +426,971 @@
     }
   }
 
+  function openShop(tabName = 'tracks') {
+    if (state === 'playing') togglePause();
+    switchShopTab(tabName);
+    renderShop();
+    if (!shopDialog.open) shopDialog.showModal();
+  }
+
+  function switchShopTab(tabName) {
+    document.querySelectorAll('.shop-tab').forEach((btn) => {
+      btn.setAttribute('aria-selected', String(btn.dataset.tab === tabName));
+    });
+    shopPanelTracks.hidden = tabName !== 'tracks';
+    shopPanelPacks.hidden = tabName !== 'packs';
+    shopPanelStudio.hidden = tabName !== 'studio';
+  }
+
   function openCheckout(item) {
     pendingCheckoutItem = item;
     checkoutBadge.textContent = 'BiBLoX · POWERED BY STRIPE';
     checkoutItemTitle.textContent = item.title;
     checkoutItemDesc.textContent = item.description || '';
-    checkoutPrice.textContent = store.formatTRY(item.priceTRY);
-    checkoutDialog.showModal();
+    checkoutPrice.textContent = formatTRY(item.priceTRY);
+    btnCheckoutConfirm.disabled = false;
+    btnCheckoutConfirm.textContent = `💳 STRIPE İLE ÖDE (${formatTRY(item.priceTRY)})`;
+    if (!checkoutDialog.open) checkoutDialog.showModal();
   }
 
   btnCheckoutCancel.addEventListener('click', () => {
     pendingCheckoutItem = null;
-    checkoutDialog.close();
+    checkoutDialog.close('cancel');
   });
 
   btnCheckoutConfirm.addEventListener('click', () => {
     if (!pendingCheckoutItem) return;
     const res = store.openStripePaymentLink(pendingCheckoutItem);
     if (!res.ok) {
-      shopToast.textContent = res.reason;
-      checkoutDialog.close();
+      audio.sfxMiss();
+      showShopToast(res.reason || 'Stripe bağlantısı açılamadı.');
+      checkoutDialog.close('error');
     }
   });
 
-  // Shop Tabs
-  for (const tab of shopTabs) {
-    tab.addEventListener('click', () => {
-      const target = tab.dataset.tab;
-      for (const t of shopTabs) {
-        t.setAttribute('aria-selected', String(t.dataset.tab === target));
-      }
-      shopPanelTracks.hidden = target !== 'tracks';
-      shopPanelPacks.hidden = target !== 'packs';
-      shopPanelStudio.hidden = target !== 'studio';
-    });
-  }
-
+  // Custom MP3 DJ Studio Handler (VIP Perk)
   btnStudioBuyVip.addEventListener('click', () => {
-    const vip = window.PB_TRACKS.getItemById('vip-pass');
-    if (vip) openCheckout(vip);
+    const vipPack = Tracks.SHOP_PACKS.find((p) => p.kind === 'vip');
+    if (vipPack) openCheckout(vipPack);
   });
 
   customAudioInput.addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    studioStatus.textContent = 'Şarkı analiz ediliyor...';
+    studioStatus.textContent = '⏳ Müzik analiz ediliyor ve 8-bit ritim parkuru oluşturuluyor...';
     try {
-      const ctxAudio = audio.ensureContext();
-      const buf = await file.arrayBuffer();
-      const decoded = await ctxAudio.decodeAudioData(buf);
-      const customTrack = window.PB_TRACKS.buildCustomAudioTrack(file.name, decoded);
-      studioStatus.textContent = `✓ ${customTrack.title} (${customTrack.bpm} BPM) hazır!`;
+      const decoded = await audio.decodeUserFile(file);
+      const customTrack = Tracks.buildCustomAudioTrack(file.name, decoded);
       loadTrack(customTrack);
+      studioStatus.textContent = `✓ ${customTrack.title} (${customTrack.bpm} BPM) hazır!`;
+      audio.sfxUnlock();
       shopDialog.close();
-      startGame(8);
+      startGame(getDefaultPlayBeat());
     } catch {
-      studioStatus.textContent = 'Ses dosyası okunamadı. Lütfen geçerli bir MP3 veya WAV dosyası seçin.';
+      audio.sfxMiss();
+      studioStatus.textContent = 'Ses dosyası çözümlenemedi. Lütfen geçerli bir MP3 veya WAV dosyası seç.';
+    } finally {
+      customAudioInput.value = '';
     }
   });
 
-  // Main Update Step
-  function update(dt) {
-    if (!state.running || state.paused) return;
+  // --- Gameplay Engine ---
+  function initCrowd() {
+    npcs = [];
+    for (let i = 0; i < 20; i++) {
+      npcs.push({
+        x: (i * 44 + (i % 3) * 19) % (W + 140) - 40,
+        y: 252 + (i % 4) * 26 + (i % 2) * 8,
+        speed: 18 + (i % 4) * 12,
+        variant: i,
+        phase: i * 0.8,
+      });
+    }
+  }
 
-    audio.update();
-    state.time = audio.getCurrentTime();
-    const beatSec = 60 / chart.bpm;
-    state.beat = Math.max(0, (state.time - chart.beatOffset) / beatSec);
+  function bankCurrentRunIfNeeded() {
+    if (rewardsBanked || gameMode === 'autoplay' || (score < 50 && gold === 0)) return 0;
+    rewardsBanked = true;
+    const reward = store.bankRunRewards({ trackId: activeTrack.id, score, gold });
+    return reward.earnedPoints || 0;
+  }
 
-    // Update Timeline UI
-    const pct = Math.min(100, (state.time / Math.max(1, chart.duration)) * 100);
-    progressFill.style.inlineSize = `${pct.toFixed(1)}%`;
-    progressBar.setAttribute('aria-valuenow', String(Math.round(pct)));
-    timeCurrent.textContent = formatTime(state.time);
+  function resetRun(startBeat = getDefaultPlayBeat()) {
+    platforms = activeChart.platforms.map((p, idx) => ({
+      id: idx,
+      beat: p.beat,
+      dur: p.dur,
+      tier: p.tier,
+      midi: p.midi || (69 + p.tier * 3),
+      note: p.note || '',
+      y: TIER_Y[Math.max(0, Math.min(TIER_Y.length - 1, p.tier))],
+      sec: p.sec,
+      hit: false,
+      missed: false,
+      hitTime: 0,
+    }));
 
-    if (state.time >= chart.duration - 0.15) {
-      finishRun(true);
+    coins = activeChart.coins.map((c, idx) => ({
+      id: idx,
+      beat: c.beat,
+      y: TIER_Y[Math.max(0, Math.min(TIER_Y.length - 1, Math.floor(c.tier)))] - (c.tier % 1) * 32 - 14,
+      collected: false,
+    }));
+
+    squadHurdles = activeChart.squadBeats.map((sb, idx) => ({
+      id: idx,
+      beat: sb.beat,
+      big: sb.big,
+      midi: sb.midi || 76,
+      note: sb.note || '',
+      sec: sb.sec,
+      cleared: false,
+      hit: false,
+    }));
+
+    springPads = [];
+    for (const sec of activeChart.sections) {
+      if (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt') {
+        for (let b = sec.startBeat + 4; b < sec.endBeat - 2; b += 8) {
+          springPads.push({ beat: b, used: false });
+        }
+      }
+    }
+
+    for (const p of platforms) {
+      if (p.beat + p.dur < startBeat) p.hit = true;
+    }
+    for (const c of coins) {
+      if (c.beat < startBeat) c.collected = true;
+    }
+    for (const sh of squadHurdles) {
+      if (sh.beat < startBeat + 0.5) sh.cleared = true;
+    }
+
+    triggeredPopups = new Set();
+    for (const pop of activeChart.popups) {
+      if (pop.beat < startBeat - 0.5) triggeredPopups.add(pop.beat + pop.text);
+    }
+
+    activePopups = [];
+    particles = [];
+    noteParticles = [];
+    floatingTexts = [];
+    lasers = [];
+    initCrowd();
+
+    score = 0;
+    gold = 0;
+    combo = 0;
+    maxCombo = 0;
+    lives = 3;
+    hype = 100;
+    hitsTotal = 0;
+    missesTotal = 0;
+    invulnTimer = 0;
+    hurtFlash = 0;
+    runElapsed = 0;
+    resultsShown = false;
+    rewardsBanked = false;
+
+    const startTime = Math.max(0, startBeat === 0 ? 0 : BEAT_OFFSET + startBeat * BEAT_SEC);
+    songTime = startTime;
+    currentBeat = (songTime - BEAT_OFFSET) / BEAT_SEC;
+    scrollX = Math.max(0, currentBeat * 124);
+    lastLaserBeat = Math.floor(currentBeat);
+    currentSectionId = '';
+    currentTiltDeg = 0;
+    currentTurbo = 0;
+    shakeMag = 0;
+
+    player.x = REF_X;
+    player.y = SIDEWALK_Y;
+    player.vy = 0;
+    player.grounded = true;
+    player.onPlatform = false;
+    player.jumpsLeft = 2;
+    player.coyote = 0;
+    player.jumpBuffer = 0;
+    player.squadJumpY = 0;
+    player.squadJumpVy = 0;
+    player.squadJumpsLeft = 2;
+    player.swapFlash = 0;
+    player.squash = 0;
+
+    const sec = getSectionAt(currentBeat);
+    player.member = sec.member === 'SQUAD' ? (sec.lead || 'NOVA') : sec.member;
+  }
+
+  function getSectionAt(beat) {
+    for (const s of activeChart.sections) {
+      if (beat >= s.startBeat && beat < s.endBeat) return s;
+    }
+    return activeChart.sections[activeChart.sections.length - 1];
+  }
+
+  function startGame(startBeat = getDefaultPlayBeat()) {
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
+    if (state === 'playing' || state === 'paused') {
+      bankCurrentRunIfNeeded();
+    }
+    resetRun(startBeat);
+    state = 'playing';
+    startOverlay.hidden = true;
+    btnPause.disabled = false;
+    btnPause.textContent = 'DURAKLAT';
+    const startSec = startBeat === 0 ? 0 : Math.max(0, BEAT_OFFSET + startBeat * BEAT_SEC);
+    audio.setManualMode(gameMode !== 'autoplay');
+    audio.start(startSec);
+    announce(`${activeTrack.title} başladı!`);
+  }
+
+  function togglePause() {
+    if (state === 'playing') {
+      state = 'paused';
+      audio.pause();
+      btnPause.textContent = 'DEVAM ET';
+      announce('Oyun duraklatıldı.');
+    } else if (state === 'paused') {
+      state = 'playing';
+      lastFrameMs = performance.now();
+      audio.resume();
+      btnPause.textContent = 'DURAKLAT';
+      announce('Oyun devam ediyor.');
+    }
+  }
+
+  function takeDamage(reasonText) {
+    if (invulnTimer > 0) return;
+    missesTotal++;
+    combo = 0;
+    hurtFlash = 0.35;
+    invulnTimer = gameMode === 'arcade' ? 1.4 : 0.65;
+    audio.sfxMiss();
+    if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 8);
+    addFloatingText(reasonText, player.x, Math.min(player.y - 36, 220), '#ff4466');
+    spawnParticles(player.x, player.y - 12, 12, '#ff4466');
+
+    if (gameMode === 'arcade') {
+      lives--;
+      if (lives <= 0) finishGame(true);
+    } else if (gameMode === 'rhythm') {
+      hype = Math.max(0, hype - 14);
+      if (hype <= 0) finishGame(true);
+    }
+  }
+
+  function finishGame(isGameOver = false) {
+    if (resultsShown) return;
+    resultsShown = true;
+    state = 'ended';
+    audio.pause();
+    btnPause.disabled = true;
+
+    const earnedPoints = bankCurrentRunIfNeeded();
+    const total = hitsTotal + missesTotal;
+    const acc = total > 0 ? Math.round((hitsTotal / total) * 100) : 100;
+    let grade = 'C';
+    if (!isGameOver) {
+      if (acc >= 93 && maxCombo >= 18) grade = 'S+';
+      else if (acc >= 86) grade = 'S';
+      else if (acc >= 75) grade = 'A';
+      else if (acc >= 60) grade = 'B';
+    } else {
+      grade = 'GAME OVER';
+    }
+
+    document.getElementById('resultsTitle').textContent = isGameOver
+      ? (gameMode === 'arcade' ? 'CANLAR BİTTİ!' : 'HYPE TÜKENDİ!')
+      : `${activeTrack.title.split(' (')[0]} TAMAMLANDI!`;
+    document.getElementById('resGrade').textContent = grade;
+    const nextLocked = Tracks.TRACKS.find((t) => !store.isUnlocked(t.id));
+    let rewardMsg = '';
+    if (gameMode === 'autoplay') {
+      rewardMsg = 'AUTO-PLAY MODUNDA PUAN KAZANILMAZ — MANUEL OYNAYARAK PUAN TOPLA!';
+    } else {
+      rewardMsg = `★ +${formatNum(earnedPoints)} PUAN EKLENDİ!${store.isVip() ? ' (VIP +%50)' : ''}`;
+      if (nextLocked) {
+        const left = Math.max(0, nextLocked.pricePoints - store.getPoints());
+        rewardMsg += left > 0
+          ? ` · ${nextLocked.title.split(' (')[0]} için ${formatNum(left)} puan kaldı (${formatTRY(nextLocked.priceTRY)} ile hemen aç!)`
+          : ` · ${nextLocked.title.split(' (')[0]} AÇILMAYA HAZIR!`;
+      }
+    }
+    document.getElementById('resRewardBanner').textContent = rewardMsg;
+    document.getElementById('resScore').textContent = String(Math.floor(score)).padStart(5, '0');
+    document.getElementById('resGold').textContent = String(gold).padStart(3, '0');
+    document.getElementById('resCombo').textContent = String(maxCombo);
+    document.getElementById('resAcc').textContent = `${acc}%`;
+
+    if (!isGameOver) audio.sfxUnlock();
+    announce(`Oyun bitti. ${earnedPoints} puan cüzdanına eklendi.`);
+    if (!resultsDialog.open) resultsDialog.showModal();
+  }
+
+  function takeoverFromAutoPlay() {
+    if (gameMode !== 'autoplay') return;
+    setModeUI('rhythm');
+    addFloatingText('SEN KONTROLDESİN!', player.x, Math.max(90, player.y - 46), '#ffffff');
+    announce('Manuel kontrol aktif!');
+  }
+
+  function triggerJumpPress() {
+    if (state === 'menu') {
+      startGame(getDefaultPlayBeat());
+      return;
+    }
+    if (state !== 'playing') return;
+
+    takeoverFromAutoPlay();
+
+    const sec = getSectionAt(currentBeat);
+    if (sec.mode === 'intro') {
+      startGame(getDefaultPlayBeat());
       return;
     }
 
-    // Active Section Tracking
-    const sec = getSectionAtBeat(state.beat);
-    if (sec && sec.id !== state.activeSectionId) {
-      applySection(sec, state.activeSectionId !== '');
+    if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
+      executeSquadJump();
+      return;
     }
 
-    const speedMult = sec && sec.speedMult ? sec.speedMult : 1;
-    state.scrollX = state.beat * PX_PER_BEAT * speedMult;
+    player.jumpHeld = true;
+    player.jumpBuffer = JUMP_BUF_MAX;
+  }
 
-    // Duck auto-lead melody during interactive platform sections when player is in control
-    const isPlatformSection = sec && (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt');
-    audio.setAutoLeadDucked(isPlatformSection && state.mode !== 'autoplay');
+  function triggerJumpRelease() {
+    player.jumpHeld = false;
+    if (player.vy < -220) player.vy *= 0.62;
+    if (player.squadJumpVy < -220) player.squadJumpVy *= 0.65;
+  }
 
-    // Smooth camera tilt
-    const targetTilt = (settings.cameraFx && sec && sec.tiltDeg) ? sec.tiltDeg : 0;
-    state.tiltDeg += (targetTilt - state.tiltDeg) * Math.min(1, dt * 4);
-
-    // Popups
-    for (const pop of chart.popups) {
-      const key = `${pop.beat}:${pop.text}`;
-      if (!state.shownPopups.has(key) && state.beat >= pop.beat && state.beat < pop.beat + 1.5) {
-        state.shownPopups.add(key);
-        const col = pop.style === 'jump' ? '#ffd24c' : Sprites.getMemberPalette(state.activeMember).bright;
-        spawnFloatingText(W / 2, H * 0.34, pop.text, col, true);
-      }
+  function triggerFastDrop() {
+    if (state !== 'playing') return;
+    takeoverFromAutoPlay();
+    const sec = getSectionAt(currentBeat);
+    if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
+      if (player.squadJumpY < 0) player.squadJumpVy = Math.max(player.squadJumpVy, 720);
+      return;
     }
-
-    // Auto-Play AI
-    if (state.mode === 'autoplay') {
-      runAutoPlay(sec);
+    if (!player.grounded) {
+      player.vy = Math.max(player.vy, FAST_DROP_VEL);
+      spawnParticles(player.x, player.y - 8, 6, activeTrack.accentBright);
+    } else if (player.onPlatform) {
+      player.y += 10;
+      player.grounded = false;
+      player.onPlatform = false;
+      player.vy = 280;
     }
+  }
 
-    // Horizontal movement
-    const moveSpeed = 240;
-    if (keys.left) state.playerX -= moveSpeed * dt;
-    if (keys.right) state.playerX += moveSpeed * dt;
-    state.playerX = Math.max(58, Math.min(W - 95, state.playerX));
+  function executeJump(isDouble = false) {
+    player.vy = isDouble ? DOUBLE_JUMP_VEL : JUMP_VEL;
+    player.grounded = false;
+    player.onPlatform = false;
+    player.coyote = 0;
+    player.jumpBuffer = 0;
+    player.jumpsLeft = isDouble ? 0 : 1;
+    player.squash = 0.25;
+    audio.sfxJump(isDouble);
+    spawnParticles(player.x, player.y, isDouble ? 12 : 7, isDouble ? '#ffffff' : activeTrack.accent);
+  }
 
-    // Jump buffering & coyote time
-    if (state.onGround) state.coyoteTimer = 0.09;
-    else state.coyoteTimer = Math.max(0, state.coyoteTimer - dt);
+  function executeSquadJump() {
+    const isGround = player.squadJumpY >= -2;
+    if (!isGround && player.squadJumpsLeft <= 0) return;
+    const isDouble = !isGround;
+    player.squadJumpVy = isDouble ? -455 : -540;
+    player.squadJumpsLeft = isDouble ? 0 : 1;
+    audio.sfxJump(isDouble);
+    const baseY = getSectionAt(currentBeat).mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y;
+    spawnParticles(player.x + 60, baseY + player.squadJumpY, 12, isDouble ? '#ffffff' : activeTrack.accent);
+  }
 
-    if (state.jumpBuffer > 0) {
-      state.jumpBuffer -= dt;
-      executeJump();
+  function spawnParticles(x, y, count, color) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 45 + Math.random() * 145;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd - 40,
+        vy: Math.sin(ang) * spd - 45,
+        life: 0.28 + Math.random() * 0.28,
+        maxLife: 0.56,
+        size: Math.random() > 0.5 ? 4 : 2,
+        color,
+      });
     }
+  }
 
-    // Gravity & fast drop
-    const prevY = state.playerY;
-    const extraGrav = keys.down && !state.onGround ? 1400 : 0;
-    state.vy += (GRAVITY + extraGrav) * dt;
-    state.playerY += state.vy * dt;
-
-    if (state.doubleSpin > 0) {
-      state.doubleSpin += dt * 3.8;
-      if (state.doubleSpin >= 1) state.doubleSpin = 0;
+  function spawnNoteBurst(x, y, isPerfect) {
+    const syms = ['♪', '♫'];
+    const count = isPerfect ? 3 : 1;
+    for (let i = 0; i < count; i++) {
+      noteParticles.push({
+        x: x + (Math.random() * 24 - 12),
+        y: y - 14 - i * 6,
+        vx: (Math.random() * 50 - 25) - 18,
+        vy: -65 - Math.random() * 45,
+        life: 0.72,
+        maxLife: 0.72,
+        symbol: syms[i % syms.length],
+        color: isPerfect ? '#ffffff' : activeTrack.accentBright,
+      });
     }
-    if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
-    if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+  }
 
-    let landed = false;
+  function addFloatingText(text, x, y, color) {
+    floatingTexts.push({
+      text,
+      x,
+      y,
+      vy: -55,
+      life: 0.7,
+      maxLife: 0.7,
+      color: color || activeTrack.accent,
+    });
+  }
 
-    // Platform Collision & Musical Note Playback
-    for (let i = 0; i < chart.platforms.length; i++) {
-      const p = chart.platforms[i];
-      const px = BASE_PLAYER_X + (p.beat - state.beat) * PX_PER_BEAT;
-      const pw = Math.max(36, p.dur * PX_PER_BEAT);
-      const py = tierToY(p.tier);
+  function runAutoPlayAI(sec, pxPerBeat) {
+    player.x += (REF_X - player.x) * 0.1;
 
-      if (px + pw < -40 || px > W + 40) continue;
-
-      const withinX = state.playerX + 10 >= px && state.playerX - 10 <= px + pw;
-      const crossingTop = state.vy >= 0 && prevY <= py + 12 && state.playerY >= py;
-
-      if (withinX && crossingTop) {
-        state.playerY = py;
-        state.vy = 0;
-        state.onGround = true;
-        state.jumpsLeft = 2;
-        landed = true;
-
-        if (!state.hitPlatforms.has(i)) {
-          state.hitPlatforms.add(i);
-          state.notesHit++;
-          state.combo++;
-          if (state.combo > state.maxCombo) state.maxCombo = state.combo;
-          const pts = 120 + Math.min(240, state.combo * 12);
-          state.score += pts;
-          state.hype = Math.min(100, state.hype + 4.5);
-
-          // Play the real musical note of this platform!
-          audio.playMusicalNote(p.midi, Math.max(0.16, p.dur * beatSec), true);
-          const pal = Sprites.getMemberPalette(state.activeMember);
-          spawnParticles(state.playerX, py, pal.bright, 7, true);
-          spawnFloatingText(state.playerX, py - 24, `♪${p.note} +${pts}`, pal.bright, false);
-        }
-        break;
-      }
-    }
-
-    // Ground Floor Collision
-    if (!landed && state.playerY >= GROUND_Y) {
-      state.playerY = GROUND_Y;
-      state.vy = 0;
-      state.onGround = true;
-      state.jumpsLeft = 2;
-      landed = true;
-    }
-
-    if (!landed) {
-      state.onGround = false;
-    }
-
-    // Coins Collection
-    for (let i = 0; i < chart.coins.length; i++) {
-      if (state.collectedCoins.has(i)) continue;
-      const c = chart.coins[i];
-      const cx = BASE_PLAYER_X + (c.beat - state.beat) * PX_PER_BEAT;
-      const cy = tierToY(c.tier);
-      if (Math.abs(cx - state.playerX) < 22 && Math.abs(cy - (state.playerY - 18)) < 26) {
-        state.collectedCoins.add(i);
-        state.gold++;
-        state.score += 65;
-        audio.sfxCoin();
-        spawnParticles(cx, cy, '#ffd24c', 6);
-      }
-    }
-
-    // Squad Chorus Laser Obstacles
-    for (let i = 0; i < chart.squadBeats.length; i++) {
-      const sb = chart.squadBeats[i];
-      const lx = BASE_PLAYER_X + (sb.beat - state.beat) * PX_PER_BEAT;
-      const lh = sb.big ? 48 : 32;
-
-      if (!state.clearedLasers.has(i) && lx < state.playerX - 18 && !state.hurtLasers.has(i)) {
-        state.clearedLasers.add(i);
-        state.notesHit++;
-        state.combo++;
-        if (state.combo > state.maxCombo) state.maxCombo = state.combo;
-        state.score += 180;
-        state.hype = Math.min(100, state.hype + 6);
-        audio.playMusicalNote(sb.midi, 0.24, true);
-        spawnFloatingText(state.playerX, state.playerY - 46, 'JUMP! +180', '#3ce88b', false);
-      }
-
-      if (!state.hurtLasers.has(i) && state.invulnTimer <= 0) {
-        const hitX = Math.abs(lx - state.playerX) < 14;
-        const hitY = state.playerY > GROUND_Y - lh + 6;
-        if (hitX && hitY) {
-          state.hurtLasers.add(i);
-          state.combo = 0;
-          state.invulnTimer = 0.85;
-          if (settings.cameraFx) state.shakeTimer = 0.24;
-          audio.sfxMiss();
-          spawnFloatingText(state.playerX, state.playerY - 46, 'ÇARPTIN!', '#ff4a68', true);
-
-          if (state.mode === 'arcade') {
-            state.lives--;
-            if (state.lives <= 0) {
-              finishRun(false);
-              return;
-            }
-          } else {
-            state.hype = Math.max(10, state.hype - 18);
-          }
+    if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
+      const squadLeadX = 330;
+      for (const sh of squadHurdles) {
+        if (sh.cleared || sh.hit) continue;
+        const hx = squadLeadX + (sh.beat - currentBeat) * 195;
+        if (hx > squadLeadX + 12 && hx < squadLeadX + 68 && player.squadJumpY >= -2) {
+          executeSquadJump();
+          break;
         }
       }
+      return;
     }
 
-    // Update Particles & Floating Text
-    for (let i = state.particles.length - 1; i >= 0; i--) {
-      const pt = state.particles[i];
+    if (sec.mode !== 'platform' && sec.mode !== 'turbo' && sec.mode !== 'tilt') return;
+    const nextPlat = platforms.find((p) => !p.hit && p.beat + p.dur > currentBeat - 0.1);
+    if (!nextPlat) return;
+
+    const x1 = REF_X + (nextPlat.beat - currentBeat) * pxPerBeat;
+    const dist = x1 - player.x;
+    const heightDiff = player.y - nextPlat.y;
+
+    if (player.grounded && dist > -10 && dist < 82) {
+      if (heightDiff > 10 || dist < 44) executeJump(false);
+    } else if (!player.grounded && player.jumpsLeft > 0 && player.vy > -40 && heightDiff > 24 && dist < 56) {
+      executeJump(true);
+    } else if (!player.grounded && heightDiff < -35 && dist < 32 && player.vy < 320) {
+      player.vy = 480;
+    }
+  }
+
+  // --- Update Loop ---
+  function update(dt) {
+    animClock += dt;
+
+    if (state !== 'playing') {
+      scrollX += dt * 45;
+      return;
+    }
+
+    runElapsed += dt;
+    songTime = audio.tick();
+    currentBeat = (songTime - BEAT_OFFSET) / BEAT_SEC;
+
+    const pct = Math.max(0, Math.min(100, (songTime / activeChart.duration) * 100));
+    progressFill.style.inlineSize = `${pct}%`;
+    progressBar.setAttribute('aria-valuenow', String(Math.round(pct)));
+    timeCurrentEl.textContent = formatTime(songTime);
+
+    if (songTime >= activeChart.duration - 0.5) {
+      finishGame(false);
+      return;
+    }
+
+    const sec = getSectionAt(currentBeat);
+    const pxPerBeat = sec.mode === 'turbo' ? 168 : 124;
+
+    if (sec.id !== currentSectionId) {
+      const prevId = currentSectionId;
+      currentSectionId = sec.id;
+      if (sec.member !== 'SQUAD' && sec.member !== player.member) {
+        player.member = sec.member;
+        player.swapFlash = 1.0;
+        if (prevId !== '') {
+          audio.sfxSwap();
+          spawnParticles(player.x, player.y - 16, 16, '#ffffff');
+        }
+      }
+      if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
+        player.squadJumpY = 0;
+        player.squadJumpVy = 0;
+        player.squadJumpsLeft = 2;
+      }
+      if (sec.lasers) {
+        for (let i = 0; i < 4; i++) {
+          lasers.push({
+            x: 80 + i * 155 + (Math.random() * 40 - 20),
+            w: i % 2 === 0 ? 5 : 3,
+            accent: i % 2 === 0,
+            life: 0.5,
+            maxLife: 0.5,
+          });
+        }
+      }
+    }
+
+    for (const pop of activeChart.popups) {
+      const key = pop.beat + pop.text;
+      if (!triggeredPopups.has(key) && currentBeat >= pop.beat && currentBeat < pop.beat + 1.5) {
+        triggeredPopups.add(key);
+        activePopups.push({
+          text: pop.text,
+          style: pop.style,
+          age: 0,
+          dur: pop.style === 'count' ? 0.42 : (pop.style === 'jump' ? 0.65 : 0.9),
+        });
+        if (pop.style === 'jump' && cameraFxEnabled) shakeMag = Math.max(shakeMag, 6);
+      }
+    }
+
+    const targetTilt = (cameraFxEnabled && sec.mode === 'tilt') ? (sec.tiltDeg || 19) : 0;
+    currentTiltDeg += (targetTilt - currentTiltDeg) * Math.min(1, dt * 7);
+    const targetTurbo = sec.mode === 'turbo' ? 1 : 0;
+    currentTurbo += (targetTurbo - currentTurbo) * Math.min(1, dt * 8);
+    shakeMag = Math.max(0, shakeMag - dt * 24);
+    player.swapFlash = Math.max(0, player.swapFlash - dt * 3.5);
+    player.squash *= Math.pow(0.001, dt);
+    invulnTimer = Math.max(0, invulnTimer - dt);
+    hurtFlash = Math.max(0, hurtFlash - dt);
+
+    scrollX += (pxPerBeat / BEAT_SEC) * dt * (sec.mode === 'intro' ? 0.55 : 1.0);
+
+    const wholeBeat = Math.floor(currentBeat);
+    if (wholeBeat > lastLaserBeat) {
+      lastLaserBeat = wholeBeat;
+      if (sec.lasers) {
+        const count = sec.mode === 'squad' ? 4 : 2;
+        for (let i = 0; i < count; i++) {
+          lasers.push({
+            x: 50 + Math.random() * (W - 100),
+            w: Math.random() > 0.45 ? 5 : 3,
+            accent: Math.random() > 0.35,
+            life: 0.48,
+            maxLife: 0.48,
+          });
+        }
+      }
+      if (sec.mode === 'rooftop') {
+        for (let i = 0; i < 14; i++) {
+          particles.push({
+            x: Math.random() * W,
+            y: Math.random() * 140,
+            vx: -35 - Math.random() * 40,
+            vy: 40 + Math.random() * 55,
+            life: 1.4,
+            maxLife: 1.4,
+            size: Math.random() > 0.5 ? 3 : 2,
+            color: i % 3 === 0 ? activeTrack.accent : '#ffffff',
+          });
+        }
+      }
+    }
+
+    for (let i = lasers.length - 1; i >= 0; i--) {
+      lasers[i].life -= dt;
+      if (lasers[i].life <= 0) lasers.splice(i, 1);
+    }
+
+    const crowdExcited = sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.lasers;
+    for (const npc of npcs) {
+      npc.x -= (npc.speed + (sec.mode === 'turbo' ? 140 : 65)) * dt;
+      if (npc.x < -30) npc.x = W + 30 + Math.random() * 60;
+      npc.phase += dt * (crowdExcited ? (Math.PI / BEAT_SEC) : 4.5);
+    }
+
+    if (gameMode === 'autoplay') {
+      runAutoPlayAI(sec, pxPerBeat);
+    } else {
+      const moveDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      if (moveDir !== 0) {
+        player.x = Math.max(MIN_PLAYER_X, Math.min(MAX_PLAYER_X, player.x + moveDir * MOVE_SPEED * dt));
+      }
+    }
+
+    if (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt') {
+      updatePlatformerPhysics(dt, pxPerBeat);
+    } else if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
+      updateSquadHurdleMode(dt, sec);
+    } else if (sec.mode === 'pan_up') {
+      player.y -= 320 * dt;
+    }
+
+    if (sec.mode === 'tilt' && Math.random() < 0.55) {
+      particles.push({
+        x: player.x - 10,
+        y: player.y - 12 + (Math.random() * 14 - 7),
+        vx: -110 - Math.random() * 60,
+        vy: Math.random() * 26 - 13,
+        life: 0.35,
+        maxLife: 0.35,
+        size: 3,
+        color: Math.random() > 0.4 ? activeTrack.accent : '#ffffff',
+      });
+    }
+
+    for (let i = activePopups.length - 1; i >= 0; i--) {
+      activePopups[i].age += dt;
+      if (activePopups[i].age >= activePopups[i].dur) activePopups.splice(i, 1);
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vy += 420 * dt;
       pt.life -= dt;
-      if (pt.life <= 0) state.particles.splice(i, 1);
+      if (pt.life <= 0) particles.splice(i, 1);
     }
-
-    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
-      const ft = state.floatingTexts[i];
-      ft.y -= 34 * dt;
+    for (let i = noteParticles.length - 1; i >= 0; i--) {
+      const np = noteParticles[i];
+      np.x += np.vx * dt;
+      np.y += np.vy * dt;
+      np.life -= dt;
+      if (np.life <= 0) noteParticles.splice(i, 1);
+    }
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y += ft.vy * dt;
       ft.life -= dt;
-      if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
     }
   }
 
-  function runAutoPlay(sec) {
-    // Gently return near BASE_PLAYER_X
-    state.playerX += (BASE_PLAYER_X - state.playerX) * 0.08;
+  function updatePlatformerPhysics(dt, pxPerBeat) {
+    const prevY = player.y;
 
-    // Jump over upcoming lasers
-    for (const sb of chart.squadBeats) {
-      const dx = (sb.beat - state.beat) * PX_PER_BEAT;
-      if (dx > 12 && dx < 62 && state.onGround) {
-        executeJump();
-        return;
+    if (player.grounded) player.coyote = COYOTE_MAX;
+    else player.coyote = Math.max(0, player.coyote - dt);
+    player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
+
+    if (player.jumpBuffer > 0) {
+      if (player.coyote > 0) executeJump(false);
+      else if (player.jumpsLeft > 0) executeJump(true);
+    }
+
+    const bpmScale = Math.max(0.88, Math.min(1.14, BPM / 145));
+    player.vy += GRAVITY * bpmScale * dt;
+    player.y += player.vy * dt;
+    player.grounded = false;
+    player.onPlatform = false;
+
+    for (const p of platforms) {
+      const x1 = REF_X + (p.beat - currentBeat) * pxPerBeat;
+      const x2 = x1 + Math.max(24, p.dur * pxPerBeat);
+
+      if (player.x + 11 >= x1 && player.x - 11 <= x2) {
+        if (player.vy >= 0 && prevY <= p.y + 14 && player.y >= p.y) {
+          player.y = p.y;
+          player.vy = 0;
+          player.grounded = true;
+          player.onPlatform = true;
+          player.jumpsLeft = 2;
+          player.squash = -0.2;
+
+          if (!p.hit) {
+            p.hit = true;
+            p.hitTime = animClock;
+            hitsTotal++;
+            combo++;
+            if (combo > maxCombo) maxCombo = combo;
+
+            const playerBeat = currentBeat + (player.x - REF_X) / pxPerBeat;
+            const isPerfect = Math.abs(playerBeat - p.beat) <= 0.34;
+            hype = Math.min(100, hype + (isPerfect ? 5.5 : 4));
+            const mult = 1 + Math.min(2.5, Math.floor(combo / 10) * 0.25);
+            const pts = Math.round(((isPerfect ? 210 : 150) + p.tier * 25) * mult);
+            score += pts;
+
+            audio.playMusicalNote(p.midi, p.dur * BEAT_SEC, isPerfect);
+            spawnParticles(player.x, p.y, isPerfect ? 12 : 7, activeTrack.accent);
+            spawnNoteBurst(player.x, p.y, isPerfect);
+
+            if (combo % 10 === 0) {
+              addFloatingText(`${combo}x COMBO ♪`, player.x, p.y - 38, '#ffffff');
+            } else if (isPerfect && p.note) {
+              addFloatingText(`PERFECT ${p.note} ♪`, player.x, p.y - 28, '#ffffff');
+            } else {
+              addFloatingText(p.note ? `${p.note} ♪ +${pts}` : `+${pts}`, player.x, p.y - 26, activeTrack.accentBright);
+            }
+          } else {
+            score += dt * 160;
+          }
+          break;
+        }
+      }
+
+      if (!p.hit && !p.missed && x2 < player.x - 22) {
+        p.missed = true;
+        audio.notifyNoteMiss();
+        takeDamage('NOTA KAÇTI!');
+        if (state !== 'playing') return;
       }
     }
 
-    // Jump onto upcoming higher note platforms
-    for (let i = 0; i < chart.platforms.length; i++) {
-      const p = chart.platforms[i];
-      const dx = (p.beat - state.beat) * PX_PER_BEAT;
-      const py = tierToY(p.tier);
-      if (dx > 18 && dx < 76 && py < state.playerY - 12 && state.vy >= -40) {
-        executeJump();
-        return;
+    for (const sp of springPads) {
+      if (sp.used) continue;
+      const sx = REF_X + (sp.beat - currentBeat) * pxPerBeat;
+      if (Math.abs(player.x - sx) < 20 && player.y >= SIDEWALK_Y - 14 && player.vy >= 0) {
+        sp.used = true;
+        player.y = SIDEWALK_Y - 12;
+        player.vy = JUMP_VEL * 1.18;
+        player.grounded = false;
+        player.jumpsLeft = 1;
+        audio.sfxJump(true);
+        spawnParticles(sx, SIDEWALK_Y - 8, 14, activeTrack.accentHot);
+        addFloatingText('BOUNCE!', sx, SIDEWALK_Y - 30, activeTrack.accent);
+      }
+    }
+
+    if (!player.grounded && player.y >= SIDEWALK_Y) {
+      player.y = SIDEWALK_Y;
+      player.vy = 0;
+      player.grounded = true;
+      player.onPlatform = false;
+      player.jumpsLeft = 2;
+    }
+
+    for (const c of coins) {
+      if (c.collected) continue;
+      const cx = REF_X + (c.beat - currentBeat) * pxPerBeat;
+      const dx = Math.abs(cx - player.x);
+      const dy = Math.abs(c.y - (player.y - 16));
+      if (dx < 26 && dy < 28) {
+        c.collected = true;
+        gold++;
+        score += 250;
+        hype = Math.min(100, hype + 6);
+        audio.sfxCoin();
+        spawnParticles(cx, c.y, 10, activeTrack.accentBright);
+        addFloatingText('+GOLD', cx, c.y - 12, activeTrack.accent);
       }
     }
   }
 
-  // Render Frame
+  function updateSquadHurdleMode(dt, sec) {
+    if (player.squadJumpY < 0 || player.squadJumpVy !== 0) {
+      player.squadJumpVy += 1920 * dt;
+      player.squadJumpY += player.squadJumpVy * dt;
+      if (player.squadJumpY >= 0) {
+        player.squadJumpY = 0;
+        player.squadJumpVy = 0;
+        player.squadJumpsLeft = 2;
+      }
+    }
+
+    const baseY = sec.mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y;
+    const squadShift = (player.x - REF_X) * 0.45;
+    const hitCenterX = (sec.mode === 'squad_solo' ? 280 : 300) + squadShift;
+    const hurdleSpeed = 195;
+
+    for (const sh of squadHurdles) {
+      if (sh.cleared || sh.hit) continue;
+      const hx = 300 + (sh.beat - currentBeat) * hurdleSpeed;
+      const hurdleH = sh.big ? 36 : 24;
+
+      if (Math.abs(hx - hitCenterX) < 16) {
+        const feetHeight = -player.squadJumpY;
+        if (feetHeight < hurdleH - 4) {
+          sh.hit = true;
+          takeDamage('ÇARPTIN!');
+          if (state !== 'playing') return;
+        }
+      }
+
+      if (hx < hitCenterX - 18) {
+        sh.cleared = true;
+        hitsTotal++;
+        combo++;
+        if (combo > maxCombo) maxCombo = combo;
+        hype = Math.min(100, hype + 7);
+        const mult = 1 + Math.min(2.5, Math.floor(combo / 10) * 0.25);
+        const pts = Math.round((sh.big ? 400 : 250) * mult);
+        score += pts;
+        audio.playMusicalNote(sh.midi || 76, 0.26, sh.big);
+        spawnNoteBurst(hitCenterX, baseY - 26, sh.big);
+        addFloatingText(sh.big ? 'PERFECT JUMP ♪' : 'NICE JUMP ♪', hitCenterX, baseY - 62, activeTrack.accent);
+        spawnParticles(hitCenterX, baseY - 12, sh.big ? 16 : 10, activeTrack.accent);
+        if (cameraFxEnabled && sh.big) shakeMag = Math.max(shakeMag, 4);
+      }
+    }
+  }
+
+  // --- Render Pipeline ---
   function render() {
-    const sec = getSectionAtBeat(state.beat) || chart.sections[0];
-    const pal = Sprites.getMemberPalette(state.activeMember);
+    ctx.clearRect(0, 0, W, H);
+    const sec = getSectionAt(currentBeat);
+    const pxPerBeat = sec.mode === 'turbo' ? 168 : 124;
+
+    if (state === 'menu' || sec.mode === 'intro') {
+      renderIntroScene();
+      return;
+    }
 
     ctx.save();
 
-    // Camera Shake & Tilt FX
-    if (state.shakeTimer > 0 && settings.cameraFx) {
-      const sx = (Math.random() - 0.5) * 10;
-      const sy = (Math.random() - 0.5) * 10;
-      ctx.translate(sx, sy);
+    if (shakeMag > 0.2) {
+      ctx.translate(Math.round((Math.random() * 2 - 1) * shakeMag), Math.round((Math.random() * 2 - 1) * shakeMag));
     }
-    if (Math.abs(state.tiltDeg) > 0.25 && settings.cameraFx) {
+
+    if (Math.abs(currentTiltDeg) > 0.15) {
       ctx.translate(W / 2, H / 2);
-      ctx.rotate((state.tiltDeg * Math.PI) / 180);
-      ctx.scale(1.08, 1.08);
+      ctx.rotate((currentTiltDeg * Math.PI) / 180);
+      ctx.scale(1.16, 1.16);
       ctx.translate(-W / 2, -H / 2);
     }
 
-    // Background (Street vs Rooftop Finale)
     if (sec.mode === 'pan_up' || sec.mode === 'rooftop' || sec.mode === 'outro') {
-      const panT = sec.mode === 'pan_up'
-        ? (state.beat - sec.startBeat) / Math.max(1, sec.endBeat - sec.startBeat)
+      const panProgress = sec.mode === 'pan_up'
+        ? Math.max(0, Math.min(1, (currentBeat - sec.startBeat) / (sec.endBeat - sec.startBeat)))
         : 1;
-      Sprites.drawRooftopBackground(ctx, W, H, state.scrollX, state.beat, panT, pal);
+      Sprites.drawRooftopBackground(ctx, scrollX, panProgress, W, H, animClock);
     } else {
-      Sprites.drawStreetBackground(ctx, W, H, state.scrollX, state.beat, pal, sec.mode === 'turbo');
+      Sprites.drawStreetBackground(ctx, scrollX, W, H, currentTurbo);
     }
 
-    // Find next unhit platform for jump guide
-    let nextPlatform = null;
-    for (let i = 0; i < chart.platforms.length; i++) {
-      const p = chart.platforms[i];
-      const px = BASE_PLAYER_X + (p.beat - state.beat) * PX_PER_BEAT;
-      const pw = Math.max(36, p.dur * PX_PER_BEAT);
-      if (px + pw < -20 || px > W + 60) continue;
-      if (!nextPlatform && px + pw > state.playerX + 12 && !state.hitPlatforms.has(i)) {
-        nextPlatform = { px, py: tierToY(p.tier), idx: i };
+    if (sec.mode !== 'pan_up' && sec.mode !== 'rooftop' && sec.mode !== 'outro' && currentTurbo < 0.5) {
+      const excited = sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.lasers;
+      for (const npc of npcs) {
+        if (npc.y < ROAD_RUN_Y) Sprites.drawNpc(ctx, npc.x, npc.y, npc.variant, npc.phase, excited);
       }
-      Sprites.drawNotePlatform(
-        ctx,
-        px,
-        tierToY(p.tier),
-        pw,
-        14,
-        p.note,
-        pal,
-        nextPlatform && nextPlatform.idx === i,
-        state.hitPlatforms.has(i),
-        state.beat
-      );
     }
 
-    // Dotted Jump Arc Guide
-    if (settings.jumpGuide && nextPlatform && state.running) {
-      Sprites.drawJumpGuide(ctx, state.playerX + 8, state.playerY - 12, nextPlatform.px + 18, nextPlatform.py, pal);
+    if (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt') {
+      const beatFrac = ((currentBeat % 1) + 1) % 1;
+      const beatPulse = Math.max(0, 1 - beatFrac * 2.8);
+
+      let nextTarget = null;
+      for (const p of platforms) {
+        if (!p.hit && !p.missed && p.beat >= currentBeat - 0.15) {
+          nextTarget = p;
+          break;
+        }
+      }
+
+      for (const sp of springPads) {
+        if (sp.used) continue;
+        const sx = REF_X + (sp.beat - currentBeat) * pxPerBeat;
+        if (sx >= -30 && sx <= W + 30) Sprites.drawSpringPad(ctx, sx, SIDEWALK_Y, animClock);
+      }
+
+      if (jumpGuideEnabled && nextTarget) {
+        const tx = REF_X + (nextTarget.beat - currentBeat) * pxPerBeat + 8;
+        Sprites.drawJumpArcGuide(ctx, player.x, player.y - 6, tx, nextTarget.y, animClock);
+      }
+
+      for (const p of platforms) {
+        const x1 = REF_X + (p.beat - currentBeat) * pxPerBeat;
+        const w = Math.max(24, p.dur * pxPerBeat);
+        if (x1 + w < -40 || x1 > W + 40) continue;
+        Sprites.drawNotePlatform(ctx, x1, p.y, w, 16, p.hit, animClock - p.hitTime, p.note, beatPulse, p === nextTarget);
+      }
+      for (const c of coins) {
+        if (c.collected) continue;
+        const cx = REF_X + (c.beat - currentBeat) * pxPerBeat;
+        if (cx >= -30 && cx <= W + 30) Sprites.drawCoin(ctx, cx, c.y, animClock);
+      }
     }
 
-    // Coins
-    for (let i = 0; i < chart.coins.length; i++) {
-      if (state.collectedCoins.has(i)) continue;
-      const c = chart.coins[i];
-      const cx = BASE_PLAYER_X + (c.beat - state.beat) * PX_PER_BEAT;
-      if (cx < -20 || cx > W + 20) continue;
-      Sprites.drawCoin(ctx, cx, tierToY(c.tier), state.time);
+    if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
+      const baseY = sec.mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y;
+      for (const sh of squadHurdles) {
+        const hx = 300 + (sh.beat - currentBeat) * 195;
+        if (hx >= -30 && hx <= W + 40) {
+          Sprites.drawSquadHurdle(ctx, hx, baseY, sh.big, sh.cleared, sh.hit, animClock);
+        }
+      }
     }
 
-    // Lasers (Squad Chorus)
-    for (const sb of chart.squadBeats) {
-      const lx = BASE_PLAYER_X + (sb.beat - state.beat) * PX_PER_BEAT;
-      if (lx < -30 || lx > W + 30) continue;
-      Sprites.drawLaser(ctx, lx, GROUND_Y, sb.big, state.beat, pal);
+    const blinkHide = invulnTimer > 0 && Math.floor(animClock * 18) % 2 === 0;
+    const squadShift = (player.x - REF_X) * 0.45;
+    const isSquadMode = sec.mode === 'squad' || sec.mode === 'rooftop';
+
+    if (isSquadMode) {
+      const baseY = sec.mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y;
+      const squadOrder = Sprites.SQUAD_ORDER;
+      if (!blinkHide) {
+        for (let i = 0; i < squadOrder.length; i++) {
+          const mx = 165 + i * 54 + squadShift;
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
+          ctx.fillRect(mx - 10, baseY - 2, 20, 4);
+          Sprites.drawMember(ctx, squadOrder[i], mx, baseY + player.squadJumpY, animClock + i * 0.08, player.squadJumpY < -2, false, squadOrder[i] === 'KAI');
+        }
+      }
+    } else if (sec.mode === 'squad_solo') {
+      const baseY = ROAD_RUN_Y;
+      const jx = 280 + squadShift;
+      if (!blinkHide) {
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.fillRect(jx - 10, baseY - 2, 20, 4);
+        Sprites.drawMember(ctx, player.member, jx, baseY + player.squadJumpY, animClock, player.squadJumpY < -2, false, true);
+      }
+    } else if (sec.mode !== 'outro') {
+      if (!blinkHide) {
+        if (sec.mode !== 'pan_up') {
+          ctx.fillStyle = 'rgba(0,0,0,0.24)';
+          ctx.fillRect(player.x - 10, SIDEWALK_Y - 2, 20, 4);
+        }
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.scale(1 - player.squash * 0.35, 1 + player.squash * 0.35);
+        Sprites.drawMember(ctx, player.member, 0, 0, animClock, !player.grounded, true, false);
+        ctx.restore();
+      }
+      if (player.swapFlash > 0) {
+        ctx.save();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 4;
+        ctx.globalAlpha = player.swapFlash;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y - 16, (1 - player.swapFlash) * 44 + 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
-    // Characters: 4-member Squad Relay or Active Solo Singer
-    if (state.isSquad) {
-      const squadOffsets = [-64, -32, 0, 32];
-      Sprites.SQUAD_ORDER.forEach((name, idx) => {
-        const isLead = idx === 2;
-        const charX = Math.max(26, state.playerX + squadOffsets[idx]);
-        const bounce = isLead ? 0 : Math.abs(Math.sin((state.beat + idx * 0.25) * Math.PI)) * -10;
-        const charY = isLead ? state.playerY : Math.min(GROUND_Y, state.playerY + bounce);
-        Sprites.drawCharacter(ctx, name, charX, charY, {
-          onGround: isLead ? state.onGround : charY >= GROUND_Y - 1,
-          vy: state.vy,
-          time: state.time + idx * 0.12,
-          flash: isLead && state.invulnTimer > 0 && Math.floor(state.time * 18) % 2 === 0,
-          doubleSpin: isLead ? state.doubleSpin : 0,
-        });
-      });
-    } else {
-      Sprites.drawCharacter(ctx, state.activeMember, state.playerX, state.playerY, {
-        onGround: state.onGround,
-        vy: state.vy,
-        time: state.time,
-        flash: state.invulnTimer > 0 && Math.floor(state.time * 18) % 2 === 0,
-        doubleSpin: state.doubleSpin,
-      });
+    if (sec.mode !== 'pan_up' && sec.mode !== 'rooftop' && sec.mode !== 'outro' && currentTurbo < 0.5) {
+      const excited = sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.lasers;
+      for (const npc of npcs) {
+        if (npc.y >= ROAD_RUN_Y) Sprites.drawNpc(ctx, npc.x, npc.y, npc.variant, npc.phase, excited);
+      }
     }
 
-    // Particles (pixels & floating ♪ notes)
-    for (const pt of state.particles) {
+    for (const l of lasers) {
+      const alpha = (l.life / l.maxLife) * 0.8;
       ctx.save();
-      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-      ctx.fillStyle = pt.color;
-      if (pt.symbol) {
-        ctx.font = 'bold 12px monospace';
-        ctx.fillText(pt.symbol, Math.round(pt.x), Math.round(pt.y));
-      } else {
-        ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
-      }
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = l.accent ? activeTrack.accent : '#ffffff';
+      ctx.fillRect(Math.round(l.x), 0, l.w, H);
       ctx.restore();
     }
 
-    // Floating Popups & Score Feedback
-    for (const ft of state.floatingTexts) {
+    for (const pt of particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
+    }
+    ctx.globalAlpha = 1;
+
+    for (const np of noteParticles) {
+      Sprites.drawMusicNoteParticle(ctx, np.x, np.y, np.symbol, np.color, np.life / np.maxLife);
+    }
+
+    for (const ft of floatingTexts) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+      ctx.font = 'bold 10px "Press Start 2P", monospace';
       ctx.textAlign = 'center';
-      ctx.font = ft.big ? 'bold 16px "Press Start 2P", monospace' : 'bold 9px "Press Start 2P", monospace';
       ctx.fillStyle = '#000';
       ctx.fillText(ft.text, Math.round(ft.x) + 2, Math.round(ft.y) + 2);
       ctx.fillStyle = ft.color;
@@ -984,104 +1398,152 @@
       ctx.restore();
     }
 
-    // Outro Finale Logo
-    if (sec.mode === 'outro' && state.running) {
-      Sprites.drawOutroLogo(ctx, W, H, state.time, pal);
-    }
-
     ctx.restore();
 
-    // Always draw crisp un-tilted HUD
-    Sprites.drawHud(ctx, W, state);
+    if (hurtFlash > 0) {
+      ctx.fillStyle = `rgba(255, 40, 80, ${hurtFlash * 0.7})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    for (const pop of activePopups) {
+      const t = pop.age / pop.dur;
+      const scale = t < 0.18 ? 0.65 + (t / 0.18) * 0.45 : (t > 0.78 ? 1.1 - ((t - 0.78) / 0.22) * 0.2 : 1.05);
+      const alpha = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1;
+      const py = pop.style === 'member' ? 296 : (pop.style === 'jump' || pop.style === 'finale' ? 112 : 165);
+      Sprites.drawBigPopup(ctx, pop.text, W / 2, py, scale, alpha, pop.style);
+    }
+
+    if (sec.mode === 'outro') {
+      const outroT = Math.min(1, (currentBeat - sec.startBeat) / 6);
+      Sprites.drawOutroLogo(ctx, W / 2, -60 + outroT * 235, Math.min(1, outroT * 1.4));
+    }
+
+    Sprites.drawHud(ctx, score, gold, combo, lives, hype, gameMode, W, player.member, isSquadMode);
+
+    if (gameMode !== 'autoplay') {
+      if (runElapsed < 3.5 && (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt')) {
+        drawBottomBanner('← → HAREKET · SPACE / TIKLA: ZIPLA (x2) · NOTALARA BAS VE PUAN TOPLA!');
+      } else if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
+        drawBottomBanner('▲ SPACE / TIKLA İLE GELEN LAZER ENGELLERİNDEN ATLA!');
+      }
+    }
+
+    if (state === 'paused') {
+      ctx.fillStyle = 'rgba(8, 7, 10, 0.65)';
+      ctx.fillRect(0, 0, W, H);
+      Sprites.drawBigPopup(ctx, 'PAUSED', W / 2, H / 2, 0.9, 1, 'jump');
+    }
   }
 
-  // Animation Loop
-  let lastFrame = performance.now();
-  function loop(now) {
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
-    lastFrame = now;
-    if (!state.running) {
-      // Gentle idle animation on title screen
-      state.time += dt;
-      state.beat = (state.time * 1.4) % 8;
-      state.scrollX = state.time * 55;
-    } else {
-      update(dt);
+  function drawBottomBanner(msg) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 8, 14, 0.82)';
+    ctx.fillRect(0, H - 26, W, 26);
+    ctx.fillStyle = activeTrack.accent;
+    ctx.fillRect(0, H - 26, W, 2);
+    ctx.font = 'bold 8px "Press Start 2P", monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(msg, W / 2, H - 12);
+    ctx.restore();
+  }
+
+  function renderIntroScene() {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = '#c4c4cc';
+    ctx.fillRect(0, 132, W, 8);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 140, W, 2);
+    ctx.fillStyle = '#b4b4bc';
+    ctx.fillRect(0, 142, W, 94);
+
+    const dashPeriod = 64;
+    const dashStart = -((Math.round(scrollX) % dashPeriod) + dashPeriod) % dashPeriod;
+    ctx.fillStyle = '#ffffff';
+    for (let dx = dashStart; dx < W; dx += dashPeriod) {
+      ctx.fillRect(dx, 198, 28, 6);
     }
+
+    ctx.font = 'bold 18px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = activeTrack.accent;
+    ctx.fillText(activeTrack.title.split(' (')[0], W / 2, 92);
+    ctx.font = 'bold 10px "Press Start 2P", monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(activeTrack.artist.toUpperCase(), W / 2, 114);
+
+    const order = Sprites.SQUAD_ORDER;
+    for (let i = 0; i < order.length; i++) {
+      const mx = 195 + i * 78;
+      Sprites.drawMember(ctx, order[i], mx, 196, animClock + i * 0.1, false, false, order[i] === 'KAI');
+    }
+
+    const barY = 282;
+    const barX = 180;
+    const barW = 280;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(barX, barY, barW, 2);
+    ctx.fillRect(barX, barY - 4, 2, 10);
+    ctx.fillRect(barX + barW, barY - 4, 2, 10);
+    const prog = state === 'playing' ? Math.max(0, Math.min(1, songTime / activeChart.duration)) : ((animClock * 0.03) % 1);
+    ctx.fillStyle = activeTrack.accent;
+    ctx.fillRect(barX, barY - 1, Math.round(barW * prog), 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(barX + barW * prog, barY + 1, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = 'bold 9px "Press Start 2P", monospace';
+    ctx.fillStyle = '#d4d0dc';
+    ctx.textAlign = 'right';
+    ctx.fillText(formatTime(songTime), barX - 14, barY + 4);
+    ctx.textAlign = 'left';
+    ctx.fillText(formatTime(activeChart.duration), barX + barW + 14, barY + 4);
+
+    if (state === 'playing') {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = activeTrack.accent;
+      ctx.font = 'bold 8px "Press Start 2P", monospace';
+      ctx.fillText('HEMEN OYNAMAK İÇİN SPACE VEYA TIKLA!', W / 2, 326);
+    }
+  }
+
+  function loop(nowMs) {
+    const dt = Math.min(0.05, Math.max(0, (nowMs - lastFrameMs) / 1000));
+    lastFrameMs = nowMs;
+    update(dt);
     render();
     requestAnimationFrame(loop);
   }
 
-  // Keyboard Controls
-  window.addEventListener('keydown', (e) => {
-    if (shopDialog.open || checkoutDialog.open || helpDialog.open || settingsDialog.open || resultsDialog.open) {
-      return;
-    }
-    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
-      keys.left = true;
-    } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
-      keys.right = true;
-    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
-      keys.down = true;
-      e.preventDefault();
-    } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
-      e.preventDefault();
-      if (!state.running && !startOverlay.hidden) {
-        startGame(8);
-      } else {
-        triggerJump();
-      }
-    } else if (e.code === 'KeyP') {
-      togglePause();
-    }
+  // --- Wire UI Events ---
+  store.onChange(() => renderWalletUI());
+
+  document.querySelectorAll('.mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setModeUI(btn.dataset.mode));
   });
 
-  window.addEventListener('keyup', (e) => {
-    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
-    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
-    if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+  document.querySelectorAll('.shop-tab').forEach((btn) => {
+    btn.addEventListener('click', () => switchShopTab(btn.dataset.tab));
   });
 
-  // Canvas Click / Touch Jump
-  canvas.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    if (state.running && !state.paused) {
-      triggerJump();
-    }
-  });
-
-  // Touch Arcade Deck Buttons
-  function bindHold(btn, onDown, onUp) {
-    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); onDown(); });
-    btn.addEventListener('pointerup', onUp);
-    btn.addEventListener('pointerleave', onUp);
-    btn.addEventListener('pointercancel', onUp);
-  }
-  bindHold(btnTouchLeft, () => { keys.left = true; }, () => { keys.left = false; });
-  bindHold(btnTouchRight, () => { keys.right = true; }, () => { keys.right = false; });
-  bindHold(btnTouchDrop, () => { keys.down = true; }, () => { keys.down = false; });
-  btnTouchJump.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    if (!state.running && !startOverlay.hidden) startGame(8);
-    else triggerJump();
-  });
-
-  // UI Buttons
-  for (const btn of modeBtns) {
-    btn.addEventListener('click', () => setMode(btn.dataset.mode));
-  }
-
-  btnPlay.addEventListener('click', () => startGame(8));
+  btnShop.addEventListener('click', () => openShop('tracks'));
+  btnOverlayShop.addEventListener('click', () => openShop('tracks'));
+  btnPlay.addEventListener('click', () => startGame(getDefaultPlayBeat()));
   btnPlayIntro.addEventListener('click', () => startGame(0));
   btnPause.addEventListener('click', togglePause);
 
   btnRestart.addEventListener('click', () => {
-    if (state.running || state.finished) {
-      startGame(8);
-    } else {
-      startOverlay.hidden = false;
-      resetRunState();
-    }
+    const selectedBeat = Number(sectionSelect.value);
+    startGame(Number.isFinite(selectedBeat) ? selectedBeat : getDefaultPlayBeat());
+  });
+
+  btnJumpSection.addEventListener('click', () => {
+    const selectedBeat = Number(sectionSelect.value);
+    startGame(Number.isFinite(selectedBeat) ? selectedBeat : getDefaultPlayBeat());
   });
 
   btnMute.addEventListener('click', () => {
@@ -1091,77 +1553,142 @@
     btnMute.textContent = nextMuted ? 'SES: KAPALI' : 'SES: AÇIK';
   });
 
-  btnJumpSection.addEventListener('click', () => {
-    const sec = chart.sections.find((s) => s.id === sectionSelect.value);
-    if (!sec) return;
-    if (!state.running) {
-      startGame(sec.startBeat);
-    } else {
-      const secTime = sec.startBeat * (60 / chart.bpm);
-      audio.seek(secTime);
-      state.time = secTime;
-      state.beat = sec.startBeat;
-      applySection(sec, true);
-    }
-  });
-
-  function openShop() {
-    if (state.running && !state.paused) togglePause();
-    shopToast.textContent = '';
-    renderShop();
-    shopDialog.showModal();
-  }
-
-  btnShop.addEventListener('click', openShop);
-  btnOverlayShop.addEventListener('click', openShop);
   btnHelp.addEventListener('click', () => {
-    if (state.running && !state.paused) togglePause();
+    if (state === 'playing') togglePause();
     helpDialog.showModal();
   });
+
   btnSettings.addEventListener('click', () => {
-    if (state.running && !state.paused) togglePause();
+    if (state === 'playing') togglePause();
     settingsDialog.showModal();
   });
 
-  // Settings Handlers
+  shopDialog.addEventListener('close', () => { shopDialog.returnValue = ''; });
+  checkoutDialog.addEventListener('close', () => { checkoutDialog.returnValue = ''; });
+  helpDialog.addEventListener('close', () => { helpDialog.returnValue = ''; });
+  settingsDialog.addEventListener('close', () => { settingsDialog.returnValue = ''; });
+
+  resultsDialog.addEventListener('close', () => {
+    const action = resultsDialog.returnValue;
+    resultsDialog.returnValue = '';
+    if (action === 'replay') {
+      const selectedBeat = Number(sectionSelect.value);
+      startGame(Number.isFinite(selectedBeat) ? selectedBeat : getDefaultPlayBeat());
+    } else if (action === 'shop') {
+      audio.stop();
+      state = 'menu';
+      startOverlay.hidden = false;
+      openShop('tracks');
+    } else if (action === 'menu') {
+      audio.stop();
+      state = 'menu';
+      startOverlay.hidden = false;
+    }
+  });
+
   optMusicVol.addEventListener('input', () => audio.setMusicVolume(Number(optMusicVol.value) / 100));
   optSfxVol.addEventListener('input', () => audio.setSfxVolume(Number(optSfxVol.value) / 100));
   optScanlines.addEventListener('change', () => screenFrame.classList.toggle('scanlines', optScanlines.checked));
-  optCameraFx.addEventListener('change', () => { settings.cameraFx = optCameraFx.checked; });
-  optInteractiveNotes.addEventListener('change', () => {
-    settings.interactiveNotes = optInteractiveNotes.checked;
-    audio.setInteractiveLeadMode(settings.interactiveNotes);
-  });
-  optJumpGuide.addEventListener('change', () => { settings.jumpGuide = optJumpGuide.checked; });
+  optCameraFx.addEventListener('change', () => { cameraFxEnabled = optCameraFx.checked; });
+  optInteractiveNotes.addEventListener('change', () => audio.setInteractiveNotes(optInteractiveNotes.checked));
+  optJumpGuide.addEventListener('change', () => { jumpGuideEnabled = optJumpGuide.checked; });
 
-  btnResetWallet.addEventListener('click', () => {
+  document.getElementById('btnResetWallet').addEventListener('click', () => {
     store.resetAll();
-    loadTrack(window.PB_TRACKS.getTrackById('starlight-hop'));
+    loadTrack(Tracks.getTrackById('starlight-hop'));
+    renderShop();
     settingsDialog.close();
     showPaymentBanner('Yerel cüzdan ve test verileri sıfırlandı.');
   });
 
-  // Results Dialog Actions
-  resultsDialog.addEventListener('close', () => {
-    const val = resultsDialog.returnValue;
-    if (val === 'replay') {
-      startGame(8);
-    } else if (val === 'shop') {
-      startOverlay.hidden = false;
-      openShop();
-    } else {
-      startOverlay.hidden = false;
+  // Keyboard Controls
+  window.addEventListener('keydown', (e) => {
+    if (helpDialog.open || settingsDialog.open || shopDialog.open || checkoutDialog.open) return;
+    if (resultsDialog.open) {
+      if (e.code === 'Space' || e.code === 'KeyR') {
+        e.preventDefault();
+        resultsDialog.close('replay');
+      }
+      return;
+    }
+    if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
+
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      e.preventDefault();
+      if (state === 'playing') takeoverFromAutoPlay();
+      keys.left = true;
+    } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+      e.preventDefault();
+      if (state === 'playing') takeoverFromAutoPlay();
+      keys.right = true;
+    } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+      e.preventDefault();
+      if (!e.repeat) triggerJumpPress();
+    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      e.preventDefault();
+      if (!e.repeat) triggerFastDrop();
+    } else if (e.code === 'KeyP') {
+      e.preventDefault();
+      if (state === 'playing' || state === 'paused') togglePause();
+    } else if (e.code === 'KeyR' && (state === 'playing' || state === 'paused' || state === 'ended')) {
+      e.preventDefault();
+      const selectedBeat = Number(sectionSelect.value);
+      startGame(Number.isFinite(selectedBeat) ? selectedBeat : getDefaultPlayBeat());
     }
   });
 
-  // Boot Sequence: Check Stripe Checkout Return URL First!
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') triggerJumpRelease();
+  });
+
+  window.addEventListener('blur', () => {
+    keys.left = false;
+    keys.right = false;
+  });
+
+  // Pointer / Touch Controls
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    triggerJumpPress();
+  });
+  canvas.addEventListener('pointerup', () => triggerJumpRelease());
+
+  const bindHold = (el, keyName) => {
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (state === 'playing') takeoverFromAutoPlay();
+      keys[keyName] = true;
+    });
+    const stop = () => { keys[keyName] = false; };
+    el.addEventListener('pointerup', stop);
+    el.addEventListener('pointerleave', stop);
+    el.addEventListener('pointercancel', stop);
+  };
+  bindHold(btnTouchLeft, 'left');
+  bindHold(btnTouchRight, 'right');
+
+  btnTouchJump.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    triggerJumpPress();
+  });
+  btnTouchJump.addEventListener('pointerup', () => triggerJumpRelease());
+
+  btnTouchDrop.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    triggerFastDrop();
+  });
+
+  // Boot Sequence: Check Stripe Return URL First, then load track!
   const paymentResult = store.consumeStripeReturnFromUrl();
   if (paymentResult && paymentResult.message) {
     showPaymentBanner(paymentResult.message);
   }
 
-  const initialTrack = window.PB_TRACKS.getTrackById(store.getSelectedTrackId());
-  loadTrack(initialTrack);
-  updateWalletUi();
+  activeTrack = Tracks.getTrackById(store.getSelectedTrackId());
+  loadTrack(activeTrack);
+  renderWalletUI();
+  resetRun(getDefaultPlayBeat());
   requestAnimationFrame(loop);
 })();
