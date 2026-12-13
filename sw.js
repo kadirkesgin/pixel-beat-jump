@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixel-beat-jump-v7';
+const CACHE_NAME = 'pixel-beat-jump-v8';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const CORE_ASSETS = [
   './tracks.js',
   './store.js',
   './ads.js',
+  './multiplayer.js',
   './audio.js',
   './sprites.js',
   './game.js',

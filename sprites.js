@@ -1100,6 +1100,58 @@
     ctx.restore();
   }
 
+  // Draw a Remote Online Friend or Local Player 2 with their own character, skin & custom name tag!
+  function drawCustomMember(ctx, memberKey, skinId, cx, footY, animTime, isAir, customTag, alpha = 1) {
+    const prevSkin = COSMETIC.skin;
+    if (skinId) COSMETIC.skin = skinId;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    drawMember(ctx, memberKey, cx, footY, animTime, isAir, false, false);
+    if (customTag) {
+      const m = MEMBERS[memberKey] || MEMBERS.LUNA;
+      const tagY = Math.round(footY - 17 * PIXEL - (COSMETIC.skin === 'skin-gold' ? 14 : 8));
+      drawNameTag(ctx, customTag, cx, tagY, COSMETIC.skin === 'skin-gold' ? '#ffd24c' : m.signature);
+    }
+    ctx.restore();
+    COSMETIC.skin = prevSkin;
+  }
+
+  // Draw Live Multiplayer Leaderboard (Online Rooms & Local 2P)
+  function drawMultiplayerLeaderboard(ctx, W, entries) {
+    if (!entries || entries.length === 0) return;
+    ctx.save();
+    const boxW = 176;
+    const rowH = 16;
+    const boxH = 18 + entries.length * rowH;
+    const bx = W - boxW - 8;
+    const by = 46;
+
+    ctx.fillStyle = 'rgba(10, 7, 18, 0.84)';
+    ctx.fillRect(bx, by, boxW, boxH);
+    ctx.strokeStyle = THEME.accent;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, boxW, boxH);
+
+    ctx.font = 'bold 7px "Press Start 2P", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = THEME.accentBright;
+    ctx.fillText('CANLI SIRALAMA', bx + 8, by + 5);
+
+    entries.slice(0, 4).forEach((e, idx) => {
+      const ry = by + 18 + idx * rowH;
+      const icon = e.alive === false ? '✕' : `${idx + 1}.`;
+      const name = String(e.name || 'P').slice(0, 9);
+      const sc = Math.floor(e.score || 0);
+      ctx.fillStyle = e.isMe ? '#ffd24c' : (e.alive === false ? '#8c849e' : '#ffffff');
+      ctx.textAlign = 'left';
+      ctx.fillText(`${icon} ${name}`, bx + 8, ry);
+      ctx.textAlign = 'right';
+      ctx.fillText(String(sc), bx + boxW - 8, ry);
+    });
+    ctx.restore();
+  }
+
   window.PBSprites = {
     SQUAD_ORDER,
     MEMBERS,
@@ -1108,6 +1160,8 @@
     setTheme,
     setCosmetics,
     drawMember,
+    drawCustomMember,
+    drawMultiplayerLeaderboard,
     drawNameTag,
     drawNpc,
     drawNotePlatform,

@@ -3,6 +3,7 @@
   const Tracks = window.PB_TRACKS;
   const store = new window.PBStore();
   const ads = new window.PBAds(store);
+  const mp = new window.PBMultiplayer();
   const Sprites = window.PBSprites;
   const audio = new window.PBAudioEngine();
 
@@ -52,6 +53,32 @@
   const paymentBanner = document.getElementById('paymentBanner');
   const paymentBannerText = document.getElementById('paymentBannerText');
   const btnBannerClose = document.getElementById('btnBannerClose');
+
+  const btnMultiplayer = document.getElementById('btnMultiplayer');
+  const btnOverlayMultiplayer = document.getElementById('btnOverlayMultiplayer');
+  const multiplayerDialog = document.getElementById('multiplayerDialog');
+  const mpPanelOnline = document.getElementById('mpPanelOnline');
+  const mpPanelLocal2P = document.getElementById('mpPanelLocal2P');
+  const mpSetupBox = document.getElementById('mpSetupBox');
+  const mpLobbyBox = document.getElementById('mpLobbyBox');
+  const mpRoomCodeVal = document.getElementById('mpRoomCodeVal');
+  const mpPlayerCountVal = document.getElementById('mpPlayerCountVal');
+  const mpLobbyRoster = document.getElementById('mpLobbyRoster');
+  const mpStatusMsg = document.getElementById('mpStatusMsg');
+  const btnMpCreateRoom = document.getElementById('btnMpCreateRoom');
+  const mpJoinForm = document.getElementById('mpJoinForm');
+  const mpJoinCodeInput = document.getElementById('mpJoinCodeInput');
+  const btnMpCopyLink = document.getElementById('btnMpCopyLink');
+  const btnMpWhatsApp = document.getElementById('btnMpWhatsApp');
+  const btnMpHostStart = document.getElementById('btnMpHostStart');
+  const btnMpLeave = document.getElementById('btnMpLeave');
+  const localP1Name = document.getElementById('localP1Name');
+  const localP2Name = document.getElementById('localP2Name');
+  const btnStartLocal2P = document.getElementById('btnStartLocal2P');
+  const touchBar1P = document.getElementById('touchBar1P');
+  const touchBar2P = document.getElementById('touchBar2P');
+  const btnP1Jump = document.getElementById('btnP1Jump');
+  const btnP2Jump = document.getElementById('btnP2Jump');
 
   const btnAccount = document.getElementById('btnAccount');
   const accountDialog = document.getElementById('accountDialog');
@@ -193,10 +220,44 @@
   let rewardsBanked = false;
   let resultsAdClaimed = false;
 
-  // Pre-run toggled boosters & active run boosters + Endless Lap Counter
+  // Pre-run toggled boosters & active run boosters + Endless Lap Counter + Multiplayer State
   const selectedBoosters = { shield: false, magnet: false, double: false };
   const runBoosters = { shield: 0, magnet: false, double: false, lap: 1 };
   let lap = 1;
+
+  let mpMode = 'solo'; // 'solo' | 'local2p' | 'online'
+  let chosenOnlineMember = 'NOVA';
+  let p1Alive = true;
+  const local2pCfg = { p1Member: 'NOVA', p1Name: 'P1', p2Member: 'LUNA', p2Name: 'P2' };
+  const keys2 = { left: false, right: false };
+  const player2 = {
+    x: REF_X - 46,
+    y: SIDEWALK_Y,
+    vy: 0,
+    grounded: true,
+    onPlatform: false,
+    jumpsLeft: 2,
+    coyote: 0,
+    jumpBuffer: 0,
+    member: 'LUNA',
+    squadJumpY: 0,
+    squadJumpVy: 0,
+    squadJumpsLeft: 2,
+    invulnTimer: 0,
+    score: 0,
+    gold: 0,
+    combo: 0,
+    hype: 100,
+    alive: true,
+    hitPlatforms: new Set(),
+    clearedHurdles: new Set(),
+    hurtHurdles: new Set(),
+  };
+
+  function getDisplayName() {
+    const u = store.getCurrentUser();
+    return u ? `@${u.username}` : 'SEN';
+  }
 
   const keys = { left: false, right: false };
 
@@ -971,9 +1032,40 @@
     player.squadJumpsLeft = 2;
     player.swapFlash = 0;
     player.squash = 0;
+    p1Alive = true;
 
     const sec = getSectionAt(currentBeat);
-    player.member = sec.member === 'SQUAD' ? (sec.lead || 'NOVA') : sec.member;
+    if (mpMode === 'online') player.member = chosenOnlineMember;
+    else if (mpMode === 'local2p') player.member = local2pCfg.p1Member;
+    else player.member = sec.member === 'SQUAD' ? (sec.lead || 'NOVA') : sec.member;
+
+    // Reset Local Player 2 state
+    player2.x = REF_X - 48;
+    player2.y = SIDEWALK_Y;
+    player2.vy = 0;
+    player2.grounded = true;
+    player2.onPlatform = false;
+    player2.jumpsLeft = 2;
+    player2.coyote = 0;
+    player2.jumpBuffer = 0;
+    player2.member = local2pCfg.p2Member;
+    player2.squadJumpY = 0;
+    player2.squadJumpVy = 0;
+    player2.squadJumpsLeft = 2;
+    player2.invulnTimer = 0;
+    player2.score = 0;
+    player2.gold = 0;
+    player2.combo = 0;
+    player2.hype = 100;
+    player2.alive = mpMode === 'local2p';
+    player2.hitPlatforms.clear();
+    player2.clearedHurdles.clear();
+    player2.hurtHurdles.clear();
+
+    if (touchBar1P && touchBar2P) {
+      touchBar1P.hidden = mpMode === 'local2p';
+      touchBar2P.hidden = mpMode !== 'local2p';
+    }
   }
 
   function getSectionAt(beat) {
@@ -1059,12 +1151,37 @@
 
     if (gameMode === 'arcade') {
       lives--;
-      if (lives <= 0) finishGame(true);
+      if (lives <= 0) handlePlayer1Eliminated();
     } else if (gameMode === 'rhythm') {
       const lapDrain = 14 + Math.min(12, (lap - 1) * 3);
       hype = Math.max(0, hype - lapDrain);
-      if (hype <= 0) finishGame(true);
+      if (hype <= 0) handlePlayer1Eliminated();
     }
+  }
+
+  function handlePlayer1Eliminated() {
+    if (mpMode === 'local2p' && player2.alive) {
+      p1Alive = false;
+      activePopups.push({ text: `${local2pCfg.p1Name} ELENDİ!`, style: 'lyric', age: 0, dur: 1.0 });
+      return;
+    }
+    p1Alive = false;
+    if (mpMode === 'online' && mp.isConnected()) {
+      mp.sendLocalState({
+        x: player.x,
+        y: player.y,
+        grounded: player.grounded,
+        member: player.member,
+        skin: store.getEquippedSkin(),
+        score,
+        gold,
+        lap,
+        hype: 0,
+        alive: false,
+        name: getDisplayName(),
+      });
+    }
+    finishGame(true);
   }
 
   function finishGame(isGameOver = false) {
@@ -1083,9 +1200,17 @@
     else if (acc >= 70) grade = 'A';
     else if (acc >= 55) grade = 'B';
 
-    document.getElementById('resultsTitle').textContent = isGameOver
+    let titleTxt = isGameOver
       ? `TUR ${lap} · ${gameMode === 'arcade' ? 'CANLAR BİTTİ!' : 'HYPE TÜKENDİ!'}`
       : `${activeTrack.title.split(' (')[0]} (TUR ${lap})`;
+    if (mpMode === 'local2p') {
+      const winner = score >= player2.score ? `${local2pCfg.p1Name} (${formatNum(score)})` : `${local2pCfg.p2Name} (${formatNum(player2.score)})`;
+      titleTxt = `🏆 KAZANAN: ${winner}!`;
+    } else if (mpMode === 'online' && mp.isConnected()) {
+      const lb = mp.getLeaderboard();
+      if (lb.length > 0) titleTxt = `🏆 LİDER: ${lb[0].name} (${formatNum(lb[0].score)})`;
+    }
+    document.getElementById('resultsTitle').textContent = titleTxt;
     document.getElementById('resGrade').textContent = grade;
     const nextLocked = Tracks.TRACKS.find((t) => !store.isUnlocked(t.id));
     let rewardMsg = '';
@@ -1330,7 +1455,7 @@
     if (sec.id !== currentSectionId) {
       const prevId = currentSectionId;
       currentSectionId = sec.id;
-      if (sec.member !== 'SQUAD' && sec.member !== player.member) {
+      if (mpMode === 'solo' && sec.member !== 'SQUAD' && sec.member !== player.member) {
         player.member = sec.member;
         player.swapFlash = 1.0;
         if (prevId !== '') {
@@ -1434,12 +1559,38 @@
       }
     }
 
-    if (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt') {
-      updatePlatformerPhysics(dt, pxPerBeat);
-    } else if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
-      updateSquadHurdleMode(dt, sec);
-    } else if (sec.mode === 'pan_up') {
-      player.y -= 320 * dt;
+    if (p1Alive) {
+      if (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt') {
+        updatePlatformerPhysics(dt, pxPerBeat);
+      } else if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
+        updateSquadHurdleMode(dt, sec);
+      } else if (sec.mode === 'pan_up') {
+        player.y -= 320 * dt;
+      }
+    }
+
+    // Local Player 2 Independent Physics
+    if (mpMode === 'local2p' && player2.alive) {
+      updatePlayer2(dt, sec, pxPerBeat);
+    }
+
+    // Broadcast Local State to Online Room Friends (~20 Hz)
+    if (mpMode === 'online' && mp.isConnected()) {
+      const isSq = sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop';
+      const bY = sec.mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y;
+      mp.sendLocalState({
+        x: Math.round(player.x),
+        y: Math.round(isSq ? bY + player.squadJumpY : player.y),
+        grounded: isSq ? player.squadJumpY >= -2 : player.grounded,
+        member: player.member,
+        skin: store.getEquippedSkin(),
+        score: Math.floor(score),
+        gold,
+        lap,
+        hype: Math.round(hype),
+        alive: p1Alive,
+        name: getDisplayName(),
+      });
     }
 
     const equippedSkin = store.getEquippedSkin();
@@ -1674,6 +1825,136 @@
     }
   }
 
+  // --- Local Player 2 Physics & Scoring (Arrow Keys / Right Touch Button) ---
+  function triggerP2Jump() {
+    if (state !== 'playing' || mpMode !== 'local2p' || !player2.alive) return;
+    const sec = getSectionAt(currentBeat);
+    if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
+      const isG = player2.squadJumpY >= -2;
+      if (!isG && player2.squadJumpsLeft <= 0) return;
+      player2.squadJumpVy = !isG ? -455 : -540;
+      player2.squadJumpsLeft = !isG ? 0 : 1;
+      audio.sfxJump(!isG);
+      return;
+    }
+    player2.jumpBuffer = JUMP_BUF_MAX;
+  }
+
+  function triggerP2Drop() {
+    if (state !== 'playing' || mpMode !== 'local2p' || !player2.alive) return;
+    if (!player2.grounded) player2.vy = Math.max(player2.vy, FAST_DROP_VEL);
+    else if (player2.onPlatform) { player2.y += 10; player2.grounded = false; player2.vy = 280; }
+  }
+
+  function updatePlayer2(dt, sec, pxPerBeat) {
+    player2.invulnTimer = Math.max(0, player2.invulnTimer - dt);
+    const dir = (keys2.right ? 1 : 0) - (keys2.left ? 1 : 0);
+    if (dir !== 0) {
+      player2.x = Math.max(MIN_PLAYER_X, Math.min(MAX_PLAYER_X, player2.x + dir * MOVE_SPEED * dt));
+    }
+
+    if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
+      if (player2.squadJumpY < 0 || player2.squadJumpVy !== 0) {
+        player2.squadJumpVy += 1920 * dt;
+        player2.squadJumpY += player2.squadJumpVy * dt;
+        if (player2.squadJumpY >= 0) {
+          player2.squadJumpY = 0;
+          player2.squadJumpVy = 0;
+          player2.squadJumpsLeft = 2;
+        }
+      }
+      const hitX = 270 + (player2.x - REF_X) * 0.45;
+      for (const sh of squadHurdles) {
+        if (player2.clearedHurdles.has(sh.id) || player2.hurtHurdles.has(sh.id)) continue;
+        const hx = 300 + (sh.beat - currentBeat) * 195;
+        const hh = sh.big ? 36 : 24;
+        if (Math.abs(hx - hitX) < 16 && -player2.squadJumpY < hh - 4 && player2.invulnTimer <= 0) {
+          player2.hurtHurdles.add(sh.id);
+          player2.invulnTimer = 0.7;
+          player2.combo = 0;
+          player2.hype = Math.max(0, player2.hype - 16);
+          audio.sfxMiss();
+          if (player2.hype <= 0) {
+            player2.alive = false;
+            activePopups.push({ text: `${local2pCfg.p2Name} ELENDİ!`, style: 'lyric', age: 0, dur: 1.0 });
+            if (!p1Alive) finishGame(true);
+            return;
+          }
+        } else if (hx < hitX - 18) {
+          player2.clearedHurdles.add(sh.id);
+          player2.combo++;
+          player2.score += Math.round((sh.big ? 400 : 250) * (1 + (lap - 1) * 0.25));
+          player2.hype = Math.min(100, player2.hype + 6);
+        }
+      }
+      return;
+    }
+
+    if (sec.mode !== 'platform' && sec.mode !== 'turbo' && sec.mode !== 'tilt') return;
+    const prevY = player2.y;
+    if (player2.grounded) player2.coyote = COYOTE_MAX;
+    else player2.coyote = Math.max(0, player2.coyote - dt);
+    player2.jumpBuffer = Math.max(0, player2.jumpBuffer - dt);
+
+    if (player2.jumpBuffer > 0) {
+      if (player2.coyote > 0) {
+        player2.vy = JUMP_VEL; player2.grounded = false; player2.onPlatform = false; player2.coyote = 0; player2.jumpBuffer = 0; player2.jumpsLeft = 1;
+        audio.sfxJump(false);
+      } else if (player2.jumpsLeft > 0) {
+        player2.vy = DOUBLE_JUMP_VEL; player2.grounded = false; player2.onPlatform = false; player2.jumpBuffer = 0; player2.jumpsLeft = 0;
+        audio.sfxJump(true);
+      }
+    }
+
+    const bpmScale = Math.max(0.88, Math.min(1.14, BPM / 145));
+    player2.vy += GRAVITY * bpmScale * dt;
+    player2.y += player2.vy * dt;
+    player2.grounded = false;
+    player2.onPlatform = false;
+
+    for (const p of platforms) {
+      const x1 = REF_X + (p.beat - currentBeat) * pxPerBeat;
+      const x2 = x1 + Math.max(24, p.dur * pxPerBeat);
+      if (player2.x + 11 >= x1 && player2.x - 11 <= x2 && player2.vy >= 0 && prevY <= p.y + 14 && player2.y >= p.y) {
+        player2.y = p.y; player2.vy = 0; player2.grounded = true; player2.onPlatform = true; player2.jumpsLeft = 2;
+        if (!player2.hitPlatforms.has(p.id)) {
+          player2.hitPlatforms.add(p.id);
+          player2.combo++;
+          player2.score += Math.round((160 + p.tier * 25) * (1 + (lap - 1) * 0.25));
+          player2.hype = Math.min(100, player2.hype + 4.5);
+          spawnParticles(player2.x, p.y, 7, '#5ceeff');
+        }
+        break;
+      }
+      if (!player2.hitPlatforms.has(p.id) && x2 < player2.x - 22 && player2.invulnTimer <= 0) {
+        player2.hitPlatforms.add(p.id);
+        player2.invulnTimer = 0.5;
+        player2.combo = 0;
+        player2.hype = Math.max(0, player2.hype - 12);
+        if (player2.hype <= 0) {
+          player2.alive = false;
+          activePopups.push({ text: `${local2pCfg.p2Name} ELENDİ!`, style: 'lyric', age: 0, dur: 1.0 });
+          if (!p1Alive) finishGame(true);
+          return;
+        }
+      }
+    }
+    if (!player2.grounded && player2.y >= SIDEWALK_Y) {
+      player2.y = SIDEWALK_Y; player2.vy = 0; player2.grounded = true; player2.jumpsLeft = 2;
+    }
+    for (const c of coins) {
+      if (c.collected) continue;
+      const cx = REF_X + (c.beat - currentBeat) * pxPerBeat;
+      if (Math.abs(cx - player2.x) < 26 && Math.abs(c.y - (player2.y - 16)) < 28) {
+        c.collected = true;
+        player2.gold++;
+        player2.score += 250;
+        audio.sfxCoin();
+        spawnParticles(cx, c.y, 8, '#5ceeff');
+      }
+    }
+  }
+
   // --- Render Pipeline ---
   function render() {
     ctx.clearRect(0, 0, W, H);
@@ -1763,6 +2044,25 @@
     const blinkHide = invulnTimer > 0 && Math.floor(animClock * 18) % 2 === 0;
     const squadShift = (player.x - REF_X) * 0.45;
     const isSquadMode = sec.mode === 'squad' || sec.mode === 'rooftop';
+
+    if (sec.mode !== 'outro') {
+      // Render Remote Online Friends Live on Canvas!
+      if (mpMode === 'online' && mp.isConnected()) {
+        for (const rp of mp.getRemotePlayers()) {
+          Sprites.drawCustomMember(ctx, rp.member, rp.skin, rp.x, rp.y, animClock + 0.2, !rp.grounded, rp.name, rp.alive ? 0.85 : 0.35);
+        }
+      }
+      // Render Local Player 2 Live on Canvas!
+      if (mpMode === 'local2p' && player2.alive) {
+        const p2y = (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop')
+          ? ((sec.mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y) + player2.squadJumpY)
+          : player2.y;
+        const p2x = (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop')
+          ? (255 + (player2.x - REF_X) * 0.45)
+          : player2.x;
+        Sprites.drawCustomMember(ctx, player2.member, store.getEquippedSkin(), p2x, p2y, animClock + 0.14, !player2.grounded, local2pCfg.p2Name, 1);
+      }
+    }
 
     if (isSquadMode) {
       const baseY = sec.mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y;
@@ -1870,6 +2170,18 @@
     }
 
     Sprites.drawHud(ctx, score, gold, combo, lives, hype, gameMode, W, player.member, isSquadMode, runBoosters);
+
+    // Live Multiplayer Leaderboard Overlay
+    if (mpMode === 'online' && mp.isConnected()) {
+      const lb = mp.getLeaderboard().map((p) => ({ ...p, isMe: p.id === mp.myId }));
+      Sprites.drawMultiplayerLeaderboard(ctx, W, lb);
+    } else if (mpMode === 'local2p') {
+      const lb2 = [
+        { name: `${local2pCfg.p1Name} (${Math.round(hype)}%)`, score, alive: p1Alive, isMe: true },
+        { name: `${local2pCfg.p2Name} (${Math.round(player2.hype)}%)`, score: player2.score, alive: player2.alive, isMe: false },
+      ].sort((a, b) => b.score - a.score);
+      Sprites.drawMultiplayerLeaderboard(ctx, W, lb2);
+    }
 
     if (gameMode !== 'autoplay') {
       if (runElapsed < 3.5 && (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt')) {
@@ -1983,8 +2295,8 @@
 
   btnShop.addEventListener('click', () => openShop('tracks'));
   btnOverlayShop.addEventListener('click', () => openShop('tracks'));
-  btnPlay.addEventListener('click', () => startGame(getDefaultPlayBeat()));
-  btnPlayIntro.addEventListener('click', () => startGame(0));
+  btnPlay.addEventListener('click', () => { mpMode = 'solo'; startGame(getDefaultPlayBeat()); });
+  btnPlayIntro.addEventListener('click', () => { mpMode = 'solo'; startGame(0); });
   btnPause.addEventListener('click', togglePause);
 
   btnRestart.addEventListener('click', () => {
@@ -2182,9 +2494,133 @@
     });
   }
 
-  // Keyboard Controls
+  // --- Multiplayer Lobby & Local 2P UI Handlers ---
+  function switchMpTab(tab) {
+    document.querySelectorAll('.mp-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mpTab === tab)));
+    if (mpPanelOnline) mpPanelOnline.hidden = tab !== 'online';
+    if (mpPanelLocal2P) mpPanelLocal2P.hidden = tab !== 'local2p';
+  }
+
+  function renderMpLobby(lobby) {
+    const connected = Boolean(lobby && lobby.role);
+    if (mpSetupBox) mpSetupBox.hidden = connected;
+    if (mpLobbyBox) mpLobbyBox.hidden = !connected;
+    if (!connected) return;
+    if (mpRoomCodeVal) mpRoomCodeVal.textContent = lobby.roomCode;
+    if (mpPlayerCountVal) mpPlayerCountVal.textContent = `${lobby.players.length} / 4 Oyuncu`;
+    if (btnMpWhatsApp) btnMpWhatsApp.href = mp.getWhatsAppInviteUrl();
+    if (btnMpHostStart) {
+      btnMpHostStart.hidden = lobby.role !== 'host';
+      btnMpHostStart.textContent = `▶ HERKESLE BAŞLAT (${lobby.players.length} KİŞİ)!`;
+    }
+    if (mpLobbyRoster) {
+      mpLobbyRoster.innerHTML = lobby.players.map((p) => {
+        const skinBadge = p.skin === 'skin-gold' ? '👑' : (p.skin === 'skin-cyber' ? '⚡' : '');
+        return `<div class="mp-roster-item"><span>${p.isHost ? '★ ' : ''}${p.name} ${skinBadge}</span><span>${p.member}</span></div>`;
+      }).join('');
+    }
+  }
+
+  mp.on('lobby', renderMpLobby);
+  mp.on('status', (msg) => { if (mpStatusMsg) mpStatusMsg.textContent = msg; });
+  mp.on('start', ({ trackId }) => {
+    mpMode = 'online';
+    const tr = Tracks.getTrackById(trackId || 'starlight-hop');
+    loadTrack(tr);
+    if (multiplayerDialog && multiplayerDialog.open) multiplayerDialog.close();
+    setModeUI('rhythm');
+    startGame(getDefaultPlayBeat());
+  });
+
+  function openMultiplayer(tab = 'online') {
+    if (state === 'playing') togglePause();
+    switchMpTab(tab);
+    if (multiplayerDialog && !multiplayerDialog.open) multiplayerDialog.showModal();
+  }
+
+  if (btnMultiplayer) btnMultiplayer.addEventListener('click', () => openMultiplayer('online'));
+  if (btnOverlayMultiplayer) btnOverlayMultiplayer.addEventListener('click', () => openMultiplayer('online'));
+
+  document.querySelectorAll('.mp-tab').forEach((b) => {
+    b.addEventListener('click', () => switchMpTab(b.dataset.mpTab));
+  });
+
+  document.querySelectorAll('.char-pick-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      chosenOnlineMember = b.dataset.char;
+      document.querySelectorAll('.char-pick-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      mp.setMyProfile({ name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
+    });
+  });
+
+  document.querySelectorAll('.p1-char-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      local2pCfg.p1Member = b.dataset.char;
+      document.querySelectorAll('.p1-char-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    });
+  });
+
+  document.querySelectorAll('.p2-char-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      local2pCfg.p2Member = b.dataset.char;
+      document.querySelectorAll('.p2-char-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    });
+  });
+
+  if (btnMpCreateRoom) {
+    btnMpCreateRoom.addEventListener('click', () => {
+      mp.createRoom({ name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
+    });
+  }
+
+  if (mpJoinForm) {
+    mpJoinForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      mp.joinRoom(mpJoinCodeInput.value, { name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
+    });
+  }
+
+  if (btnMpCopyLink) {
+    btnMpCopyLink.addEventListener('click', async () => {
+      const link = mp.getInviteUrl();
+      try {
+        await navigator.clipboard.writeText(link);
+        if (mpStatusMsg) mpStatusMsg.textContent = `✓ Davet linki kopyalandı: ${link}`;
+      } catch {
+        if (mpStatusMsg) mpStatusMsg.textContent = `Davet linki: ${link}`;
+      }
+    });
+  }
+
+  if (btnMpHostStart) {
+    btnMpHostStart.addEventListener('click', () => {
+      mp.hostStartMatch(activeTrack.free ? activeTrack.id : 'starlight-hop');
+    });
+  }
+
+  if (btnMpLeave) {
+    btnMpLeave.addEventListener('click', () => {
+      mp.disconnect();
+      mpMode = 'solo';
+      if (mpStatusMsg) mpStatusMsg.textContent = 'Odadan çıkıldı.';
+    });
+  }
+
+  if (btnStartLocal2P) {
+    btnStartLocal2P.addEventListener('click', () => {
+      mp.disconnect();
+      mpMode = 'local2p';
+      local2pCfg.p1Name = (localP1Name && localP1Name.value.trim()) || 'P1';
+      local2pCfg.p2Name = (localP2Name && localP2Name.value.trim()) || 'P2';
+      if (multiplayerDialog && multiplayerDialog.open) multiplayerDialog.close();
+      setModeUI('rhythm');
+      startGame(getDefaultPlayBeat());
+    });
+  }
+
+  // Keyboard Controls (Supports Solo + Split Local 2P: P1=WASD, P2=Arrows!)
   window.addEventListener('keydown', (e) => {
-    if (helpDialog.open || settingsDialog.open || shopDialog.open || checkoutDialog.open || (accountDialog && accountDialog.open)) return;
+    if (helpDialog.open || settingsDialog.open || shopDialog.open || checkoutDialog.open || (accountDialog && accountDialog.open) || (multiplayerDialog && multiplayerDialog.open)) return;
     if (resultsDialog.open) {
       if (e.code === 'Space' || e.code === 'KeyR') {
         e.preventDefault();
@@ -2193,6 +2629,19 @@
       return;
     }
     if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+
+    if (mpMode === 'local2p') {
+      if (e.code === 'KeyA') { e.preventDefault(); keys.left = true; }
+      else if (e.code === 'KeyD') { e.preventDefault(); keys.right = true; }
+      else if (e.code === 'KeyW' || e.code === 'Space') { e.preventDefault(); if (!e.repeat) triggerJumpPress(); }
+      else if (e.code === 'KeyS') { e.preventDefault(); if (!e.repeat) triggerFastDrop(); }
+      else if (e.code === 'ArrowLeft') { e.preventDefault(); keys2.left = true; }
+      else if (e.code === 'ArrowRight') { e.preventDefault(); keys2.right = true; }
+      else if (e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) triggerP2Jump(); }
+      else if (e.code === 'ArrowDown') { e.preventDefault(); if (!e.repeat) triggerP2Drop(); }
+      else if (e.code === 'KeyP') { e.preventDefault(); if (state === 'playing' || state === 'paused') togglePause(); }
+      return;
+    }
 
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
       e.preventDefault();
@@ -2219,6 +2668,14 @@
   });
 
   window.addEventListener('keyup', (e) => {
+    if (mpMode === 'local2p') {
+      if (e.code === 'KeyA') keys.left = false;
+      if (e.code === 'KeyD') keys.right = false;
+      if (e.code === 'KeyW' || e.code === 'Space') triggerJumpRelease();
+      if (e.code === 'ArrowLeft') keys2.left = false;
+      if (e.code === 'ArrowRight') keys2.right = false;
+      return;
+    }
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') triggerJumpRelease();
@@ -2227,7 +2684,17 @@
   window.addEventListener('blur', () => {
     keys.left = false;
     keys.right = false;
+    keys2.left = false;
+    keys2.right = false;
   });
+
+  if (btnP1Jump) {
+    btnP1Jump.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerJumpPress(); });
+    btnP1Jump.addEventListener('pointerup', () => triggerJumpRelease());
+  }
+  if (btnP2Jump) {
+    btnP2Jump.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerP2Jump(); });
+  }
 
   // Pointer / Touch Controls
   canvas.addEventListener('pointerdown', (e) => {
@@ -2261,7 +2728,7 @@
     triggerFastDrop();
   });
 
-  // Boot Sequence: Check Stripe Return URL First, then load track!
+  // Boot Sequence: Check Stripe Return URL & ?room= Invite Link!
   const paymentResult = store.consumeStripeReturnFromUrl();
   if (paymentResult && paymentResult.message) {
     showPaymentBanner(paymentResult.message);
@@ -2271,5 +2738,15 @@
   loadTrack(activeTrack);
   renderWalletUI();
   resetRun(getDefaultPlayBeat());
+
+  const inviteRoom = mp.readRoomCodeFromUrl();
+  if (inviteRoom) {
+    openMultiplayer('online');
+    if (mpJoinCodeInput) mpJoinCodeInput.value = inviteRoom;
+    setTimeout(() => {
+      mp.joinRoom(inviteRoom, { name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
+    }, 600);
+  }
+
   requestAnimationFrame(loop);
 })();

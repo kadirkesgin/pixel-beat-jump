@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
   <header class="arcade-header">
@@ -34,6 +34,7 @@
     </div>
 
     <div class="header-actions" role="toolbar" aria-label="Oyun kontrolleri">
+      <button type="button" id="btnMultiplayer" class="px-btn px-btn--cyan">👥 ARKADAŞLA OYNA</button>
       <button type="button" id="btnAccount" class="px-btn px-btn--gold">👤 GİRİŞ YAP</button>
       <button type="button" id="btnShop" class="px-btn px-btn--pink">♫ MÜZİK MAĞAZASI</button>
       <button type="button" id="btnInstallApp" class="px-btn">📲 TELEFONA EKLE</button>
@@ -106,8 +107,11 @@
               <button type="button" id="btnPlay" class="px-btn px-btn--pink px-btn--large">
                 HEMEN OYNA!
               </button>
+              <button type="button" id="btnOverlayMultiplayer" class="px-btn px-btn--cyan px-btn--large">
+                👥 ARKADAŞINI DAVET ET
+              </button>
               <button type="button" id="btnPlayIntro" class="px-btn px-btn--large">
-                İNTRO İLE BAŞLA
+                İNTRO
               </button>
             </div>
 
@@ -147,8 +151,8 @@
         </div>
       </div>
 
-      <!-- Large Touch / Mouse Arcade Buttons -->
-      <div class="touch-bar">
+      <!-- Large Touch / Mouse Arcade Buttons (1P Mode) -->
+      <div class="touch-bar" id="touchBar1P">
         <button type="button" id="btnTouchLeft" class="px-btn touch-move-btn" aria-label="Sola git">◀</button>
         <button type="button" id="btnTouchRight" class="px-btn touch-move-btn" aria-label="Sağa git">▶</button>
         <button type="button" id="btnTouchJump" class="px-btn px-btn--pink touch-jump-btn">
@@ -156,6 +160,16 @@
         </button>
         <button type="button" id="btnTouchDrop" class="px-btn touch-drop-btn">
           ▼ HIZLI İN
+        </button>
+      </div>
+
+      <!-- Dedicated Side-by-Side 2-Player Touch Buttons (Shown automatically in Local 2P!) -->
+      <div class="touch-bar touch-bar--2p" id="touchBar2P" hidden>
+        <button type="button" id="btnP1Jump" class="px-btn px-btn--pink touch-jump-btn">
+          ▲ P1 ZIPLA (W)
+        </button>
+        <button type="button" id="btnP2Jump" class="px-btn px-btn--cyan touch-jump-btn">
+          ▲ P2 ZIPLA (↑)
         </button>
       </div>
 
@@ -541,12 +555,127 @@
     </div>
   </dialog>
 
-  <script src="tracks.js?v=7"></script>
-  <script src="store.js?v=7"></script>
-  <script src="ads.js?v=7"></script>
-  <script src="audio.js?v=7"></script>
-  <script src="sprites.js?v=7"></script>
-  <script src="game.js?v=7"></script>
-  <script src="pwa.js?v=7"></script>
+  <!-- MULTIPLAYER LOBBY & LOCAL 2P DIALOG -->
+  <dialog id="multiplayerDialog" class="arcade-dialog arcade-dialog--wide" closedby="any" aria-labelledby="mpTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="mpTitle">👥 ARKADAŞLA OYNA &amp; KARAKTER SEÇ</h1>
+        <form method="dialog">
+          <button type="submit" class="px-btn" value="close" aria-label="Kapat">X</button>
+        </form>
+      </div>
+
+      <div class="shop-tabs" role="tablist" aria-label="Çok oyunculu modlar">
+        <button type="button" class="px-btn mp-tab" data-mp-tab="online" aria-selected="true">
+          🌐 ONLİNE ODA (2-4 KİŞİ)
+        </button>
+        <button type="button" class="px-btn mp-tab" data-mp-tab="local2p" aria-selected="false">
+          🎮 AYNI CİHAZDA 2 KİŞİ
+        </button>
+      </div>
+
+      <!-- Online Room Panel -->
+      <div id="mpPanelOnline" class="account-view">
+        <p class="studio-desc">
+          Oda kurup <strong>WhatsApp / davet linkini</strong> arkadaşlarına gönder! Herkes kendi karakterini seçsin,
+          aynı şarkıda canlı yarışın — kostümleriniz birbirinizin ekranında da görünür!
+        </p>
+
+        <div class="mp-char-picker">
+          <span class="deck-label">KARAKTERİNİ SEÇ:</span>
+          <div class="char-btn-row" id="onlineCharRow">
+            <button type="button" class="px-btn char-pick-btn" data-char="NOVA" aria-pressed="true">🌸 NOVA</button>
+            <button type="button" class="px-btn char-pick-btn" data-char="LUNA" aria-pressed="false">💎 LUNA</button>
+            <button type="button" class="px-btn char-pick-btn" data-char="KAI" aria-pressed="false">⭐ KAI</button>
+            <button type="button" class="px-btn char-pick-btn" data-char="ZARA" aria-pressed="false">⚡ ZARA</button>
+          </div>
+        </div>
+
+        <div id="mpSetupBox" class="mp-setup-grid">
+          <div class="profile-backup-box">
+            <strong class="mp-box-title">1. YENİ ODA KUR</strong>
+            <button type="button" id="btnMpCreateRoom" class="px-btn px-btn--pink">🏠 ODA KUR VE LİNK AL</button>
+          </div>
+          <form id="mpJoinForm" class="profile-backup-box">
+            <strong class="mp-box-title">2. ODA KODUYLA KATIL</strong>
+            <div class="mp-join-row">
+              <input id="mpJoinCodeInput" type="text" maxlength="8" placeholder="ODA KODU (ör. JUMP42)" required>
+              <button type="submit" class="px-btn px-btn--cyan">KATIL</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="mpLobbyBox" class="profile-card" hidden>
+          <div class="profile-head">
+            <span>ODA KODU: <strong id="mpRoomCodeVal">------</strong></span>
+            <span id="mpPlayerCountVal" class="profile-email">1 / 4 Oyuncu</span>
+          </div>
+
+          <div class="studio-btn-row">
+            <button type="button" id="btnMpCopyLink" class="px-btn px-btn--gold">📋 DAVET LİNKİNİ KOPYALA</button>
+            <a id="btnMpWhatsApp" class="px-btn px-btn--cyan" target="_blank" rel="noopener noreferrer">💬 WHATSAPP DAVET</a>
+          </div>
+
+          <div id="mpLobbyRoster" class="mp-roster"></div>
+
+          <div class="studio-btn-row">
+            <button type="button" id="btnMpHostStart" class="px-btn px-btn--pink">▶ HERKESLE BAŞLAT!</button>
+            <button type="button" id="btnMpLeave" class="px-btn">ODADAN ÇIK</button>
+          </div>
+        </div>
+
+        <p id="mpStatusMsg" class="account-msg" aria-live="polite"></p>
+      </div>
+
+      <!-- Local 2-Player Split Controls Panel -->
+      <div id="mpPanelLocal2P" class="account-view" hidden>
+        <p class="studio-desc">
+          Aynı bilgisayarda veya tablette 2 kişi aynı anda yarışın!
+          <strong>Oyuncu 1:</strong> <kbd>W</kbd>/<kbd>A</kbd>/<kbd>D</kbd>/<kbd>S</kbd> (veya Sol Zıpla) ·
+          <strong>Oyuncu 2:</strong> <kbd>↑</kbd>/<kbd>←</kbd>/<kbd>→</kbd>/<kbd>↓</kbd> (veya Sağ Zıpla).
+        </p>
+
+        <div class="mp-setup-grid">
+          <div class="profile-card">
+            <strong class="mp-box-title">OYUNCU 1 (W / A / D)</strong>
+            <input id="localP1Name" type="text" maxlength="12" value="P1" aria-label="Oyuncu 1 adı">
+            <div class="char-btn-row" id="p1CharRow">
+              <button type="button" class="px-btn px-btn--mini p1-char-btn" data-char="NOVA" aria-pressed="true">NOVA</button>
+              <button type="button" class="px-btn px-btn--mini p1-char-btn" data-char="LUNA" aria-pressed="false">LUNA</button>
+              <button type="button" class="px-btn px-btn--mini p1-char-btn" data-char="KAI" aria-pressed="false">KAI</button>
+              <button type="button" class="px-btn px-btn--mini p1-char-btn" data-char="ZARA" aria-pressed="false">ZARA</button>
+            </div>
+          </div>
+
+          <div class="profile-card">
+            <strong class="mp-box-title">OYUNCU 2 (↑ / ← / →)</strong>
+            <input id="localP2Name" type="text" maxlength="12" value="P2" aria-label="Oyuncu 2 adı">
+            <div class="char-btn-row" id="p2CharRow">
+              <button type="button" class="px-btn px-btn--mini p2-char-btn" data-char="NOVA" aria-pressed="false">NOVA</button>
+              <button type="button" class="px-btn px-btn--mini p2-char-btn" data-char="LUNA" aria-pressed="true">LUNA</button>
+              <button type="button" class="px-btn px-btn--mini p2-char-btn" data-char="KAI" aria-pressed="false">KAI</button>
+              <button type="button" class="px-btn px-btn--mini p2-char-btn" data-char="ZARA" aria-pressed="false">ZARA</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="dialog-actions">
+          <button type="button" id="btnStartLocal2P" class="px-btn px-btn--pink px-btn--large">
+            🎮 2 KİŞİLİK YARIŞI BAŞLAT!
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <script src="tracks.js?v=8"></script>
+  <script src="store.js?v=8"></script>
+  <script src="ads.js?v=8"></script>
+  <script src="multiplayer.js?v=8"></script>
+  <script src="audio.js?v=8"></script>
+  <script src="sprites.js?v=8"></script>
+  <script src="game.js?v=8"></script>
+  <script src="pwa.js?v=8"></script>
 </body>
 </html>
