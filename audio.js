@@ -1,4 +1,4 @@
-// PIXEL BEAT JUMP - Rich 4-Channel 8-Bit Chiptune Synthesizer + Interactive Note Playback + Custom MP3 Buffer Engine
+// PIXEL BEAT JUMP - Multi-Track Studio MP3 Audio Engine (Web Audio Buffer + Instant Chiptune Fallback + Interactive Notes)
 (() => {
   class PBAudioEngine {
     constructor() {
@@ -8,7 +8,7 @@
       this.sfxGain = null;
       this.noteGain = null;
 
-      // Interactive Note Mode (Guitar Hero feel: player hits drive the lead melody!)
+      // Interactive Note Mode (Guitar Hero feel: player hits sparkle & misses briefly duck filter!)
       this.interactiveNotes = true;
       this.manualMode = true;
 
@@ -16,14 +16,21 @@
       this.activeTrack = null;
       this.bpm = 138;
 
-      // Sample-accurate Web Audio buffer playback (for VIP DJ Studio local MP3/WAV)
+      // Sample-accurate Web Audio buffer cache (MP3 studio tracks + DJ Studio custom uploads)
+      this.bufferCache = new Map();
+      this.rawCache = new Map();
       this.activeBuffer = null;
+      this.bufferFailed = false;
       this.bufferSource = null;
       this.bufferStartCtxTime = 0;
       this.bufferStartOffset = 0;
 
-      this.musicVol = 0.85;
-      this.sfxVol = 0.8;
+      // Fallback HTMLAudioElement
+      this.mediaEl = null;
+      this.mediaFailed = false;
+
+      this.musicVol = 0.88;
+      this.sfxVol = 0.78;
       this.muted = false;
 
       // Master game clock
@@ -32,15 +39,76 @@
       this.songTime = 0;
       this.lastPerfMs = 0;
       this.synthStepIdx = -1;
+
+      // Prefetch starter mastered track immediately!
+      this._prefetchUrl('assets/starlight-hop.mp3');
+    }
+
+    _prefetchUrl(url) {
+      if (!url || this.rawCache.has(url) || this.bufferCache.has(url)) return;
+      fetch(url)
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.arrayBuffer();
+        })
+        .then((buf) => {
+          this.rawCache.set(url, buf);
+          if (this.ctx) this._decodeUrl(url);
+        })
+        .catch(() => {
+          this.bufferFailed = true;
+          this._initMediaFallback(url);
+        });
+    }
+
+    _decodeUrl(url) {
+      if (!this.ctx || !this.rawCache.has(url) || this.bufferCache.has(url)) return;
+      const copy = this.rawCache.get(url).slice(0);
+      this.ctx.decodeAudioData(copy)
+        .then((decoded) => {
+          this.bufferCache.set(url, decoded);
+          if (this.activeTrack && this.activeTrack.mp3Url === url) {
+            this.activeBuffer = decoded;
+            if (this.playing && !this.paused) {
+              this._startBufferAt(this.songTime);
+            }
+          }
+        })
+        .catch(() => {
+          this.bufferFailed = true;
+          this._initMediaFallback(url);
+        });
+    }
+
+    _initMediaFallback(url) {
+      if (this.mediaEl && this.mediaEl.src.endsWith(url)) return;
+      const audio = new Audio();
+      audio.src = url;
+      audio.preload = 'metadata';
+      audio.addEventListener('error', () => { this.mediaFailed = true; });
+      this.mediaEl = audio;
     }
 
     setTrack(track) {
       this._stopBufferSource();
+      if (this.mediaEl) this.mediaEl.pause();
       this.activeTrack = track;
       this.bpm = (track && track.bpm) || 138;
-      this.activeBuffer = (track && track.audioType === 'customBuffer' && track.customBuffer)
-        ? track.customBuffer
-        : null;
+      this.activeBuffer = null;
+      this.bufferFailed = false;
+
+      if (track && track.audioType === 'customBuffer' && track.customBuffer) {
+        this.activeBuffer = track.customBuffer;
+      } else if (track && track.audioType === 'mp3' && track.mp3Url) {
+        if (this.bufferCache.has(track.mp3Url)) {
+          this.activeBuffer = this.bufferCache.get(track.mp3Url);
+        } else {
+          this._prefetchUrl(track.mp3Url);
+          if (this.ctx && this.rawCache.has(track.mp3Url)) {
+            this._decodeUrl(track.mp3Url);
+          }
+        }
+      }
       this._applyVolumes();
     }
 
@@ -70,25 +138,32 @@
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      if (this.activeTrack && this.activeTrack.mp3Url && this.rawCache.has(this.activeTrack.mp3Url) && !this.bufferCache.has(this.activeTrack.mp3Url)) {
+        this._decodeUrl(this.activeTrack.mp3Url);
+      }
       return this.ctx;
     }
 
     _isUsingBuffer() {
-      return Boolean(this.activeTrack && this.activeTrack.audioType === 'customBuffer' && this.activeBuffer);
+      if (!this.activeTrack) return false;
+      if (this.activeTrack.audioType === 'customBuffer') return Boolean(this.activeBuffer);
+      if (this.activeTrack.audioType === 'mp3') return Boolean(this.activeBuffer);
+      return false;
     }
 
     _applyVolumes() {
       const m = this.muted ? 0 : this.musicVol;
       const s = this.muted ? 0 : this.sfxVol;
+      if (this.mediaEl) this.mediaEl.volume = m;
       if (this.musicGain && this.ctx) {
         const gainVal = this._isUsingBuffer() ? m : m * 0.28;
         this.musicGain.gain.setTargetAtTime(gainVal, this.ctx.currentTime, 0.015);
       }
       if (this.sfxGain && this.ctx) {
-        this.sfxGain.gain.setTargetAtTime(s * 0.35, this.ctx.currentTime, 0.01);
+        this.sfxGain.gain.setTargetAtTime(s * 0.34, this.ctx.currentTime, 0.01);
       }
       if (this.noteGain && this.ctx) {
-        this.noteGain.gain.setTargetAtTime(Math.max(m, s) * 0.42, this.ctx.currentTime, 0.01);
+        this.noteGain.gain.setTargetAtTime(Math.max(m, s) * 0.36, this.ctx.currentTime, 0.01);
       }
     }
 
@@ -137,6 +212,7 @@
     start(startTimeSec = 0) {
       this.ensureContext();
       this._stopBufferSource();
+      if (this.mediaEl) this.mediaEl.pause();
 
       const beatSec = 60 / this.bpm;
       this.songTime = Math.max(0, startTimeSec);
@@ -147,6 +223,15 @@
 
       if (this._isUsingBuffer()) {
         this._startBufferAt(this.songTime);
+      } else if (this.activeTrack && this.activeTrack.audioType === 'mp3' && this.bufferFailed && this.mediaEl && !this.mediaFailed) {
+        try {
+          this.mediaEl.currentTime = this.songTime;
+          this._applyVolumes();
+          const p = this.mediaEl.play();
+          if (p && typeof p.catch === 'function') p.catch(() => { this.mediaFailed = true; });
+        } catch {
+          this.mediaFailed = true;
+        }
       } else {
         this._applyVolumes();
       }
@@ -156,6 +241,7 @@
       if (!this.playing || this.paused) return;
       this.paused = true;
       this._stopBufferSource();
+      if (this.mediaEl) this.mediaEl.pause();
     }
 
     resume() {
@@ -165,6 +251,9 @@
       this.lastPerfMs = performance.now();
       if (this._isUsingBuffer()) {
         this._startBufferAt(this.songTime);
+      } else if (this.activeTrack && this.activeTrack.audioType === 'mp3' && this.bufferFailed && this.mediaEl && !this.mediaFailed) {
+        this.mediaEl.currentTime = this.songTime;
+        this.mediaEl.play().catch(() => {});
       }
     }
 
@@ -172,6 +261,10 @@
       this.playing = false;
       this.paused = false;
       this._stopBufferSource();
+      if (this.mediaEl) {
+        this.mediaEl.pause();
+        this.mediaEl.currentTime = 0;
+      }
       this.songTime = 0;
     }
 
@@ -185,7 +278,10 @@
         this.songTime = this.bufferStartOffset + (this.ctx.currentTime - this.bufferStartCtxTime);
       } else {
         this.songTime += dt;
-        this._tickChiptuneSequencer(this.songTime);
+        const isChiptuneTrack = this.activeTrack && this.activeTrack.audioType === 'chiptune';
+        if (isChiptuneTrack || (this.bufferFailed && this.mediaFailed)) {
+          this._tickChiptuneSequencer(this.songTime);
+        }
       }
       return this.songTime;
     }
@@ -201,7 +297,7 @@
       this.manualMode = !!isManual;
     }
 
-    // Play the EXACT musical MIDI note when landing on a platform (Interactive Piano/Synth!)
+    // Play glowing harmonic note accent synced to the mastered stereo MP3!
     playMusicalNote(midi = 73, durSec = 0.28, isPerfect = false) {
       if (!this.ctx || this.muted || (this.sfxVol <= 0.01 && this.musicVol <= 0.01)) return;
       const now = this.ctx.currentTime;
@@ -212,30 +308,28 @@
       }
 
       const freq = this._midiToHz(midi);
-      const dur = Math.max(0.14, Math.min(0.85, durSec));
+      const dur = Math.max(0.12, Math.min(0.55, durSec));
       const dest = this.noteGain || this.sfxGain;
-      const isChiptunePlayerLead = this.interactiveNotes && this.manualMode && this.activeTrack && this.activeTrack.audioType === 'chiptune';
-      const leadVol = isChiptunePlayerLead ? (isPerfect ? 0.56 : 0.44) : (isPerfect ? 0.32 : 0.24);
+      const leadVol = this._isUsingBuffer() ? (isPerfect ? 0.22 : 0.16) : (isPerfect ? 0.48 : 0.36);
 
-      this._playTone(freq, 'square', now, dur, leadVol, dest);
-      this._playTone(freq * 0.5, 'triangle', now, dur * 0.9, leadVol * 0.45, dest);
+      this._playTone(freq, 'triangle', now, dur, leadVol, dest);
       if (isPerfect) {
-        this._playTone(freq * 2, 'square', now + 0.01, Math.min(0.16, dur * 0.5), leadVol * 0.26, dest);
+        this._playTone(freq * 2, 'sine', now + 0.01, Math.min(0.18, dur * 0.55), leadVol * 0.45, dest);
       }
     }
 
-    // Guitar Hero miss feedback: briefly muffle custom MP3 melody when player drops a note!
+    // Guitar Hero miss feedback: briefly muffle mastered MP3 when player drops a note!
     notifyNoteMiss() {
       if (!this.ctx || !this.interactiveNotes || !this.manualMode) return;
       const now = this.ctx.currentTime;
       if (this.musicFilter && this._isUsingBuffer()) {
         this.musicFilter.frequency.cancelScheduledValues(now);
-        this.musicFilter.frequency.setTargetAtTime(820, now, 0.025);
+        this.musicFilter.frequency.setTargetAtTime(760, now, 0.025);
         this.musicFilter.frequency.setTargetAtTime(22000, now + 0.42, 0.16);
       }
     }
 
-    // Rich 4-Channel 8-Bit Chiptune Sequencer
+    // Fallback 4-Channel 8-Bit Chiptune Sequencer (used only if MP3 cannot load offline)
     _tickChiptuneSequencer(t) {
       if (!this.ctx || this.muted || this.musicVol <= 0.01) return;
       const beatSec = 60 / this.bpm;
@@ -258,32 +352,12 @@
       const aMidi = score.arp ? score.arp[step % score.arp.length] : 0;
 
       const now = this.ctx.currentTime;
-      // Ch 1: Punchy Triangle Bass
-      if (bMidi > 0) {
-        this._playTone(this._midiToHz(bMidi), 'triangle', now, eighth * 0.85, 0.62, this.musicGain);
-      }
-      // Ch 2: Crisp Square Lead (ducked softly when player controls lead in Interactive Mode)
-      if (lMidi > 0) {
-        const playerControlsLead = this.interactiveNotes && this.manualMode && this.activeTrack && this.activeTrack.audioType === 'chiptune';
-        const vol = playerControlsLead ? 0.09 : (phrase === 1 ? 0.42 : 0.34);
-        this._playTone(this._midiToHz(lMidi), 'square', now, eighth * 0.72, vol, this.musicGain);
-      }
-      // Ch 3: Rapid 16th-note Pulse Arpeggio
-      if (aMidi > 0) {
-        const arpVol = phrase === 1 ? 0.2 : 0.11;
-        this._playTone(this._midiToHz(aMidi), 'square', now, eighth * 0.42, arpVol, this.musicGain);
-        if (phrase === 1) {
-          this._playTone(this._midiToHz(aMidi + 12), 'square', now + eighth * 0.5, eighth * 0.4, 0.14, this.musicGain);
-        }
-      }
-      // Ch 4: NES Percussion
-      if (idx % 4 === 0) {
-        this._playKick(now, this.musicGain);
-      } else if (idx % 4 === 2) {
-        this._playNoise(now, 0.085, 0.28, this.musicGain);
-      } else {
-        this._playNoise(now, 0.03, 0.13, this.musicGain);
-      }
+      if (bMidi > 0) this._playTone(this._midiToHz(bMidi), 'triangle', now, eighth * 0.85, 0.62, this.musicGain);
+      if (lMidi > 0) this._playTone(this._midiToHz(lMidi), 'square', now, eighth * 0.72, 0.32, this.musicGain);
+      if (aMidi > 0) this._playTone(this._midiToHz(aMidi), 'square', now, eighth * 0.42, 0.14, this.musicGain);
+      if (idx % 4 === 0) this._playKick(now, this.musicGain);
+      else if (idx % 4 === 2) this._playNoise(now, 0.085, 0.28, this.musicGain);
+      else this._playNoise(now, 0.03, 0.13, this.musicGain);
     }
 
     _midiToHz(m) {
@@ -321,9 +395,7 @@
       const len = Math.floor(this.ctx.sampleRate * dur);
       const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-      }
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
       const src = this.ctx.createBufferSource();
       src.buffer = buf;
       const gain = this.ctx.createGain();
@@ -342,7 +414,7 @@
       osc.type = 'square';
       osc.frequency.setValueAtTime(isDouble ? 420 : 280, now);
       osc.frequency.exponentialRampToValueAtTime(isDouble ? 860 : 620, now + 0.09);
-      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.setValueAtTime(0.24, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
       osc.connect(gain);
       gain.connect(this.sfxGain);
@@ -353,27 +425,8 @@
     sfxCoin() {
       if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;
       const now = this.ctx.currentTime;
-      this._playTone(987.77, 'square', now, 0.055, 0.34, this.sfxGain);
-      this._playTone(1318.51, 'square', now + 0.055, 0.14, 0.34, this.sfxGain);
-    }
-
-    sfxPlatformHit(tier = 1) {
-      if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;
-      const now = this.ctx.currentTime;
-      const notes = [523.25, 587.33, 659.25, 783.99, 880.0];
-      const f = notes[Math.max(0, Math.min(notes.length - 1, tier))];
-      this._playTone(f, 'triangle', now, 0.075, 0.32, this.sfxGain);
-    }
-
-    sfxSquadJump(perfect = true) {
-      if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;
-      const now = this.ctx.currentTime;
-      if (perfect) {
-        this._playTone(587.33, 'square', now, 0.06, 0.3, this.sfxGain);
-        this._playTone(880.0, 'square', now + 0.04, 0.12, 0.3, this.sfxGain);
-      } else {
-        this._playTone(440.0, 'square', now, 0.08, 0.25, this.sfxGain);
-      }
+      this._playTone(987.77, 'square', now, 0.055, 0.30, this.sfxGain);
+      this._playTone(1318.51, 'square', now + 0.055, 0.14, 0.30, this.sfxGain);
     }
 
     sfxSwap() {
@@ -402,7 +455,7 @@
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(190, now);
       osc.frequency.linearRampToValueAtTime(95, now + 0.18);
-      gain.gain.setValueAtTime(0.32, now);
+      gain.gain.setValueAtTime(0.28, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
       osc.connect(gain);
       gain.connect(this.sfxGain);
