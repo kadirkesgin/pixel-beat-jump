@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
   <header class="arcade-header">
@@ -89,6 +89,18 @@
               </button>
             </div>
 
+            <div class="booster-loadout" role="group" aria-label="Oyun içi güçlendiriciler">
+              <button type="button" class="px-btn px-btn--mini booster-toggle" data-booster="shield" aria-pressed="false">
+                🛡️ KALKAN (<span id="loadoutShield">1</span>)
+              </button>
+              <button type="button" class="px-btn px-btn--mini booster-toggle" data-booster="magnet" aria-pressed="false">
+                🧲 MIKNATIS (<span id="loadoutMagnet">1</span>)
+              </button>
+              <button type="button" class="px-btn px-btn--mini booster-toggle" data-booster="double" aria-pressed="false">
+                ⚡ 2x PUAN (<span id="loadoutDouble">0</span>)
+              </button>
+            </div>
+
             <div class="overlay-cta-row">
               <button type="button" id="btnPlay" class="px-btn px-btn--pink px-btn--large">
                 HEMEN OYNA!
@@ -99,9 +111,9 @@
             </div>
 
             <div class="overlay-custom-row">
-              <label for="customAudioInput" id="btnOverlayUpload" class="px-btn px-btn--gold overlay-mp3-btn">
-                ♫ KENDİ ŞARKINI SEÇ (MP3/WAV · ÜCRETSİZ)
-              </label>
+              <button type="button" id="btnOverlayUpload" class="px-btn px-btn--gold overlay-mp3-btn">
+                ♫ KENDİ ŞARKINI SEÇ (2/2 ÜCRETSİZ)
+              </button>
               <input id="customAudioInput" type="file" accept="audio/*" class="visually-hidden">
               <p id="overlayUploadStatus" class="overlay-upload-status" aria-live="polite"></p>
             </div>
@@ -145,6 +157,13 @@
           ▼ HIZLI İN
         </button>
       </div>
+
+      <!-- AdSense / H5 Games Ad Banner Slot (Auto-hidden for VIP & Ad-Free users!) -->
+      <aside id="adBannerSlot" class="ad-banner-slot" aria-label="Sponsor alanı">
+        <span class="ad-tag">SPONSOR</span>
+        <span class="ad-copy">BiBLoX Arcade · Kendi MP3'ünü sınırsız oyna ve Cyber Neon kostümlerini aç!</span>
+        <button type="button" id="btnRemoveAdsBanner" class="px-btn px-btn--mini">✕ REKLAMSIZ (₺49,90)</button>
+      </aside>
     </div>
   </main>
 
@@ -171,29 +190,46 @@
 
       <div class="shop-tabs" role="tablist" aria-label="Mağaza kategorileri">
         <button type="button" class="px-btn shop-tab" data-tab="tracks" role="tab" aria-selected="true">
-          ♫ 8-BİT ŞARKILAR (5)
+          ♫ ŞARKILAR (5)
+        </button>
+        <button type="button" class="px-btn shop-tab" data-tab="cosmetics" role="tab" aria-selected="false">
+          ✦ KOSTÜM &amp; TEMA
+        </button>
+        <button type="button" class="px-btn shop-tab" data-tab="boosters" role="tab" aria-selected="false">
+          ⚡ GÜÇLENDİRİCİ
         </button>
         <button type="button" class="px-btn shop-tab" data-tab="packs" role="tab" aria-selected="false">
-          ★ VIP &amp; PUAN PAKETLERİ
+          ★ VIP &amp; PAKETLER
         </button>
         <button type="button" class="px-btn shop-tab" data-tab="studio" role="tab" aria-selected="false">
-          ♪ DJ STUDIO (ÜCRETSİZ MP3)
+          ♪ DJ STUDIO
         </button>
       </div>
 
       <div id="shopPanelTracks" class="shop-grid" role="tabpanel"></div>
+      <div id="shopPanelCosmetics" class="shop-grid" role="tabpanel" hidden></div>
+      <div id="shopPanelBoosters" class="shop-grid" role="tabpanel" hidden></div>
       <div id="shopPanelPacks" class="shop-grid" role="tabpanel" hidden></div>
 
       <div id="shopPanelStudio" class="studio-panel" role="tabpanel" hidden>
         <p class="studio-desc">
-          <strong>TAMAMEN ÜCRETSİZ!</strong> Telefonundaki veya bilgisayarındaki herhangi bir <strong>.MP3</strong> / <strong>.WAV</strong> şarkıyı seç;
-          oyun gerçek ritim vuruşlarını, BPM hızını ve ses enerjisini cihazında analiz edip o şarkıya özel canlı ritim parkuru oluştursun!
+          Telefonundaki veya bilgisayarındaki herhangi bir <strong>.MP3</strong> / <strong>.WAV</strong> şarkıyı seç;
+          oyun gerçek ritim vuruşlarını, BPM hızını ve ses enerjisini cihazında analiz edip sana özel parkur oluştursun!
           <em>(Dosyan sadece kendi cihazında işlenir, hiçbir sunucuya yüklenmez.)</em>
         </p>
         <div id="studioUnlockedBox" class="studio-box">
-          <label for="customAudioInput" class="px-btn px-btn--gold studio-upload-label">
-            ♫ MP3 / WAV DOSYASI SEÇ VE HEMEN OYNA
-          </label>
+          <p id="studioQuotaText" class="studio-quota-text">Bugün kalan ücretsiz MP3 hakkın: <strong>2 / 2</strong></p>
+          <div class="studio-btn-row">
+            <button type="button" id="btnStudioUpload" class="px-btn px-btn--gold studio-upload-label">
+              ♫ MP3 / WAV DOSYASI SEÇ VE OYNA
+            </button>
+            <button type="button" id="btnStudioWatchAd" class="px-btn">
+              🎬 REKLAM İZLE (+1 MP3 HAKKI)
+            </button>
+            <button type="button" id="btnStudioBuyDjPass" class="px-btn px-btn--pink">
+              🎧 SINIRSIZ DJ PASS (₺79,90)
+            </button>
+          </div>
           <p id="studioStatus" class="studio-status"></p>
         </div>
       </div>
@@ -352,6 +388,11 @@
           <span class="stat-val" id="resAcc">100%</span>
         </div>
       </div>
+      <div class="results-bonus-row">
+        <button type="button" id="btnResWatchAd" class="px-btn px-btn--gold">
+          🎬 REKLAM İZLE (+350 BONUS PUAN!)
+        </button>
+      </div>
       <form method="dialog" class="dialog-actions">
         <button type="submit" class="px-btn" value="shop">♫ MAĞAZA</button>
         <button type="submit" class="px-btn" value="menu">MENÜ</button>
@@ -360,11 +401,57 @@
     </div>
   </dialog>
 
-  <script src="tracks.js?v=4"></script>
-  <script src="store.js?v=4"></script>
-  <script src="audio.js?v=4"></script>
-  <script src="sprites.js?v=4"></script>
-  <script src="game.js?v=4"></script>
-  <script src="pwa.js?v=4"></script>
+  <!-- DAILY MP3 LIMIT & UPGRADE DIALOG -->
+  <dialog id="mp3LimitDialog" class="arcade-dialog" closedby="any" aria-labelledby="mp3LimitTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="mp3LimitTitle">🎧 GÜNLÜK MP3 HAKKIN DOLDU!</h1>
+        <form method="dialog">
+          <button type="submit" class="px-btn" value="close" aria-label="Kapat">X</button>
+        </form>
+      </div>
+      <p class="studio-desc">
+        Bugünkü <strong>2 ücretsiz kendi MP3</strong> hakkını kullandın! Devam etmek için 3 hızlı seçeneğin var:
+      </p>
+      <div class="limit-cta-stack">
+        <button type="button" id="btnLimitWatchAd" class="px-btn px-btn--gold">
+          🎬 5 SN REKLAM İZLE → +1 ÜCRETSİZ MP3 HAKKI AL
+        </button>
+        <button type="button" id="btnLimitBuyDj" class="px-btn px-btn--pink">
+          🎧 SINIRSIZ DJ PASS AL (₺79,90 · ÖMÜR BOYU ∞ MP3)
+        </button>
+        <button type="button" id="btnLimitBuyVip" class="px-btn">
+          👑 VIP ALL-ACCESS (₺349,90 · TÜM ŞARKILAR + ∞ MP3 + REKLAMSIZ)
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- REWARDED SPONSOR AD DIALOG (Google H5 Games AdSense Ready!) -->
+  <dialog id="rewardAdDialog" class="arcade-dialog" aria-labelledby="rewardAdTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="rewardAdTitle">🎬 ÖDÜLLÜ SPONSOR REKLAMI</h1>
+      </div>
+      <div class="reward-ad-box">
+        <span class="ad-tag">BiBLoX SPONSOR SLOT</span>
+        <p id="rewardAdDesc" class="studio-desc">Ödülünü almak için kısa bekleme süresi tamamlanıyor...</p>
+        <p id="rewardAdTimer" class="reward-ad-timer">5 sn kaldı</p>
+        <div class="unlock-bar"><div id="rewardAdBarFill" class="unlock-bar-fill" style="inline-size:0%"></div></div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" id="btnRewardAdCancel" class="px-btn">VAZGEÇ</button>
+        <button type="button" id="btnRewardAdClaim" class="px-btn px-btn--gold" disabled>ÖDÜL HAZIRLANIYOR...</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="tracks.js?v=5"></script>
+  <script src="store.js?v=5"></script>
+  <script src="ads.js?v=5"></script>
+  <script src="audio.js?v=5"></script>
+  <script src="sprites.js?v=5"></script>
+  <script src="game.js?v=5"></script>
+  <script src="pwa.js?v=5"></script>
 </body>
 </html>

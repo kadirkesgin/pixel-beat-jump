@@ -2,6 +2,7 @@
 (() => {
   const Tracks = window.PB_TRACKS;
   const store = new window.PBStore();
+  const ads = new window.PBAds(store);
   const Sprites = window.PBSprites;
   const audio = new window.PBAudioEngine();
 
@@ -78,9 +79,25 @@
   const shopGoldVal = document.getElementById('shopGoldVal');
   const shopToast = document.getElementById('shopToast');
   const shopPanelTracks = document.getElementById('shopPanelTracks');
+  const shopPanelCosmetics = document.getElementById('shopPanelCosmetics');
+  const shopPanelBoosters = document.getElementById('shopPanelBoosters');
   const shopPanelPacks = document.getElementById('shopPanelPacks');
   const shopPanelStudio = document.getElementById('shopPanelStudio');
   const studioUnlockedBox = document.getElementById('studioUnlockedBox');
+  const studioQuotaText = document.getElementById('studioQuotaText');
+  const btnOverlayUpload = document.getElementById('btnOverlayUpload');
+  const btnStudioUpload = document.getElementById('btnStudioUpload');
+  const btnStudioWatchAd = document.getElementById('btnStudioWatchAd');
+  const btnStudioBuyDjPass = document.getElementById('btnStudioBuyDjPass');
+  const btnRemoveAdsBanner = document.getElementById('btnRemoveAdsBanner');
+  const btnResWatchAd = document.getElementById('btnResWatchAd');
+  const mp3LimitDialog = document.getElementById('mp3LimitDialog');
+  const btnLimitWatchAd = document.getElementById('btnLimitWatchAd');
+  const btnLimitBuyDj = document.getElementById('btnLimitBuyDj');
+  const btnLimitBuyVip = document.getElementById('btnLimitBuyVip');
+  const loadoutShield = document.getElementById('loadoutShield');
+  const loadoutMagnet = document.getElementById('loadoutMagnet');
+  const loadoutDouble = document.getElementById('loadoutDouble');
   const customAudioInput = document.getElementById('customAudioInput');
   const studioStatus = document.getElementById('studioStatus');
   const overlayUploadStatus = document.getElementById('overlayUploadStatus');
@@ -149,6 +166,11 @@
   let hurtFlash = 0;
   let resultsShown = false;
   let rewardsBanked = false;
+  let resultsAdClaimed = false;
+
+  // Pre-run toggled boosters & active run boosters
+  const selectedBoosters = { shield: false, magnet: false, double: false };
+  const runBoosters = { shield: 0, magnet: false, double: false };
 
   const keys = { left: false, right: false };
 
@@ -294,6 +316,42 @@
     shopPointsVal.textContent = formatNum(pts);
     shopGoldVal.textContent = formatNum(gld);
     if (studioUnlockedBox) studioUnlockedBox.hidden = false;
+
+    // Sync equipped cosmetics & ad banner visibility
+    Sprites.setCosmetics({
+      skin: store.getEquippedSkin(),
+      stage: store.getEquippedStage(),
+    });
+    ads.refreshBannerVisibility();
+
+    // Sync Daily MP3 Quota UI
+    const isUnlimited = store.isDjUnlimited();
+    const rem = store.getMp3PlaysRemaining();
+    const lim = store.getDailyMp3Limit();
+    if (btnOverlayUpload) {
+      btnOverlayUpload.textContent = isUnlimited
+        ? '♫ KENDİ ŞARKINI SEÇ (∞ SINIRSIZ DJ)'
+        : (rem > 0
+          ? `♫ KENDİ ŞARKINI SEÇ (${rem}/${lim} ÜCRETSİZ)`
+          : '♫ KENDİ ŞARKINI SEÇ (0 HAK · REKLAM / DJ PASS)');
+    }
+    if (studioQuotaText) {
+      studioQuotaText.innerHTML = isUnlimited
+        ? '<strong>∞ SINIRSIZ DJ PASS AKTİF!</strong> İstediğin kadar MP3/WAV oynayabilirsin.'
+        : `Bugün kalan ücretsiz MP3 hakkın: <strong>${rem} / ${lim}</strong>`;
+    }
+    if (btnStudioBuyDjPass) btnStudioBuyDjPass.hidden = isUnlimited;
+    if (btnStudioWatchAd) btnStudioWatchAd.hidden = isUnlimited;
+
+    // Sync Booster Loadout Pills
+    if (loadoutShield) loadoutShield.textContent = String(store.getBoosterCount('shield'));
+    if (loadoutMagnet) loadoutMagnet.textContent = String(store.getBoosterCount('magnet'));
+    if (loadoutDouble) loadoutDouble.textContent = String(store.getBoosterCount('double'));
+    document.querySelectorAll('.booster-toggle').forEach((btn) => {
+      const k = btn.dataset.booster;
+      if (store.getBoosterCount(k) <= 0) selectedBoosters[k] = false;
+      btn.setAttribute('aria-pressed', String(Boolean(selectedBoosters[k])));
+    });
   }
 
   function renderShop() {
@@ -393,19 +451,145 @@
       shopPanelTracks.appendChild(card);
     }
 
-    // 2. Render Monetization Packs & VIP Pass
+    // 2. Render Cosmetics (Skins & Stages)
+    if (shopPanelCosmetics) {
+      shopPanelCosmetics.innerHTML = '';
+      for (const item of Tracks.COSMETICS) {
+        const unlocked = store.isCosmeticUnlocked(item.id);
+        const equipped = item.slot === 'skin'
+          ? store.getEquippedSkin() === item.id
+          : store.getEquippedStage() === item.id;
+        const pct = item.pricePoints > 0 ? Math.min(100, Math.round((pts / item.pricePoints) * 100)) : 100;
+        const missing = Math.max(0, item.pricePoints - pts);
+
+        const card = document.createElement('article');
+        card.className = `track-card${equipped ? ' track-card--active' : ''}`;
+        card.style.setProperty('--card-accent', item.accent);
+        card.innerHTML = `
+          <div class="track-card-top">
+            <div>
+              <h2 class="track-card-title">${item.title}</h2>
+              <p class="track-card-sub">${item.slot === 'skin' ? 'Karakter Kostümü & Zıplama İzi' : 'Oyun Sahnesi Teması'}</p>
+            </div>
+            <span class="track-badge">${equipped ? 'KUŞANILDI' : item.badge}</span>
+          </div>
+          <div>
+            <p class="track-card-desc">${item.description}</p>
+            ${!unlocked ? `
+              <div class="unlock-progress">
+                <div class="unlock-progress-label">
+                  <span>${formatNum(pts)} / ${formatNum(item.pricePoints)} PUAN</span>
+                  <strong>%${pct}</strong>
+                </div>
+                <div class="unlock-bar"><div class="unlock-bar-fill" style="inline-size:${pct}%"></div></div>
+              </div>
+            ` : ''}
+          </div>
+          <div class="track-card-actions"></div>
+        `;
+        const actions = card.querySelector('.track-card-actions');
+        if (unlocked) {
+          const eqBtn = document.createElement('button');
+          eqBtn.type = 'button';
+          eqBtn.className = equipped ? 'px-btn px-btn--gold' : 'px-btn px-btn--pink';
+          eqBtn.disabled = equipped;
+          eqBtn.textContent = equipped ? '✓ AKTİF' : '✦ KUŞAN / UYGULA';
+          eqBtn.addEventListener('click', () => {
+            store.equipCosmetic(item.id);
+            audio.sfxSwap();
+            showShopToast(`✦ ${item.title} aktif edildi!`);
+            renderShop();
+          });
+          actions.appendChild(eqBtn);
+        } else {
+          const canAfford = pts >= item.pricePoints;
+          const pBtn = document.createElement('button');
+          pBtn.type = 'button';
+          pBtn.className = canAfford ? 'px-btn px-btn--gold' : 'px-btn';
+          pBtn.textContent = canAfford ? `★ ${formatNum(item.pricePoints)} PUANLA AÇ` : `🔒 ${formatNum(missing)} EKSİK`;
+          pBtn.addEventListener('click', () => {
+            const r = store.buyCosmeticWithPoints(item.id);
+            if (r.ok) { audio.sfxUnlock(); showShopToast(`✓ ${r.message}`); renderShop(); }
+            else { audio.sfxMiss(); showShopToast(r.reason); }
+          });
+          const sBtn = document.createElement('button');
+          sBtn.type = 'button';
+          sBtn.className = 'px-btn px-btn--pink';
+          sBtn.textContent = `💳 STRIPE (${formatTRY(item.priceTRY)})`;
+          sBtn.addEventListener('click', () => openCheckout(item));
+          actions.append(pBtn, sBtn);
+        }
+        shopPanelCosmetics.appendChild(card);
+      }
+    }
+
+    // 3. Render Power-Up Boosters + Stripe Mega Pack
+    if (shopPanelBoosters) {
+      shopPanelBoosters.innerHTML = '';
+      const megaPack = Tracks.SHOP_PACKS.find((p) => p.id === 'booster-pack');
+      if (megaPack) {
+        const mCard = document.createElement('article');
+        mCard.className = 'track-card track-card--active';
+        mCard.style.setProperty('--card-accent', megaPack.accent);
+        mCard.innerHTML = `
+          <div class="track-card-top">
+            <div><h2 class="track-card-title">${megaPack.title}</h2></div>
+            <span class="track-badge">${megaPack.badge}</span>
+          </div>
+          <p class="track-card-desc">${megaPack.description}</p>
+          <div class="track-card-actions"></div>
+        `;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'px-btn px-btn--pink';
+        b.textContent = `💳 STRIPE İLE 15x AL (${formatTRY(megaPack.priceTRY)})`;
+        b.addEventListener('click', () => openCheckout(megaPack));
+        mCard.querySelector('.track-card-actions').appendChild(b);
+        shopPanelBoosters.appendChild(mCard);
+      }
+
+      for (const bo of Tracks.BOOSTERS) {
+        const owned = store.getBoosterCount(bo.id);
+        const card = document.createElement('article');
+        card.className = 'track-card';
+        card.style.setProperty('--card-accent', bo.accent);
+        card.innerHTML = `
+          <div class="track-card-top">
+            <div><h2 class="track-card-title">${bo.title}</h2></div>
+            <span class="track-badge">ÇANTANDA: ${owned}</span>
+          </div>
+          <p class="track-card-desc">${bo.description}</p>
+          <div class="track-card-actions"></div>
+        `;
+        const pBtn = document.createElement('button');
+        pBtn.type = 'button';
+        pBtn.className = pts >= bo.pricePoints ? 'px-btn px-btn--gold' : 'px-btn';
+        pBtn.textContent = `★ +1 AL (${formatNum(bo.pricePoints)} PUAN)`;
+        pBtn.addEventListener('click', () => {
+          const r = store.buyBoosterWithPoints(bo.id);
+          if (r.ok) { audio.sfxUnlock(); showShopToast(`✓ ${r.message}`); renderShop(); }
+          else { audio.sfxMiss(); showShopToast(r.reason); }
+        });
+        card.querySelector('.track-card-actions').appendChild(pBtn);
+        shopPanelBoosters.appendChild(card);
+      }
+    }
+
+    // 4. Render Monetization Packs & VIP Pass
     shopPanelPacks.innerHTML = '';
     for (const pack of Tracks.SHOP_PACKS) {
-      const alreadyVip = pack.kind === 'vip' && store.isVip();
+      const owned = (pack.kind === 'vip' && store.isVip())
+        || (pack.kind === 'dj_pass' && store.isDjUnlimited())
+        || (pack.kind === 'no_ads' && store.isAdFree());
       const card = document.createElement('article');
-      card.className = 'track-card';
+      card.className = `track-card${owned ? ' track-card--active' : ''}`;
       card.style.setProperty('--card-accent', pack.accent);
       card.innerHTML = `
         <div class="track-card-top">
           <div>
             <h2 class="track-card-title">${pack.title}</h2>
           </div>
-          <span class="track-badge">${alreadyVip ? 'AKTİF' : pack.badge}</span>
+          <span class="track-badge">${owned ? 'AKTİF' : pack.badge}</span>
         </div>
         <p class="track-card-desc">${pack.description}</p>
         <div class="track-card-actions"></div>
@@ -413,10 +597,10 @@
       const actions = card.querySelector('.track-card-actions');
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'px-btn px-btn--pink';
-      btn.disabled = alreadyVip;
-      btn.textContent = alreadyVip ? '✓ VIP AKTİF' : `💳 STRIPE İLE AL (${formatTRY(pack.priceTRY)})`;
-      if (!alreadyVip) {
+      btn.className = owned ? 'px-btn px-btn--gold' : 'px-btn px-btn--pink';
+      btn.disabled = owned;
+      btn.textContent = owned ? '✓ AKTİF' : `💳 STRIPE İLE AL (${formatTRY(pack.priceTRY)})`;
+      if (!owned) {
         btn.addEventListener('click', () => openCheckout(pack));
       }
       actions.appendChild(btn);
@@ -436,6 +620,8 @@
       btn.setAttribute('aria-selected', String(btn.dataset.tab === tabName));
     });
     shopPanelTracks.hidden = tabName !== 'tracks';
+    if (shopPanelCosmetics) shopPanelCosmetics.hidden = tabName !== 'cosmetics';
+    if (shopPanelBoosters) shopPanelBoosters.hidden = tabName !== 'boosters';
     shopPanelPacks.hidden = tabName !== 'packs';
     shopPanelStudio.hidden = tabName !== 'studio';
   }
@@ -466,11 +652,95 @@
     }
   });
 
-  // Free Local MP3/WAV Analyzer & Instant Player (Available on Start Screen + DJ Studio!)
+  // Freemium Local MP3/WAV Picker (2 Free Daily Plays + Rewarded Ad + Unlimited DJ Pass!)
   function setUploadStatus(msg) {
     if (studioStatus) studioStatus.textContent = msg;
     if (overlayUploadStatus) overlayUploadStatus.textContent = msg;
   }
+
+  function requestCustomMp3Upload() {
+    if (!store.canPlayCustomMp3()) {
+      if (mp3LimitDialog && !mp3LimitDialog.open) mp3LimitDialog.showModal();
+      return;
+    }
+    customAudioInput.click();
+  }
+
+  if (btnOverlayUpload) btnOverlayUpload.addEventListener('click', requestCustomMp3Upload);
+  if (btnStudioUpload) btnStudioUpload.addEventListener('click', requestCustomMp3Upload);
+
+  if (btnStudioWatchAd) {
+    btnStudioWatchAd.addEventListener('click', () => {
+      ads.showRewardedAd({
+        title: '🎬 +1 ÜCRETSİZ MP3 HAKKI KAZAN',
+        rewardText: '5 saniye bekle ve hemen +1 ücretsiz kendi MP3 çalma hakkı kazan!',
+        onReward: () => {
+          store.grantRewardedMp3Play();
+          audio.sfxUnlock();
+          showShopToast('✓ +1 Ücretsiz MP3 hakkı eklendi!');
+          renderShop();
+        },
+      });
+    });
+  }
+
+  if (btnStudioBuyDjPass) {
+    btnStudioBuyDjPass.addEventListener('click', () => {
+      const dj = Tracks.getItemById('dj-unlimited');
+      if (dj) openCheckout(dj);
+    });
+  }
+
+  if (btnLimitWatchAd) {
+    btnLimitWatchAd.addEventListener('click', () => {
+      if (mp3LimitDialog.open) mp3LimitDialog.close();
+      ads.showRewardedAd({
+        title: '🎬 +1 ÜCRETSİZ MP3 HAKKI KAZAN',
+        rewardText: 'Sponsor beklemesi bittiğinde hemen MP3 dosyanı seçip oynayabileceksin!',
+        onReward: () => {
+          store.grantRewardedMp3Play();
+          audio.sfxUnlock();
+          showPaymentBanner('+1 Ücretsiz MP3 hakkı eklendi! Şimdi şarkını seçebilirsin.');
+          renderWalletUI();
+        },
+      });
+    });
+  }
+
+  if (btnLimitBuyDj) {
+    btnLimitBuyDj.addEventListener('click', () => {
+      if (mp3LimitDialog.open) mp3LimitDialog.close();
+      const dj = Tracks.getItemById('dj-unlimited');
+      if (dj) openCheckout(dj);
+    });
+  }
+
+  if (btnLimitBuyVip) {
+    btnLimitBuyVip.addEventListener('click', () => {
+      if (mp3LimitDialog.open) mp3LimitDialog.close();
+      const vip = Tracks.getItemById('vip-pass');
+      if (vip) openCheckout(vip);
+    });
+  }
+
+  if (btnRemoveAdsBanner) {
+    btnRemoveAdsBanner.addEventListener('click', () => {
+      const noAdsItem = Tracks.getItemById('no-ads');
+      if (noAdsItem) openCheckout(noAdsItem);
+    });
+  }
+
+  document.querySelectorAll('.booster-toggle').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const kind = btn.dataset.booster;
+      if (store.getBoosterCount(kind) <= 0) {
+        openShop('boosters');
+        return;
+      }
+      selectedBoosters[kind] = !selectedBoosters[kind];
+      renderWalletUI();
+    });
+  });
 
   customAudioInput.addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
@@ -479,6 +749,7 @@
     try {
       const decoded = await audio.decodeUserFile(file);
       const customTrack = Tracks.buildCustomAudioTrack(file.name, decoded);
+      store.consumeCustomMp3Play();
       loadTrack(customTrack);
       setUploadStatus(`✓ ${customTrack.title} (${customTrack.bpm} BPM) hazır!`);
       audio.sfxUnlock();
@@ -509,7 +780,7 @@
   function bankCurrentRunIfNeeded() {
     if (rewardsBanked || gameMode === 'autoplay' || (score < 50 && gold === 0)) return 0;
     rewardsBanked = true;
-    const reward = store.bankRunRewards({ trackId: activeTrack.id, score, gold });
+    const reward = store.bankRunRewards({ trackId: activeTrack.id, score, gold, doubleActive: runBoosters.double });
     return reward.earnedPoints || 0;
   }
 
@@ -634,6 +905,25 @@
       bankCurrentRunIfNeeded();
     }
     resetRun(startBeat);
+    // Activate toggled pre-run power-up boosters (only in manual play modes)
+    runBoosters.shield = 0;
+    runBoosters.magnet = false;
+    runBoosters.double = false;
+    if (gameMode !== 'autoplay') {
+      if (selectedBoosters.shield && store.consumeBooster('shield')) {
+        runBoosters.shield = 3;
+        selectedBoosters.shield = false;
+      }
+      if (selectedBoosters.magnet && store.consumeBooster('magnet')) {
+        runBoosters.magnet = true;
+        selectedBoosters.magnet = false;
+      }
+      if (selectedBoosters.double && store.consumeBooster('double')) {
+        runBoosters.double = true;
+        selectedBoosters.double = false;
+      }
+    }
+    renderWalletUI();
     state = 'playing';
     startOverlay.hidden = true;
     btnPause.disabled = false;
@@ -661,6 +951,17 @@
 
   function takeDamage(reasonText) {
     if (invulnTimer > 0) return;
+
+    // Active Shield Booster blocks up to 3 misses / laser hits without losing combo or lives!
+    if (runBoosters.shield > 0) {
+      runBoosters.shield--;
+      invulnTimer = 0.7;
+      audio.sfxSwap();
+      addFloatingText(`🛡️ KALKAN! (${runBoosters.shield})`, player.x, Math.min(player.y - 40, 215), '#5ceeff');
+      spawnParticles(player.x, player.y - 16, 14, '#5ceeff');
+      return;
+    }
+
     missesTotal++;
     combo = 0;
     hurtFlash = 0.35;
@@ -722,9 +1023,35 @@
     document.getElementById('resCombo').textContent = String(maxCombo);
     document.getElementById('resAcc').textContent = `${acc}%`;
 
+    resultsAdClaimed = false;
+    if (btnResWatchAd) {
+      btnResWatchAd.disabled = false;
+      btnResWatchAd.textContent = store.isAdFree()
+        ? '👑 VIP BONUS (+350 PUAN AL!)'
+        : '🎬 REKLAM İZLE (+350 BONUS PUAN!)';
+    }
+
     if (!isGameOver) audio.sfxUnlock();
     announce(`Oyun bitti. ${earnedPoints} puan cüzdanına eklendi.`);
     if (!resultsDialog.open) resultsDialog.showModal();
+  }
+
+  if (btnResWatchAd) {
+    btnResWatchAd.addEventListener('click', () => {
+      if (resultsAdClaimed) return;
+      ads.showRewardedAd({
+        title: '🎬 +350 BONUS PUAN KAZAN',
+        rewardText: '5 saniye bekle ve cüzdanına anında +350 ekstra puan ekle!',
+        onReward: () => {
+          resultsAdClaimed = true;
+          store.grantRewardedPoints(350);
+          audio.sfxUnlock();
+          btnResWatchAd.disabled = true;
+          btnResWatchAd.textContent = '✓ +350 BONUS PUAN EKLENDİ!';
+          renderWalletUI();
+        },
+      });
+    });
   }
 
   function takeoverFromAutoPlay() {
@@ -1026,7 +1353,31 @@
       player.y -= 320 * dt;
     }
 
-    if (sec.mode === 'tilt' && Math.random() < 0.55) {
+    const equippedSkin = store.getEquippedSkin();
+    if (equippedSkin === 'skin-cyber' && Math.random() < 0.65) {
+      const rainbow = ['#ff3ea8', '#5ceeff', '#3ce88b', '#ffd24c', '#c678ff'];
+      particles.push({
+        x: player.x - 10,
+        y: player.y - 14 + (Math.random() * 14 - 7),
+        vx: -115 - Math.random() * 50,
+        vy: Math.random() * 24 - 12,
+        life: 0.34,
+        maxLife: 0.34,
+        size: 4,
+        color: rainbow[Math.floor(animClock * 16) % rainbow.length],
+      });
+    } else if (equippedSkin === 'skin-gold' && Math.random() < 0.55) {
+      particles.push({
+        x: player.x - 8 + (Math.random() * 12 - 6),
+        y: player.y - 26 + (Math.random() * 16 - 8),
+        vx: -75 - Math.random() * 45,
+        vy: -20 + Math.random() * 40,
+        life: 0.42,
+        maxLife: 0.42,
+        size: Math.random() > 0.5 ? 4 : 2,
+        color: Math.random() > 0.35 ? '#ffd24c' : '#fff7cc',
+      });
+    } else if (sec.mode === 'tilt' && Math.random() < 0.55) {
       particles.push({
         x: player.x - 10,
         y: player.y - 12 + (Math.random() * 14 - 7),
@@ -1161,17 +1512,27 @@
 
     for (const c of coins) {
       if (c.collected) continue;
-      const cx = REF_X + (c.beat - currentBeat) * pxPerBeat;
+      let cx = REF_X + (c.beat - currentBeat) * pxPerBeat;
+      if (runBoosters.magnet) {
+        const mdx = player.x - cx;
+        const mdy = (player.y - 16) - c.y;
+        const mdist = Math.hypot(mdx, mdy);
+        if (mdist < 170) {
+          c.beat += ((mdx / Math.max(1, mdist)) * 340 * dt) / pxPerBeat;
+          c.y += (mdy / Math.max(1, mdist)) * 340 * dt;
+          cx = REF_X + (c.beat - currentBeat) * pxPerBeat;
+        }
+      }
       const dx = Math.abs(cx - player.x);
       const dy = Math.abs(c.y - (player.y - 16));
       if (dx < 26 && dy < 28) {
         c.collected = true;
         gold++;
-        score += 250;
+        score += runBoosters.double ? 500 : 250;
         hype = Math.min(100, hype + 6);
         audio.sfxCoin();
         spawnParticles(cx, c.y, 10, activeTrack.accentBright);
-        addFloatingText('+GOLD', cx, c.y - 12, activeTrack.accent);
+        addFloatingText(runBoosters.double ? '+GOLD x2' : '+GOLD', cx, c.y - 12, activeTrack.accent);
       }
     }
   }
@@ -1344,6 +1705,9 @@
         ctx.scale(1 - player.squash * 0.35, 1 + player.squash * 0.35);
         Sprites.drawMember(ctx, player.member, 0, 0, animClock, !player.grounded, true, false);
         ctx.restore();
+        if (runBoosters.shield > 0 || runBoosters.magnet) {
+          Sprites.drawPowerupAura(ctx, player.x, player.y, animClock, runBoosters.shield, runBoosters.magnet);
+        }
       }
       if (player.swapFlash > 0) {
         ctx.save();
@@ -1416,7 +1780,7 @@
       Sprites.drawOutroLogo(ctx, W / 2, -60 + outroT * 235, Math.min(1, outroT * 1.4));
     }
 
-    Sprites.drawHud(ctx, score, gold, combo, lives, hype, gameMode, W, player.member, isSquadMode);
+    Sprites.drawHud(ctx, score, gold, combo, lives, hype, gameMode, W, player.member, isSquadMode, runBoosters);
 
     if (gameMode !== 'autoplay') {
       if (runElapsed < 3.5 && (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt')) {

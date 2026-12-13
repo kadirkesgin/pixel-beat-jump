@@ -2,12 +2,17 @@
 (() => {
   const PIXEL = 2; // Each art pixel = 2x2 logical canvas pixels on 640x360
 
-  // Dynamic active track color theme (defaults to Neon Pink!)
+  // Dynamic active track color theme + equipped cosmetics
   const THEME = {
     accent: '#ff99d6',
     accentBright: '#ffe6f7',
     accentHot: '#ff5ebc',
     accentDark: '#8c2d68',
+  };
+
+  const COSMETIC = {
+    skin: 'skin-classic',
+    stage: 'stage-classic',
   };
 
   function setTheme(track) {
@@ -16,6 +21,11 @@
     THEME.accentBright = track.accentBright || '#ffe6f7';
     THEME.accentHot = track.accentHot || '#ff5ebc';
     THEME.accentDark = track.accentDark || '#8c2d68';
+  }
+
+  function setCosmetics({ skin, stage } = {}) {
+    if (skin) COSMETIC.skin = skin;
+    if (stage) COSMETIC.stage = stage;
   }
 
   // 4 Original Copyright-Free Chibi Characters with Iconic Silhouettes & Signature Colors
@@ -127,16 +137,35 @@
 
     // Face skin
     px(ctx, ox + 7 * S, oy + 4 * S, 6 * S, 6 * S, m.skin);
-    // Cute chibi eyes (facing right)
-    px(ctx, ox + 10 * S, oy + 6 * S, 1 * S, 2 * S, '#000');
-    px(ctx, ox + 12 * S, oy + 6 * S, 1 * S, 2 * S, '#000');
+    // Cute chibi eyes OR Cyber Neon glowing visor
+    if (COSMETIC.skin === 'skin-cyber') {
+      px(ctx, ox + 8 * S, oy + 5 * S, 6 * S, 3 * S, '#08101c');
+      px(ctx, ox + 9 * S, oy + 6 * S, 4 * S, 1 * S, '#5ceeff');
+      px(ctx, ox + 11 * S, oy + 6 * S, 2 * S, 1 * S, '#ff3ea8');
+    } else {
+      px(ctx, ox + 10 * S, oy + 6 * S, 1 * S, 2 * S, '#000');
+      px(ctx, ox + 12 * S, oy + 6 * S, 1 * S, 2 * S, '#000');
+    }
     // Rosy cheek pixel
     px(ctx, ox + 9 * S, oy + 8 * S, 1 * S, 1 * S, '#ffb0cc');
 
-    // --- Torso / Outfit ---
+    // --- Royal Gold Crown for skin-gold ---
+    if (COSMETIC.skin === 'skin-gold') {
+      px(ctx, ox + 5 * S, oy - 3 * S, 7 * S, 3 * S, '#000');
+      px(ctx, ox + 6 * S, oy - 2 * S, 5 * S, 2 * S, '#ffd24c');
+      px(ctx, ox + 6 * S, oy - 3 * S, 1 * S, 1 * S, '#fff3b0');
+      px(ctx, ox + 8 * S, oy - 4 * S, 1 * S, 2 * S, '#fff3b0');
+      px(ctx, ox + 10 * S, oy - 3 * S, 1 * S, 1 * S, '#fff3b0');
+      px(ctx, ox + 8 * S, oy - 1 * S, 1 * S, 1 * S, '#ff3ea8');
+    }
+
+    // --- Torso / Outfit (customized by equipped skin!) ---
+    const outfitTop = COSMETIC.skin === 'skin-gold' ? '#ffd24c' : (COSMETIC.skin === 'skin-cyber' ? '#0c1f33' : m.top);
+    const outfitBot = COSMETIC.skin === 'skin-gold' ? '#fff3b0' : (COSMETIC.skin === 'skin-cyber' ? '#5ceeff' : m.bottom);
+    const outfitShoe = COSMETIC.skin === 'skin-gold' ? '#ffd24c' : (COSMETIC.skin === 'skin-cyber' ? '#ff3ea8' : m.shoes);
     px(ctx, ox + 5 * S, oy + 10 * S, 7 * S, 5 * S, '#000');
-    px(ctx, ox + 6 * S, oy + 11 * S, 5 * S, 2 * S, m.top);
-    px(ctx, ox + 6 * S, oy + 13 * S, 5 * S, 1 * S, m.bottom);
+    px(ctx, ox + 6 * S, oy + 11 * S, 5 * S, 2 * S, outfitTop);
+    px(ctx, ox + 6 * S, oy + 13 * S, 5 * S, 1 * S, outfitBot);
 
     // Arm swing
     const armShift = isAir ? -1 : (step === 0 ? -1 : step === 2 ? 1 : 0);
@@ -146,16 +175,16 @@
     // --- Legs (running cycle / jump tuck) ---
     if (isAir) {
       px(ctx, ox + 4 * S, oy + 14 * S, 3 * S, 3 * S, '#000');
-      px(ctx, ox + 5 * S, oy + 15 * S, 1 * S, 1 * S, m.shoes);
+      px(ctx, ox + 5 * S, oy + 15 * S, 1 * S, 1 * S, outfitShoe);
       px(ctx, ox + 10 * S, oy + 14 * S, 3 * S, 3 * S, '#000');
-      px(ctx, ox + 11 * S, oy + 15 * S, 1 * S, 1 * S, m.shoes);
+      px(ctx, ox + 11 * S, oy + 15 * S, 1 * S, 1 * S, outfitShoe);
     } else if (step === 0) {
       px(ctx, ox + 5 * S, oy + 15 * S, 3 * S, 2 * S, '#000');
       px(ctx, ox + 9 * S, oy + 14 * S, 3 * S, 3 * S, '#000');
-      px(ctx, ox + 10 * S, oy + 15 * S, 1 * S, 1 * S, m.shoes);
+      px(ctx, ox + 10 * S, oy + 15 * S, 1 * S, 1 * S, outfitShoe);
     } else if (step === 2) {
       px(ctx, ox + 4 * S, oy + 14 * S, 3 * S, 3 * S, '#000');
-      px(ctx, ox + 5 * S, oy + 15 * S, 1 * S, 1 * S, m.shoes);
+      px(ctx, ox + 5 * S, oy + 15 * S, 1 * S, 1 * S, outfitShoe);
       px(ctx, ox + 9 * S, oy + 15 * S, 3 * S, 2 * S, '#000');
     } else {
       px(ctx, ox + 6 * S, oy + 15 * S, 2 * S, 2 * S, '#000');
@@ -163,12 +192,13 @@
     }
 
     // --- Floating Pixel Name Tag ---
+    const tagY = COSMETIC.skin === 'skin-gold' ? oy - 12 : oy - 6;
     if (showTag) {
-      drawNameTag(ctx, m.label, cx, oy - 6, m.signature);
+      drawNameTag(ctx, m.label, cx, tagY, COSMETIC.skin === 'skin-gold' ? '#ffd24c' : m.signature);
     } else if (showArrow) {
-      px(ctx, cx - 5, oy - 10, 10, 2, '#000');
-      px(ctx, cx - 3, oy - 8, 6, 2, '#000');
-      px(ctx, cx - 1, oy - 6, 2, 2, '#000');
+      px(ctx, cx - 5, tagY - 4, 10, 2, '#000');
+      px(ctx, cx - 3, tagY - 2, 6, 2, '#000');
+      px(ctx, cx - 1, tagY, 2, 2, '#000');
     }
   }
 
@@ -357,7 +387,7 @@
     }
   }
 
-  // Draw Iconic Monochrome City Street Background (Modular Brick Buildings, Garage, GAMES Shop, Fence, Road)
+  // Draw Iconic Monochrome Street OR Premium Neon Tokyo & Galaxy Stage!
   function drawStreetBackground(ctx, scrollX, W, H, turboIntensity = 0) {
     const sidewalkTop = 212;
     const curbY = 236;
@@ -365,6 +395,11 @@
 
     if (turboIntensity > 0.05) {
       drawTurboBackground(ctx, scrollX, W, H, sidewalkTop, curbY, roadTop, turboIntensity);
+      return;
+    }
+
+    if (COSMETIC.stage === 'stage-tokyo') {
+      drawNeonTokyoBackground(ctx, scrollX, W, H, sidewalkTop, curbY, roadTop);
       return;
     }
 
@@ -540,6 +575,113 @@
       ctx.fillStyle = '#a4a4ad';
       ctx.fillRect(fx + 2, fenceTop + 4, 3, 62);
     }
+  }
+
+  // Premium Neon Tokyo & Galaxy Stage Theme (stage-tokyo)
+  function drawNeonTokyoBackground(ctx, scrollX, W, H, sidewalkTop, curbY, roadTop) {
+    const sky = ctx.createLinearGradient(0, 0, 0, sidewalkTop);
+    sky.addColorStop(0, '#07041a');
+    sky.addColorStop(0.55, '#190b3d');
+    sky.addColorStop(1, '#3b1058');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, sidewalkTop);
+
+    // Galaxy stars & moon
+    for (let i = 0; i < 42; i++) {
+      const sx = ((i * 83 - Math.floor(scrollX * 0.08)) % W + W) % W;
+      const sy = 10 + ((i * 37) % 110);
+      ctx.fillStyle = i % 4 === 0 ? '#5ceeff' : (i % 5 === 0 ? '#ff6ec7' : '#ffffff');
+      ctx.fillRect(sx, sy, i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1);
+    }
+
+    // Glowing Tokyo skyline buildings
+    const BLOCK_W = 520;
+    const startB = Math.floor((scrollX * 0.65) / BLOCK_W) - 1;
+    const endB = startB + 3;
+    const signs = ['TOKYO', 'BiBLoX', 'NEON', 'ARCADE'];
+    const signCols = ['#ff3ea8', '#5ceeff', '#ffd24c', '#c678ff'];
+
+    for (let b = startB; b <= endB; b++) {
+      const bx = Math.round(b * BLOCK_W - scrollX * 0.65);
+      for (let i = 0; i < 4; i++) {
+        const x = bx + i * 130;
+        const bh = 115 + ((i * 37) % 70);
+        const y = sidewalkTop - bh;
+        ctx.fillStyle = '#120a29';
+        ctx.fillRect(x, y, 120, bh);
+        ctx.fillStyle = signCols[i];
+        ctx.fillRect(x, y, 120, 3);
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, 120, bh);
+
+        // Glowing windows
+        for (let wy = y + 38; wy < sidewalkTop - 16; wy += 18) {
+          for (let wx = x + 12; wx < x + 104; wx += 20) {
+            ctx.fillStyle = ((wx + wy + i) % 3 === 0) ? signCols[(i + 1) % 4] : '#27194d';
+            ctx.fillRect(wx, wy, 10, 10);
+          }
+        }
+
+        // Bright Neon Signboard
+        ctx.fillStyle = '#090414';
+        ctx.fillRect(x + 14, y + 10, 92, 20);
+        ctx.strokeStyle = signCols[i];
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 14, y + 10, 92, 20);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 8px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(signs[i], x + 60, y + 21);
+      }
+    }
+
+    // Neon Cyberpunk Sidewalk & Reflective Asphalt Road
+    ctx.fillStyle = '#241744';
+    ctx.fillRect(0, sidewalkTop, W, curbY - sidewalkTop);
+    ctx.fillStyle = '#5ceeff';
+    ctx.fillRect(0, sidewalkTop, W, 3);
+    ctx.fillStyle = '#ff3ea8';
+    ctx.fillRect(0, curbY, W, 3);
+    ctx.fillStyle = '#140c29';
+    ctx.fillRect(0, curbY + 3, W, roadTop - curbY - 3);
+    ctx.fillStyle = '#0e081f';
+    ctx.fillRect(0, roadTop, W, H - roadTop);
+
+    const dashPeriod = 64;
+    const dashStart = -((Math.round(scrollX) % dashPeriod) + dashPeriod) % dashPeriod;
+    ctx.fillStyle = '#5ceeff';
+    for (let dx = dashStart; dx < W; dx += dashPeriod) {
+      ctx.fillRect(dx, roadTop + 50, 30, 5);
+    }
+  }
+
+  // Draw Power-Up Shield / Magnet Aura Around Active Character
+  function drawPowerupAura(ctx, cx, footY, animTime, shieldCharges, magnetActive) {
+    ctx.save();
+    if (shieldCharges > 0) {
+      const pulse = 22 + Math.sin(animTime * 8) * 2;
+      ctx.strokeStyle = '#5ceeff';
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.72;
+      ctx.beginPath();
+      ctx.arc(Math.round(cx), Math.round(footY - 18), pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(92, 238, 255, 0.14)';
+      ctx.fill();
+    }
+    if (magnetActive) {
+      const r = 28 + Math.sin(animTime * 11) * 3;
+      ctx.strokeStyle = '#ffd24c';
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.65;
+      ctx.beginPath();
+      ctx.arc(Math.round(cx), Math.round(footY - 18), r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // Turbo Speed Motion-Blur Background
@@ -797,6 +939,43 @@
       ctx.fillText('AUTO (OYNAMAK İÇİN SPACE)', W - 14, combo >= 2 ? 43 : 15);
     }
 
+    // Active Power-Up Badges (below HYPE bar)
+    if (typeof arguments[10] === 'object' && arguments[10]) {
+      const pw = arguments[10];
+      let pxOff = 224;
+      ctx.font = 'bold 7px "Press Start 2P", monospace';
+      ctx.textAlign = 'left';
+      if (pw.shield > 0) {
+        ctx.fillStyle = 'rgba(9, 25, 38, 0.88)';
+        ctx.fillRect(pxOff, 28, 56, 14);
+        ctx.strokeStyle = '#5ceeff';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pxOff, 28, 56, 14);
+        ctx.fillStyle = '#5ceeff';
+        ctx.fillText(`SHD x${pw.shield}`, pxOff + 5, 32);
+        pxOff += 60;
+      }
+      if (pw.magnet) {
+        ctx.fillStyle = 'rgba(38, 28, 6, 0.88)';
+        ctx.fillRect(pxOff, 28, 52, 14);
+        ctx.strokeStyle = '#ffd24c';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pxOff, 28, 52, 14);
+        ctx.fillStyle = '#ffd24c';
+        ctx.fillText('MAGNET', pxOff + 4, 32);
+        pxOff += 56;
+      }
+      if (pw.double) {
+        ctx.fillStyle = 'rgba(42, 8, 28, 0.88)';
+        ctx.fillRect(pxOff, 28, 54, 14);
+        ctx.strokeStyle = '#ff3ea8';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pxOff, 28, 54, 14);
+        ctx.fillStyle = '#ff3ea8';
+        ctx.fillText('2x PTS', pxOff + 5, 32);
+      }
+    }
+
     ctx.restore();
   }
 
@@ -915,7 +1094,9 @@
     SQUAD_ORDER,
     MEMBERS,
     THEME,
+    COSMETIC,
     setTheme,
+    setCosmetics,
     drawMember,
     drawNameTag,
     drawNpc,
@@ -925,6 +1106,7 @@
     drawCoin,
     drawStreetBackground,
     drawRooftopBackground,
+    drawPowerupAura,
     drawHud,
     drawSquadHurdle,
     drawSpringPad,

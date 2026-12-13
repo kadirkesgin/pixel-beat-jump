@@ -1,13 +1,33 @@
-// PIXEL BEAT JUMP - Persistent Wallet, Progression & Real Stripe Payment Link Fulfillment
+// PIXEL BEAT JUMP - Persistent Wallet, Daily MP3 Freemium Quota, Cosmetics, Boosters & Real Stripe Fulfillment
 (() => {
   const STORAGE_KEY = 'pb_jump_store_v1';
+  const FREE_DAILY_MP3_LIMIT = 2;
+
+  function todayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
 
   function defaultState() {
     return {
       points: 0,
       totalGold: 0,
       unlocked: ['starlight-hop'],
+      unlockedCosmetics: ['skin-classic', 'stage-classic'],
+      equippedSkin: 'skin-classic',
+      equippedStage: 'stage-classic',
       vip: false,
+      djUnlimited: false,
+      noAds: false,
+      dailyMp3Date: todayKey(),
+      dailyMp3Used: 0,
+      dailyMp3Bonus: 0,
+      // Start every new player with 1 free Shield & 1 free Magnet so they experience power-ups immediately!
+      boosters: {
+        shield: 1,
+        magnet: 1,
+        double: 0,
+      },
       selectedTrackId: 'starlight-hop',
       bestScores: {},
       processedSessions: [],
@@ -33,13 +53,34 @@
           unlocked: Array.isArray(parsed.unlocked)
             ? Array.from(new Set(['starlight-hop', ...parsed.unlocked]))
             : base.unlocked,
+          unlockedCosmetics: Array.isArray(parsed.unlockedCosmetics)
+            ? Array.from(new Set(['skin-classic', 'stage-classic', ...parsed.unlockedCosmetics]))
+            : base.unlockedCosmetics,
+          boosters: {
+            ...base.boosters,
+            ...(parsed.boosters && typeof parsed.boosters === 'object' ? parsed.boosters : {}),
+          },
           bestScores: parsed.bestScores && typeof parsed.bestScores === 'object' ? parsed.bestScores : {},
           processedSessions: Array.isArray(parsed.processedSessions) ? parsed.processedSessions : [],
           purchases: Array.isArray(parsed.purchases) ? parsed.purchases : [],
         };
+        if (merged.dailyMp3Date !== todayKey()) {
+          merged.dailyMp3Date = todayKey();
+          merged.dailyMp3Used = 0;
+          merged.dailyMp3Bonus = 0;
+        }
         return merged;
       } catch {
         return defaultState();
+      }
+    }
+
+    _ensureToday() {
+      const k = todayKey();
+      if (this.state.dailyMp3Date !== k) {
+        this.state.dailyMp3Date = k;
+        this.state.dailyMp3Used = 0;
+        this.state.dailyMp3Bonus = 0;
       }
     }
 
@@ -47,7 +88,7 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
       } catch {
-        // Ignore storage quota errors in private browsing
+        // Ignore private browsing storage quota issues
       }
       this._emit();
     }
@@ -74,8 +115,50 @@
     getPoints() { return this.state.points; }
     getTotalGold() { return this.state.totalGold; }
     isVip() { return Boolean(this.state.vip); }
+    isDjUnlimited() { return Boolean(this.state.vip || this.state.djUnlimited); }
+    isAdFree() { return Boolean(this.state.vip || this.state.noAds); }
     getSelectedTrackId() { return this.state.selectedTrackId || 'starlight-hop'; }
+    getEquippedSkin() { return this.state.equippedSkin || 'skin-classic'; }
+    getEquippedStage() { return this.state.equippedStage || 'stage-classic'; }
+    getBoosterCount(kind) { return Math.max(0, Number(this.state.boosters[kind] || 0)); }
 
+    // Daily Free Custom MP3 Quota
+    getDailyMp3Limit() {
+      this._ensureToday();
+      return FREE_DAILY_MP3_LIMIT + (this.state.dailyMp3Bonus || 0);
+    }
+
+    getMp3PlaysRemaining() {
+      if (this.isDjUnlimited()) return Infinity;
+      this._ensureToday();
+      return Math.max(0, this.getDailyMp3Limit() - (this.state.dailyMp3Used || 0));
+    }
+
+    canPlayCustomMp3() {
+      return this.isDjUnlimited() || this.getMp3PlaysRemaining() > 0;
+    }
+
+    consumeCustomMp3Play() {
+      if (this.isDjUnlimited()) return true;
+      this._ensureToday();
+      if (this.getMp3PlaysRemaining() <= 0) return false;
+      this.state.dailyMp3Used = (this.state.dailyMp3Used || 0) + 1;
+      this._save();
+      return true;
+    }
+
+    grantRewardedMp3Play() {
+      this._ensureToday();
+      this.state.dailyMp3Bonus = (this.state.dailyMp3Bonus || 0) + 1;
+      this._save();
+    }
+
+    grantRewardedPoints(amount = 350) {
+      this.state.points += Math.max(0, Math.floor(amount));
+      this._save();
+    }
+
+    // Tracks
     isUnlocked(trackId) {
       if (this.state.vip) return true;
       const track = window.PB_TRACKS && window.PB_TRACKS.getTrackById(trackId);
@@ -94,10 +177,67 @@
       return this.state.bestScores[trackId] || 0;
     }
 
-    bankRunRewards({ trackId, score, gold }) {
+    // Cosmetics (Skins & Stages)
+    isCosmeticUnlocked(id) {
+      const c = window.PB_TRACKS && window.PB_TRACKS.getCosmeticById(id);
+      if (c && c.free) return true;
+      return this.state.unlockedCosmetics.includes(id);
+    }
+
+    equipCosmetic(id) {
+      if (!this.isCosmeticUnlocked(id)) return false;
+      const c = window.PB_TRACKS && window.PB_TRACKS.getCosmeticById(id);
+      if (!c) return false;
+      if (c.slot === 'skin') this.state.equippedSkin = c.id;
+      else if (c.slot === 'stage') this.state.equippedStage = c.id;
+      this._save();
+      return true;
+    }
+
+    buyCosmeticWithPoints(id) {
+      const c = window.PB_TRACKS && window.PB_TRACKS.getCosmeticById(id);
+      if (!c) return { ok: false, reason: 'Kozmetik bulunamadı.' };
+      if (this.isCosmeticUnlocked(id)) {
+        this.equipCosmetic(id);
+        return { ok: true, already: true, message: `${c.title} kuşandın!` };
+      }
+      if (this.state.points < c.pricePoints) {
+        const need = c.pricePoints - this.state.points;
+        return { ok: false, reason: `${this.formatInt(need)} puan daha gerekli — ya da Stripe ile anında aç!` };
+      }
+      this.state.points -= c.pricePoints;
+      this.state.unlockedCosmetics.push(c.id);
+      this.equipCosmetic(c.id);
+      return { ok: true, message: `${c.title} açıldı ve kuşandın!` };
+    }
+
+    // Boosters
+    buyBoosterWithPoints(kind) {
+      const b = window.PB_TRACKS && window.PB_TRACKS.BOOSTERS.find((x) => x.id === kind);
+      if (!b) return { ok: false, reason: 'Güçlendirici bulunamadı.' };
+      if (this.state.points < b.pricePoints) {
+        const need = b.pricePoints - this.state.points;
+        return { ok: false, reason: `${this.formatInt(need)} puan daha gerekli (veya ₺39,90 Mega Paket ile 15 adet al)!` };
+      }
+      this.state.points -= b.pricePoints;
+      this.state.boosters[kind] = (this.state.boosters[kind] || 0) + 1;
+      this._save();
+      return { ok: true, message: `+1 ${b.title} çantana eklendi!` };
+    }
+
+    consumeBooster(kind) {
+      const cur = this.getBoosterCount(kind);
+      if (cur <= 0) return false;
+      this.state.boosters[kind] = cur - 1;
+      this._save();
+      return true;
+    }
+
+    bankRunRewards({ trackId, score, gold, doubleActive = false }) {
       const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
       const cleanGold = Math.max(0, Math.floor(Number(gold) || 0));
-      const basePoints = Math.max(0, Math.round(cleanScore * 0.015 + cleanGold * 2));
+      let basePoints = Math.max(0, Math.round(cleanScore * 0.015 + cleanGold * 2));
+      if (doubleActive) basePoints *= 2;
       const earnedPoints = this.state.vip ? Math.round(basePoints * 1.5) : basePoints;
       const vipBonus = earnedPoints - basePoints;
 
@@ -146,7 +286,6 @@
       if (!item || !item.stripePaymentLink || !item.stripePaymentLink.startsWith('https://buy.stripe.com/')) {
         return { ok: false, reason: 'Bu ürün için Stripe ödeme bağlantısı bulunamadı.' };
       }
-      // Redirect cleanly to Stripe Checkout hosted page
       window.location.assign(item.stripePaymentLink);
       return { ok: true };
     }
@@ -169,14 +308,34 @@
       let message = '';
       if (item.kind === 'vip') {
         this.state.vip = true;
+        this.state.djUnlimited = true;
+        this.state.noAds = true;
         for (const t of window.PB_TRACKS.TRACKS) {
           if (!this.state.unlocked.includes(t.id)) this.state.unlocked.push(t.id);
         }
-        message = 'VIP ALL-ACCESS PASS aktif! Tüm şarkılar, DJ Studio ve kalıcı +%50 puan bonusu açıldı!';
+        message = 'VIP ALL-ACCESS PASS aktif! Tüm şarkılar, ∞ Sınırsız MP3, Reklamsız mod ve +%50 puan bonusu açıldı!';
+      } else if (item.kind === 'dj_pass') {
+        this.state.djUnlimited = true;
+        message = 'SINIRSIZ DJ PASS aktif! Artık günlük sınır olmadan ∞ sınırsız kendi MP3 şarkını oynayabilirsin!';
+      } else if (item.kind === 'no_ads') {
+        this.state.noAds = true;
+        message = 'REKLAMSIZ DENEYİM aktif! Tüm reklamlar kalıcı olarak kaldırıldı!';
+      } else if (item.kind === 'booster_pack') {
+        this.state.boosters.shield = (this.state.boosters.shield || 0) + 5;
+        this.state.boosters.magnet = (this.state.boosters.magnet || 0) + 5;
+        this.state.boosters.double = (this.state.boosters.double || 0) + 5;
+        message = 'MEGA GÜÇLENDİRİCİ PAKETİ eklendi! +5 Kalkan, +5 Altın Mıknatısı, +5 2x Boost çantanda!';
+      } else if (item.kind === 'skin' || item.kind === 'stage') {
+        if (!this.state.unlockedCosmetics.includes(item.id)) {
+          this.state.unlockedCosmetics.push(item.id);
+        }
+        if (item.slot === 'skin') this.state.equippedSkin = item.id;
+        if (item.slot === 'stage') this.state.equippedStage = item.id;
+        message = `${item.title} satın alındı ve hemen aktif edildi!`;
       } else if (item.kind === 'points') {
         const pts = Number(item.points) || 0;
         this.state.points += pts;
-        message = `${this.formatInt(pts)} PUAN cüzdanına eklendi! Mağazadan istediğin şarkıyı açabilirsin.`;
+        message = `${this.formatInt(pts)} PUAN cüzdanına eklendi!`;
       } else {
         if (!this.state.unlocked.includes(item.id)) {
           this.state.unlocked.push(item.id);
@@ -210,7 +369,6 @@
         const sessionId = url.searchParams.get('session_id');
         if (!paid) return null;
 
-        // Clean query params immediately so refresh doesn't re-apply
         url.searchParams.delete('paid');
         url.searchParams.delete('session_id');
         const cleanHref = url.pathname + (url.search ? url.search : '') + (url.hash || '');
@@ -223,7 +381,6 @@
           };
         }
 
-        // Optional server-side verification hook when backend server/server.js is deployed
         if (typeof window.PB_VERIFY_ENDPOINT === 'string' && window.PB_VERIFY_ENDPOINT) {
           fetch(`${window.PB_VERIFY_ENDPOINT}?session_id=${encodeURIComponent(sessionId)}`)
             .then((r) => (r.ok ? r.json() : null))
