@@ -991,6 +991,9 @@
             eventCallback(event) {
               if (event.name === 'checkout.completed') {
                 void reconcilePaddlePurchases(event.data?.transaction_id);
+              } else if (event.name === 'checkout.error') {
+                const msg = (event.data && (event.data.detail || event.data.message)) || 'Paddle ödeme penceresi açılamadı.';
+                showPaymentBanner(String(msg));
               }
             },
           });
@@ -1048,7 +1051,9 @@
   async function openCheckout(item) {
     if (paddleOpening) return;
     if (!paddleConfig?.items.includes(item.id)) {
-      showPaymentBanner('Bu ürün için ödeme şu anda kullanılamıyor.');
+      const msg = 'Bu ürün için ödeme şu anda kullanılamıyor.';
+      if (shopDialog.open) showShopToast(msg);
+      showPaymentBanner(msg);
       return;
     }
     paddleOpening = true;
@@ -1077,14 +1082,15 @@
       if (shopDialog.open) shopDialog.close();
       paddle.Checkout.open({ transactionId: purchase.transactionId });
     } catch {
-      showPaymentBanner('Paddle ödeme penceresi açılamadı.');
+      const msg = 'Paddle ödeme penceresi açılamadı.';
+      if (shopDialog.open) showShopToast(msg);
+      showPaymentBanner(msg);
     } finally {
       paddleOpening = false;
     }
   }
 
-  if (location.hostname === 'pixel-beat-jump.jumpbeatarcade.workers.dev' ||
-      ['localhost', '127.0.0.1'].includes(location.hostname)) {
+  if (['play.biblox.com.tr', 'pixel-beat-jump.jumpbeatarcade.workers.dev', 'localhost', '127.0.0.1'].includes(location.hostname)) {
     fetch('/api/paddle/config', { cache: 'no-store' })
       .then(response => response.json())
       .then(config => {
