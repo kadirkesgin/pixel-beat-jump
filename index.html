@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
   <header class="arcade-header">
@@ -34,6 +34,7 @@
     </div>
 
     <div class="header-actions" role="toolbar" aria-label="Oyun kontrolleri">
+      <button type="button" id="btnAccount" class="px-btn px-btn--gold">👤 GİRİŞ YAP</button>
       <button type="button" id="btnShop" class="px-btn px-btn--pink">♫ MÜZİK MAĞAZASI</button>
       <button type="button" id="btnInstallApp" class="px-btn">📲 TELEFONA EKLE</button>
       <button type="button" id="btnPause" class="px-btn" disabled>DURAKLAT</button>
@@ -255,6 +256,7 @@
         <h2 class="checkout-item-name" id="checkoutItemTitle">NEON RUSH</h2>
         <p class="checkout-item-desc" id="checkoutItemDesc"></p>
         <p class="checkout-price" id="checkoutPrice">₺49,90</p>
+        <p class="checkout-account-note" id="checkoutAccountNote"></p>
       </div>
 
       <p class="stripe-trust-box">
@@ -446,12 +448,105 @@
     </div>
   </dialog>
 
-  <script src="tracks.js?v=6"></script>
-  <script src="store.js?v=6"></script>
-  <script src="ads.js?v=6"></script>
-  <script src="audio.js?v=6"></script>
-  <script src="sprites.js?v=6"></script>
-  <script src="game.js?v=6"></script>
-  <script src="pwa.js?v=6"></script>
+  <!-- USER ACCOUNT LOGIN / REGISTER / CROSS-DEVICE BACKUP DIALOG -->
+  <dialog id="accountDialog" class="arcade-dialog" closedby="any" aria-labelledby="accountTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="accountTitle">👤 OYUNCU HESABI</h1>
+        <form method="dialog">
+          <button type="submit" class="px-btn" value="close" aria-label="Kapat">X</button>
+        </form>
+      </div>
+
+      <!-- Logged-out View: Login / Register -->
+      <div id="accountAuthView" class="account-view">
+        <p class="studio-desc">
+          Giriş yaptığında satın aldığın <strong>tüm şarkılar, kostümler, VIP Pass, güçlendiriciler ve puanların</strong>
+          hesabında saklanır; aynı cihazda farklı oyuncular kendi profilleriyle oynayabilir ve <strong>Hesap Kodu</strong>
+          ile başka telefona aktarabilirsin!
+        </p>
+
+        <div class="shop-tabs" role="tablist" aria-label="Hesap işlemleri">
+          <button type="button" class="px-btn account-tab" data-auth-tab="login" aria-selected="true">GİRİŞ YAP</button>
+          <button type="button" class="px-btn account-tab" data-auth-tab="register" aria-selected="false">YENİ HESAP</button>
+          <button type="button" class="px-btn account-tab" data-auth-tab="restore" aria-selected="false">🔑 KODLA YÜKLE</button>
+        </div>
+
+        <form id="loginForm" class="account-form">
+          <label class="account-field">
+            <span>Kullanıcı Adı veya E-posta</span>
+            <input id="loginIdentifier" type="text" autocomplete="username" required placeholder="ör. ela_arcade">
+          </label>
+          <label class="account-field">
+            <span>Şifre / PIN (en az 4 karakter)</span>
+            <input id="loginPin" type="password" autocomplete="current-password" required placeholder="••••">
+          </label>
+          <button type="submit" class="px-btn px-btn--pink">GİRİŞ YAP</button>
+        </form>
+
+        <form id="registerForm" class="account-form" hidden>
+          <label class="account-field">
+            <span>Kullanıcı Adı (3-20 karakter)</span>
+            <input id="regUsername" type="text" autocomplete="username" required placeholder="ör. ela_arcade">
+          </label>
+          <label class="account-field">
+            <span>E-posta (isteğe bağlı — Stripe makbuzu için)</span>
+            <input id="regEmail" type="email" autocomplete="email" placeholder="ornek@mail.com">
+          </label>
+          <label class="account-field">
+            <span>Şifre / PIN (en az 4 karakter)</span>
+            <input id="regPin" type="password" autocomplete="new-password" required placeholder="••••">
+          </label>
+          <button type="submit" class="px-btn px-btn--gold">HESAP OLUŞTUR VE GİRİŞ YAP</button>
+        </form>
+
+        <form id="restoreForm" class="account-form" hidden>
+          <label class="account-field">
+            <span>Başka Cihazdan Aldığın Hesap Yedek Kodu (PBJ1-...)</span>
+            <textarea id="restoreCodeInput" rows="3" required placeholder="PBJ1-......"></textarea>
+          </label>
+          <button type="submit" class="px-btn px-btn--gold">🔑 ÜRÜNLERİMİ GERİ YÜKLE</button>
+        </form>
+
+        <p id="accountAuthMsg" class="account-msg" aria-live="polite"></p>
+      </div>
+
+      <!-- Logged-in Profile View -->
+      <div id="accountProfileView" class="account-view" hidden>
+        <div class="profile-card">
+          <div class="profile-head">
+            <strong id="profileUsername">@oyuncu</strong>
+            <span id="profileEmail" class="profile-email"></span>
+          </div>
+          <div class="profile-stats">
+            <span>★ <strong id="profilePoints">0</strong> PUAN</span>
+            <span>● <strong id="profileGold">0</strong> GOLD</span>
+            <span>🏆 EN İYİ TUR: <strong id="profileBestLap">1</strong></span>
+          </div>
+          <div id="profileBadges" class="profile-badges"></div>
+        </div>
+
+        <div class="profile-backup-box">
+          <p class="studio-desc">
+            <strong>Cihazlar Arası Aktarım:</strong> Telefon değiştirirsen veya başka tarayıcıdan girersen bu kodu yapıştırarak
+            <strong>satın aldığın tüm ürünleri anında geri getirebilirsin</strong>:
+          </p>
+          <div class="studio-btn-row">
+            <button type="button" id="btnCopySyncCode" class="px-btn px-btn--gold">📋 HESAP KODUNU KOPYALA</button>
+            <button type="button" id="btnLogout" class="px-btn">ÇIKIŞ YAP</button>
+          </div>
+          <p id="profileSyncMsg" class="account-msg" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="tracks.js?v=7"></script>
+  <script src="store.js?v=7"></script>
+  <script src="ads.js?v=7"></script>
+  <script src="audio.js?v=7"></script>
+  <script src="sprites.js?v=7"></script>
+  <script src="game.js?v=7"></script>
+  <script src="pwa.js?v=7"></script>
 </body>
 </html>

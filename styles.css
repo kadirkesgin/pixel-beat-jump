@@ -493,6 +493,111 @@ body {
   justify-content: center;
 }
 
+.checkout-account-note {
+  margin: 0.25rem 0 0;
+  font-size: 0.74rem;
+  color: #3ce88b;
+}
+
+.account-view {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.account-view[hidden],
+.account-form[hidden] {
+  display: none;
+}
+
+.account-tab[aria-selected="true"] {
+  background: var(--pb-accent-dark);
+  border-color: var(--pb-accent);
+  color: #fff;
+}
+
+.account-form {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.account-field {
+  display: grid;
+  gap: 0.32rem;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.account-field input,
+.account-field textarea {
+  inline-size: 100%;
+  padding: 0.55rem 0.7rem;
+  background: #0c0914;
+  border: 2px solid var(--border-pixel);
+  color: var(--ink-white);
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+}
+
+.account-field input:focus,
+.account-field textarea:focus {
+  border-color: var(--pb-accent);
+  outline: none;
+}
+
+.account-msg {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #3ce88b;
+  min-block-size: 1rem;
+}
+
+.profile-card {
+  padding: 0.9rem;
+  background: #0d0a14;
+  border: 2px solid var(--pb-accent);
+  display: grid;
+  gap: 0.55rem;
+}
+
+.profile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-family: var(--font-pixel);
+  font-size: 0.78rem;
+  color: var(--gold-accent);
+}
+
+.profile-email {
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.profile-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  font-family: var(--font-pixel);
+  font-size: 0.54rem;
+}
+
+.profile-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.profile-backup-box {
+  padding: 0.85rem;
+  background: var(--bg-panel-alt);
+  border: 2px dashed var(--border-pixel);
+  display: grid;
+  gap: 0.65rem;
+}
+
 .px-btn--large {
   min-block-size: 44px;
   padding-inline: 1.25rem;

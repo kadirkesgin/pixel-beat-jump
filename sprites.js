@@ -939,12 +939,22 @@
       ctx.fillText('AUTO (OYNAMAK İÇİN SPACE)', W - 14, combo >= 2 ? 43 : 15);
     }
 
-    // Active Power-Up Badges (below HYPE bar)
+    // Active Power-Up & Endless Lap Badges (below HYPE bar)
     if (typeof arguments[10] === 'object' && arguments[10]) {
       const pw = arguments[10];
       let pxOff = 224;
       ctx.font = 'bold 7px "Press Start 2P", monospace';
       ctx.textAlign = 'left';
+      if (pw.lap && pw.lap >= 1) {
+        ctx.fillStyle = 'rgba(20, 12, 34, 0.9)';
+        ctx.fillRect(pxOff, 28, 52, 14);
+        ctx.strokeStyle = pw.lap > 1 ? '#ffd24c' : THEME.accent;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pxOff, 28, 52, 14);
+        ctx.fillStyle = pw.lap > 1 ? '#ffd24c' : '#ffffff';
+        ctx.fillText(`TUR ${pw.lap}`, pxOff + 5, 32);
+        pxOff += 56;
+      }
       if (pw.shield > 0) {
         ctx.fillStyle = 'rgba(9, 25, 38, 0.88)';
         ctx.fillRect(pxOff, 28, 56, 14);

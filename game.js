@@ -53,6 +53,31 @@
   const paymentBannerText = document.getElementById('paymentBannerText');
   const btnBannerClose = document.getElementById('btnBannerClose');
 
+  const btnAccount = document.getElementById('btnAccount');
+  const accountDialog = document.getElementById('accountDialog');
+  const accountAuthView = document.getElementById('accountAuthView');
+  const accountProfileView = document.getElementById('accountProfileView');
+  const loginForm = document.getElementById('loginForm');
+  const registerForm = document.getElementById('registerForm');
+  const restoreForm = document.getElementById('restoreForm');
+  const loginIdentifier = document.getElementById('loginIdentifier');
+  const loginPin = document.getElementById('loginPin');
+  const regUsername = document.getElementById('regUsername');
+  const regEmail = document.getElementById('regEmail');
+  const regPin = document.getElementById('regPin');
+  const restoreCodeInput = document.getElementById('restoreCodeInput');
+  const accountAuthMsg = document.getElementById('accountAuthMsg');
+  const profileUsername = document.getElementById('profileUsername');
+  const profileEmail = document.getElementById('profileEmail');
+  const profilePoints = document.getElementById('profilePoints');
+  const profileGold = document.getElementById('profileGold');
+  const profileBestLap = document.getElementById('profileBestLap');
+  const profileBadges = document.getElementById('profileBadges');
+  const btnCopySyncCode = document.getElementById('btnCopySyncCode');
+  const btnLogout = document.getElementById('btnLogout');
+  const profileSyncMsg = document.getElementById('profileSyncMsg');
+  const checkoutAccountNote = document.getElementById('checkoutAccountNote');
+
   const btnShop = document.getElementById('btnShop');
   const btnOverlayShop = document.getElementById('btnOverlayShop');
   const btnPlay = document.getElementById('btnPlay');
@@ -168,9 +193,10 @@
   let rewardsBanked = false;
   let resultsAdClaimed = false;
 
-  // Pre-run toggled boosters & active run boosters
+  // Pre-run toggled boosters & active run boosters + Endless Lap Counter
   const selectedBoosters = { shield: false, magnet: false, double: false };
-  const runBoosters = { shield: 0, magnet: false, double: false };
+  const runBoosters = { shield: 0, magnet: false, double: false, lap: 1 };
+  let lap = 1;
 
   const keys = { left: false, right: false };
 
@@ -316,6 +342,16 @@
     shopPointsVal.textContent = formatNum(pts);
     shopGoldVal.textContent = formatNum(gld);
     if (studioUnlockedBox) studioUnlockedBox.hidden = false;
+
+    // Sync Account Header Button & Profile UI
+    const user = store.getCurrentUser();
+    if (btnAccount) {
+      btnAccount.textContent = user ? `👤 @${user.username}` : '👤 GİRİŞ YAP';
+      btnAccount.className = user ? 'px-btn px-btn--pink' : 'px-btn px-btn--gold';
+    }
+    if (accountDialog && accountDialog.open) {
+      renderAccountDialog();
+    }
 
     // Sync equipped cosmetics & ad banner visibility
     Sprites.setCosmetics({
@@ -638,6 +674,12 @@
     checkoutItemTitle.textContent = item.title;
     checkoutItemDesc.textContent = item.description || '';
     checkoutPrice.textContent = formatTRY(item.priceTRY);
+    if (checkoutAccountNote) {
+      const u = store.getCurrentUser();
+      checkoutAccountNote.textContent = u
+        ? `✓ Ürün @${u.username} hesabına tanımlanacaktır.`
+        : 'İpucu: Ödeme sonrası ürünlerini başka cihazlara aktarmak için üstten Hesap oluşturabilirsin.';
+    }
     btnCheckoutConfirm.disabled = false;
     btnCheckoutConfirm.textContent = `💳 STRIPE İLE ÖDE (${formatTRY(item.priceTRY)})`;
     if (!checkoutDialog.open) checkoutDialog.showModal();
@@ -787,11 +829,11 @@
   function bankCurrentRunIfNeeded() {
     if (rewardsBanked || gameMode === 'autoplay' || (score < 50 && gold === 0)) return 0;
     rewardsBanked = true;
-    const reward = store.bankRunRewards({ trackId: activeTrack.id, score, gold, doubleActive: runBoosters.double });
+    const reward = store.bankRunRewards({ trackId: activeTrack.id, score, gold, lap, doubleActive: runBoosters.double });
     return reward.earnedPoints || 0;
   }
 
-  function resetRun(startBeat = getDefaultPlayBeat()) {
+  function rebuildChartEntities(startBeat) {
     platforms = activeChart.platforms.map((p, idx) => ({
       id: idx,
       beat: p.beat,
@@ -847,6 +889,41 @@
     for (const pop of activeChart.popups) {
       if (pop.beat < startBeat - 0.5) triggeredPopups.add(pop.beat + pop.text);
     }
+  }
+
+  // Seamless Endless Mode Lap Transition (Game never ends until you die!)
+  function advanceToNextLap() {
+    lap++;
+    runBoosters.lap = lap;
+    const lapBonus = 1000 * (lap - 1) * (runBoosters.double ? 2 : 1);
+    score += lapBonus;
+    gold += 5;
+    if (gameMode === 'rhythm') hype = Math.min(100, hype + 15);
+
+    const loopBeat = getDefaultPlayBeat();
+    const loopSec = Math.max(0, BEAT_OFFSET + loopBeat * BEAT_SEC);
+    rebuildChartEntities(loopBeat);
+
+    songTime = loopSec;
+    currentBeat = (songTime - BEAT_OFFSET) / BEAT_SEC;
+    lastLaserBeat = Math.floor(currentBeat);
+    currentSectionId = '';
+    player.y = SIDEWALK_Y;
+    player.vy = 0;
+    player.grounded = true;
+    player.squadJumpY = 0;
+    player.squadJumpVy = 0;
+
+    audio.start(loopSec);
+    audio.sfxUnlock();
+    activePopups.push({ text: `TUR ${lap}!`, style: 'jump', age: 0, dur: 1.15 });
+    addFloatingText(`+${formatNum(lapBonus)} TUR BONUSU!`, W / 2, 150, '#ffd24c');
+    spawnParticles(player.x, player.y - 20, 22, '#ffd24c');
+    announce(`Tur ${lap} başladı! Skor çarpanı arttı!`);
+  }
+
+  function resetRun(startBeat = getDefaultPlayBeat()) {
+    rebuildChartEntities(startBeat);
 
     activePopups = [];
     particles = [];
@@ -859,6 +936,8 @@
     gold = 0;
     combo = 0;
     maxCombo = 0;
+    lap = 1;
+    runBoosters.lap = 1;
     lives = 3;
     hype = 100;
     hitsTotal = 0;
@@ -982,7 +1061,8 @@
       lives--;
       if (lives <= 0) finishGame(true);
     } else if (gameMode === 'rhythm') {
-      hype = Math.max(0, hype - 14);
+      const lapDrain = 14 + Math.min(12, (lap - 1) * 3);
+      hype = Math.max(0, hype - lapDrain);
       if (hype <= 0) finishGame(true);
     }
   }
@@ -998,18 +1078,14 @@
     const total = hitsTotal + missesTotal;
     const acc = total > 0 ? Math.round((hitsTotal / total) * 100) : 100;
     let grade = 'C';
-    if (!isGameOver) {
-      if (acc >= 93 && maxCombo >= 18) grade = 'S+';
-      else if (acc >= 86) grade = 'S';
-      else if (acc >= 75) grade = 'A';
-      else if (acc >= 60) grade = 'B';
-    } else {
-      grade = 'GAME OVER';
-    }
+    if (lap >= 3 || (acc >= 90 && score >= 25000)) grade = 'S+';
+    else if (lap >= 2 || acc >= 82) grade = 'S';
+    else if (acc >= 70) grade = 'A';
+    else if (acc >= 55) grade = 'B';
 
     document.getElementById('resultsTitle').textContent = isGameOver
-      ? (gameMode === 'arcade' ? 'CANLAR BİTTİ!' : 'HYPE TÜKENDİ!')
-      : `${activeTrack.title.split(' (')[0]} TAMAMLANDI!`;
+      ? `TUR ${lap} · ${gameMode === 'arcade' ? 'CANLAR BİTTİ!' : 'HYPE TÜKENDİ!'}`
+      : `${activeTrack.title.split(' (')[0]} (TUR ${lap})`;
     document.getElementById('resGrade').textContent = grade;
     const nextLocked = Tracks.TRACKS.find((t) => !store.isUnlocked(t.id));
     let rewardMsg = '';
@@ -1237,13 +1313,19 @@
     progressBar.setAttribute('aria-valuenow', String(Math.round(pct)));
     timeCurrentEl.textContent = formatTime(songTime);
 
-    if (songTime >= activeChart.duration - 0.5) {
-      finishGame(false);
+    // Endless Mode: seamlessly loop to next lap with faster speed & higher score multiplier until player dies!
+    const outroSec = activeChart.sections.find((s) => s.mode === 'outro');
+    const lapEndSec = outroSec
+      ? Math.min(activeChart.duration - 0.5, BEAT_OFFSET + outroSec.startBeat * BEAT_SEC + 1.5)
+      : (activeChart.duration - 0.5);
+    if (songTime >= lapEndSec) {
+      advanceToNextLap();
       return;
     }
 
     const sec = getSectionAt(currentBeat);
-    const pxPerBeat = sec.mode === 'turbo' ? 168 : 124;
+    const lapSpeedScale = 1 + Math.min(0.32, (lap - 1) * 0.07);
+    const pxPerBeat = (sec.mode === 'turbo' ? 168 : 124) * lapSpeedScale;
 
     if (sec.id !== currentSectionId) {
       const prevId = currentSectionId;
@@ -1464,7 +1546,7 @@
             const playerBeat = currentBeat + (player.x - REF_X) / pxPerBeat;
             const isPerfect = Math.abs(playerBeat - p.beat) <= 0.34;
             hype = Math.min(100, hype + (isPerfect ? 5.5 : 4));
-            const mult = 1 + Math.min(2.5, Math.floor(combo / 10) * 0.25);
+            const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * (1 + (lap - 1) * 0.25) * (runBoosters.double ? 2 : 1);
             const pts = Math.round(((isPerfect ? 210 : 150) + p.tier * 25) * mult);
             score += pts;
 
@@ -1970,9 +2052,139 @@
     showPaymentBanner('Yerel cüzdan ve test verileri sıfırlandı.');
   });
 
+  // --- User Account Login / Register / Sync Code Dialog ---
+  function switchAuthTab(tabName) {
+    document.querySelectorAll('.account-tab').forEach((btn) => {
+      btn.setAttribute('aria-selected', String(btn.dataset.authTab === tabName));
+    });
+    if (loginForm) loginForm.hidden = tabName !== 'login';
+    if (registerForm) registerForm.hidden = tabName !== 'register';
+    if (restoreForm) restoreForm.hidden = tabName !== 'restore';
+    if (accountAuthMsg) accountAuthMsg.textContent = '';
+  }
+
+  function renderAccountDialog() {
+    const user = store.getCurrentUser();
+    if (!user) {
+      if (accountAuthView) accountAuthView.hidden = false;
+      if (accountProfileView) accountProfileView.hidden = true;
+      return;
+    }
+    if (accountAuthView) accountAuthView.hidden = true;
+    if (accountProfileView) accountProfileView.hidden = false;
+    if (profileUsername) profileUsername.textContent = `@${user.username}`;
+    if (profileEmail) profileEmail.textContent = user.email || 'E-posta eklenmedi';
+    if (profilePoints) profilePoints.textContent = formatNum(store.getPoints());
+    if (profileGold) profileGold.textContent = formatNum(store.getTotalGold());
+    if (profileBestLap) profileBestLap.textContent = String(store.getBestLap());
+
+    if (profileBadges) {
+      const badges = [];
+      if (store.isVip()) badges.push('👑 VIP ALL-ACCESS');
+      if (store.isDjUnlimited()) badges.push('🎧 ∞ SINIRSIZ DJ');
+      if (store.isAdFree()) badges.push('✓ REKLAMSIZ');
+      badges.push(`♫ ${store.state.unlocked.length}/${Tracks.TRACKS.length} ŞARKI`);
+      badges.push(`✦ ${store.state.unlockedCosmetics.length} KOSTÜM/TEMA`);
+      profileBadges.innerHTML = badges.map((b) => `<span class="track-badge">${b}</span>`).join('');
+    }
+  }
+
+  if (btnAccount) {
+    btnAccount.addEventListener('click', () => {
+      if (state === 'playing') togglePause();
+      if (accountAuthMsg) accountAuthMsg.textContent = '';
+      if (profileSyncMsg) profileSyncMsg.textContent = '';
+      renderAccountDialog();
+      if (accountDialog && !accountDialog.open) accountDialog.showModal();
+    });
+  }
+
+  document.querySelectorAll('.account-tab').forEach((btn) => {
+    btn.addEventListener('click', () => switchAuthTab(btn.dataset.authTab));
+  });
+
+  if (loginForm) {
+    loginForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const res = store.loginAccount({ identifier: loginIdentifier.value, pin: loginPin.value });
+      if (res.ok) {
+        audio.sfxUnlock();
+        loginPin.value = '';
+        loadTrack(Tracks.getTrackById(store.getSelectedTrackId()));
+        renderWalletUI();
+        renderAccountDialog();
+        showPaymentBanner(res.message);
+      } else {
+        audio.sfxMiss();
+        accountAuthMsg.textContent = res.reason;
+      }
+    });
+  }
+
+  if (registerForm) {
+    registerForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const res = store.registerAccount({
+        username: regUsername.value,
+        email: regEmail.value,
+        pin: regPin.value,
+      });
+      if (res.ok) {
+        audio.sfxUnlock();
+        regPin.value = '';
+        renderWalletUI();
+        renderAccountDialog();
+        showPaymentBanner(res.message);
+      } else {
+        audio.sfxMiss();
+        accountAuthMsg.textContent = res.reason;
+      }
+    });
+  }
+
+  if (restoreForm) {
+    restoreForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const res = store.importSyncCode(restoreCodeInput.value);
+      if (res.ok) {
+        audio.sfxUnlock();
+        restoreCodeInput.value = '';
+        loadTrack(Tracks.getTrackById(store.getSelectedTrackId()));
+        renderWalletUI();
+        renderAccountDialog();
+        showPaymentBanner(res.message);
+      } else {
+        audio.sfxMiss();
+        accountAuthMsg.textContent = res.reason;
+      }
+    });
+  }
+
+  if (btnCopySyncCode) {
+    btnCopySyncCode.addEventListener('click', async () => {
+      const code = store.exportSyncCode();
+      try {
+        await navigator.clipboard.writeText(code);
+        profileSyncMsg.textContent = '✓ Hesap yedek kodun panoya kopyalandı! Başka telefonda "🔑 KODLA YÜKLE" kısmına yapıştırabilirsin.';
+      } catch {
+        profileSyncMsg.textContent = `Kodun: ${code}`;
+      }
+    });
+  }
+
+  if (btnLogout) {
+    btnLogout.addEventListener('click', () => {
+      const res = store.logoutAccount();
+      loadTrack(Tracks.getTrackById(store.getSelectedTrackId()));
+      renderWalletUI();
+      renderAccountDialog();
+      showPaymentBanner(res.message);
+    });
+  }
+
   // Keyboard Controls
   window.addEventListener('keydown', (e) => {
-    if (helpDialog.open || settingsDialog.open || shopDialog.open || checkoutDialog.open) return;
+    if (helpDialog.open || settingsDialog.open || shopDialog.open || checkoutDialog.open || (accountDialog && accountDialog.open)) return;
     if (resultsDialog.open) {
       if (e.code === 'Space' || e.code === 'KeyR') {
         e.preventDefault();
@@ -1980,7 +2192,7 @@
       }
       return;
     }
-    if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
+    if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
 
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
       e.preventDefault();
