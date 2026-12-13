@@ -1,5 +1,6 @@
 // PIXEL BEAT JUMP (BiBLoX Arcade) - Full Rich 8-Bit Rhythm Platformer Engine + Real Stripe Store
 (() => {
+  const I18n = window.PBI18n;
   const Tracks = window.PB_TRACKS;
   const store = new window.PBStore();
   const ads = new window.PBAds(store);
@@ -105,6 +106,7 @@
   const profileSyncMsg = document.getElementById('profileSyncMsg');
   const checkoutAccountNote = document.getElementById('checkoutAccountNote');
 
+  const btnLang = document.getElementById('btnLang');
   const btnShop = document.getElementById('btnShop');
   const btnOverlayShop = document.getElementById('btnOverlayShop');
   const btnPlay = document.getElementById('btnPlay');
@@ -131,7 +133,15 @@
   const shopGoldVal = document.getElementById('shopGoldVal');
   const shopToast = document.getElementById('shopToast');
   const shopPanelTracks = document.getElementById('shopPanelTracks');
+  const shopPanelCosmeticsWrap = document.getElementById('shopPanelCosmeticsWrap');
   const shopPanelCosmetics = document.getElementById('shopPanelCosmetics');
+  const cosmeticPreviewCanvas = document.getElementById('cosmeticPreviewCanvas');
+  const cosmeticPreviewCtx = cosmeticPreviewCanvas ? cosmeticPreviewCanvas.getContext('2d') : null;
+  if (cosmeticPreviewCtx) cosmeticPreviewCtx.imageSmoothingEnabled = false;
+  const previewHeaderLabel = document.getElementById('previewHeaderLabel');
+  const previewCaption = document.getElementById('previewCaption');
+  const btnPreviewShield = document.getElementById('btnPreviewShield');
+  const btnPreviewMagnet = document.getElementById('btnPreviewMagnet');
   const shopPanelBoosters = document.getElementById('shopPanelBoosters');
   const shopPanelPacks = document.getElementById('shopPanelPacks');
   const shopPanelStudio = document.getElementById('shopPanelStudio');
@@ -175,6 +185,174 @@
 
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (prefersReducedMotion) optCameraFx.checked = false;
+
+  const previewState = {
+    skin: store.getEquippedSkin(),
+    stage: store.getEquippedStage(),
+    shield: false,
+    magnet: false,
+  };
+
+  function updatePreviewCaption() {
+    if (!previewCaption) return;
+    const sk = Tracks.getCosmeticById(previewState.skin);
+    const st = Tracks.getCosmeticById(previewState.stage);
+    const skName = sk ? sk.title.split(' &')[0] : 'KLASİK';
+    const stName = st ? st.title.split(' &')[0] : 'KLASİK SOKAK';
+    previewCaption.textContent = I18n.t('previewCaption', skName, stName);
+  }
+
+  function renderCosmeticPreview() {
+    if (!cosmeticPreviewCtx || !shopDialog.open || !shopPanelCosmeticsWrap || shopPanelCosmeticsWrap.hidden) return;
+    const pctx = cosmeticPreviewCtx;
+    const PW = cosmeticPreviewCanvas.width;  // 460
+    const PH = cosmeticPreviewCanvas.height; // 156
+
+    const prevSkin = Sprites.COSMETIC.skin;
+    const prevStage = Sprites.COSMETIC.stage;
+    Sprites.setCosmetics({ skin: previewState.skin, stage: previewState.stage });
+
+    pctx.clearRect(0, 0, PW, PH);
+    pctx.save();
+    // Draw the real street/Neon Tokyo world scaled nicely into the 460x156 preview viewport
+    const scaleY = PH / 290;
+    pctx.scale(scaleY, scaleY);
+    const vW = PW / scaleY;
+    Sprites.drawStreetBackground(pctx, animClock * 85, vW, 290, 0);
+
+    // Sample pink musical note platform + spinning coin
+    const platX = 520;
+    const platY = 174;
+    Sprites.drawNotePlatform(pctx, platX, platY, 72, 16, false, 0, 'E5', Math.abs(Math.sin(animClock * 4)), true);
+    Sprites.drawCoin(pctx, platX + 36, platY - 22, animClock);
+
+    // Draw all 4 characters running & hopping with previewed skin + live trails + optional Shield/Magnet FX!
+    const order = ['NOVA', 'LUNA', 'KAI', 'ZARA'];
+    const rainbow = ['#ff3ea8', '#5ceeff', '#3ce88b', '#ffd24c', '#c678ff'];
+    order.forEach((name, idx) => {
+      const cx = 115 + idx * 110;
+      const hop = Math.max(0, Math.sin(animClock * 5.2 + idx * 1.15)) * 34;
+      const fy = 234 - hop;
+
+      // Trail preview for Cyber Neon or Gold Crown
+      if (previewState.skin === 'skin-cyber') {
+        for (let k = 1; k <= 5; k++) {
+          pctx.fillStyle = rainbow[(Math.floor(animClock * 12) + k + idx) % rainbow.length];
+          pctx.globalAlpha = 0.85 - k * 0.14;
+          pctx.fillRect(Math.round(cx - 12 - k * 8), Math.round(fy - 18 + Math.sin(animClock * 10 + k) * 4), 5, 5);
+        }
+        pctx.globalAlpha = 1;
+      } else if (previewState.skin === 'skin-gold') {
+        for (let k = 1; k <= 4; k++) {
+          pctx.fillStyle = k % 2 === 0 ? '#ffd24c' : '#fff7cc';
+          pctx.globalAlpha = 0.9 - k * 0.18;
+          pctx.fillRect(Math.round(cx - 8 - k * 8), Math.round(fy - 26 + ((k * 7) % 14)), 4, 4);
+        }
+        pctx.globalAlpha = 1;
+      }
+
+      pctx.fillStyle = 'rgba(0,0,0,0.28)';
+      pctx.fillRect(cx - 10, 232, 20, 4);
+      Sprites.drawMember(pctx, name, cx, fy, animClock + idx * 0.15, hop > 4, true, false);
+      if (idx === 0 && (previewState.shield || previewState.magnet)) {
+        Sprites.drawPowerupAura(pctx, cx, fy, animClock, previewState.shield ? 3 : 0, previewState.magnet);
+      }
+    });
+
+    pctx.restore();
+    Sprites.setCosmetics({ skin: prevSkin, stage: prevStage });
+  }
+
+  function applyLanguage() {
+    const lang = I18n.getLang();
+    if (btnLang) btnLang.textContent = lang === 'tr' ? '🌐 TR' : '🌐 EN';
+    if (btnMultiplayer) btnMultiplayer.textContent = I18n.t('btnMultiplayer');
+    if (btnShop) btnShop.textContent = I18n.t('btnShop');
+    if (btnRestart) btnRestart.textContent = I18n.t('btnRestart');
+    if (btnSettings) btnSettings.textContent = I18n.t('btnSettings');
+    if (btnPause) btnPause.textContent = state === 'paused' ? I18n.t('btnResume') : I18n.t('btnPause');
+    if (btnMute) btnMute.textContent = audio.muted ? I18n.t('btnMuteOff') : I18n.t('btnMuteOn');
+    if (btnOverlayShop) btnOverlayShop.textContent = I18n.t('btnOverlayShop');
+    if (btnPlay) btnPlay.textContent = I18n.t('btnPlay');
+    if (btnOverlayMultiplayer) btnOverlayMultiplayer.textContent = I18n.t('btnOverlayMultiplayer');
+    if (btnPlayIntro) btnPlayIntro.textContent = I18n.t('btnPlayIntro');
+    if (btnJumpSection) btnJumpSection.textContent = I18n.t('btnJumpSection');
+    if (btnTouchJump) btnTouchJump.textContent = I18n.t('touchJump');
+    if (btnTouchDrop) btnTouchDrop.textContent = I18n.t('touchDrop');
+    if (btnP1Jump) btnP1Jump.textContent = I18n.t('touchP1Jump');
+    if (btnP2Jump) btnP2Jump.textContent = I18n.t('touchP2Jump');
+    if (btnRemoveAdsBanner) btnRemoveAdsBanner.textContent = I18n.t('btnRemoveAds');
+
+    const kicker = document.querySelector('.overlay-kicker');
+    if (kicker) kicker.textContent = I18n.t('brandKicker');
+    const sub = document.querySelector('.overlay-sub');
+    if (sub) sub.innerHTML = I18n.t('overlaySub');
+    const adCopy = document.querySelector('.ad-copy');
+    if (adCopy) adCopy.textContent = I18n.t('adCopy');
+    const footer = document.querySelector('.arcade-footer');
+    if (footer) footer.textContent = I18n.t('footerText');
+    const deckLbl = document.querySelector('.deck-label[for="sectionSelect"]');
+    if (deckLbl) deckLbl.textContent = I18n.t('deckStage');
+
+    document.querySelectorAll('.mode-btn').forEach((b) => {
+      if (b.dataset.mode === 'rhythm') b.textContent = I18n.t('modeRhythm');
+      else if (b.dataset.mode === 'arcade') b.textContent = I18n.t('modeArcade');
+      else if (b.dataset.mode === 'autoplay') b.textContent = I18n.t('modeAuto');
+    });
+
+    const shopTitle = document.getElementById('shopTitle');
+    if (shopTitle) shopTitle.textContent = I18n.t('shopTitle');
+    const balLbl = document.getElementById('shopBalanceLabel');
+    if (balLbl) balLbl.textContent = I18n.t('shopBalance');
+    document.querySelectorAll('.i18n-pts').forEach((el) => { el.textContent = I18n.t('walletPoints'); });
+
+    document.querySelectorAll('.shop-tab').forEach((b) => {
+      const m = { tracks: 'shopTabTracks', cosmetics: 'shopTabCosmetics', boosters: 'shopTabBoosters', packs: 'shopTabPacks', studio: 'shopTabStudio' };
+      if (m[b.dataset.tab]) b.textContent = I18n.t(m[b.dataset.tab]);
+    });
+
+    if (previewHeaderLabel) previewHeaderLabel.textContent = I18n.t('previewHeader');
+    if (btnPreviewShield) btnPreviewShield.textContent = I18n.t('previewTryShield');
+    if (btnPreviewMagnet) btnPreviewMagnet.textContent = I18n.t('previewTryMagnet');
+    if (btnStudioUpload) btnStudioUpload.textContent = I18n.t('studioUploadBtn');
+    if (btnStudioWatchAd) btnStudioWatchAd.textContent = I18n.t('studioWatchAdBtn');
+    if (btnStudioBuyDjPass) btnStudioBuyDjPass.textContent = I18n.t('studioBuyDjBtn');
+
+    const studioDesc = document.querySelector('#shopPanelStudio .studio-desc');
+    if (studioDesc) studioDesc.innerHTML = I18n.t('studioDesc');
+    const checkoutTitle = document.getElementById('checkoutTitle');
+    if (checkoutTitle) checkoutTitle.textContent = I18n.t('checkoutTitle');
+    if (btnCheckoutCancel) btnCheckoutCancel.textContent = I18n.t('checkoutCancel');
+    const helpTitle = document.getElementById('helpTitle');
+    if (helpTitle) helpTitle.textContent = I18n.t('helpTitle');
+    const settingsTitle = document.getElementById('settingsTitle');
+    if (settingsTitle) settingsTitle.textContent = I18n.t('settingsTitle');
+    const mpTitle = document.getElementById('mpTitle');
+    if (mpTitle) mpTitle.textContent = I18n.t('mpTitle');
+    const acctTitle = document.getElementById('accountTitle');
+    if (acctTitle) acctTitle.textContent = I18n.t('accountTitle');
+    if (btnMpCreateRoom) btnMpCreateRoom.textContent = I18n.t('mpCreateBtn');
+    if (btnMpCopyLink) btnMpCopyLink.textContent = I18n.t('mpCopyLink');
+    if (btnMpWhatsApp) btnMpWhatsApp.textContent = I18n.t('mpWhatsApp');
+    if (btnMpLeave) btnMpLeave.textContent = I18n.t('mpLeave');
+    if (btnStartLocal2P) btnStartLocal2P.textContent = I18n.t('mpStart2P');
+    if (btnCopySyncCode) btnCopySyncCode.textContent = I18n.t('btnCopySync');
+    if (btnLogout) btnLogout.textContent = I18n.t('btnLogout');
+
+    document.querySelectorAll('.mp-tab').forEach((b) => {
+      if (b.dataset.mpTab === 'online') b.textContent = I18n.t('mpTabOnline');
+      else if (b.dataset.mpTab === 'local2p') b.textContent = I18n.t('mpTabLocal2P');
+    });
+    document.querySelectorAll('.account-tab').forEach((b) => {
+      if (b.dataset.authTab === 'login') b.textContent = I18n.t('tabLogin');
+      else if (b.dataset.authTab === 'register') b.textContent = I18n.t('tabRegister');
+      else if (b.dataset.authTab === 'restore') b.textContent = I18n.t('tabRestore');
+    });
+
+    updatePreviewCaption();
+    renderWalletUI();
+    if (shopDialog.open) renderShop();
+  }
 
   // Fallback for <dialog closedby="any">
   if (!('closedBy' in HTMLDialogElement.prototype)) {
@@ -407,7 +585,7 @@
     // Sync Account Header Button & Profile UI
     const user = store.getCurrentUser();
     if (btnAccount) {
-      btnAccount.textContent = user ? `👤 @${user.username}` : '👤 GİRİŞ YAP';
+      btnAccount.textContent = user ? `👤 @${user.username}` : I18n.t('btnAccountGuest');
       btnAccount.className = user ? 'px-btn px-btn--pink' : 'px-btn px-btn--gold';
     }
     if (accountDialog && accountDialog.open) {
@@ -427,24 +605,22 @@
     const lim = store.getDailyMp3Limit();
     if (btnOverlayUpload) {
       btnOverlayUpload.textContent = isUnlimited
-        ? '♫ KENDİ ŞARKINI SEÇ (∞ SINIRSIZ DJ)'
-        : (rem > 0
-          ? `♫ KENDİ ŞARKINI SEÇ (${rem}/${lim} ÜCRETSİZ)`
-          : '♫ KENDİ ŞARKINI SEÇ (0 HAK · REKLAM / DJ PASS)');
+        ? I18n.t('mp3Unlimited')
+        : (rem > 0 ? I18n.t('mp3Remaining', rem, lim) : I18n.t('mp3Zero'));
     }
     if (studioQuotaText) {
       studioQuotaText.innerHTML = isUnlimited
-        ? '<strong>∞ SINIRSIZ DJ PASS AKTİF!</strong> İstediğin kadar MP3/WAV oynayabilirsin.'
-        : `Bugün kalan ücretsiz MP3 hakkın: <strong>${rem} / ${lim}</strong>`;
+        ? I18n.t('studioQuotaUnlimited')
+        : I18n.t('studioQuotaLeft', rem, lim);
     }
     if (btnStudioBuyDjPass) btnStudioBuyDjPass.hidden = isUnlimited;
     if (btnStudioWatchAd) btnStudioWatchAd.hidden = isUnlimited;
 
     // Sync Booster Loadout Pills (show 🔒 when 0 so clicking clearly leads to purchase!)
     const boosterLabels = {
-      shield: '🛡️ KALKAN',
-      magnet: '🧲 MIKNATIS',
-      double: '⚡ 2x PUAN',
+      shield: I18n.t('boosterShield'),
+      magnet: I18n.t('boosterMagnet'),
+      double: I18n.t('boosterDouble'),
     };
     document.querySelectorAll('.booster-toggle').forEach((btn) => {
       const k = btn.dataset.booster;
@@ -554,34 +730,38 @@
       shopPanelTracks.appendChild(card);
     }
 
-    // 2. Render Cosmetics (Skins & Stages)
+    // 2. Render Cosmetics (Skins & Stages) WITH LIVE TRY-ON PREVIEW BUTTON!
     if (shopPanelCosmetics) {
       shopPanelCosmetics.innerHTML = '';
+      updatePreviewCaption();
       for (const item of Tracks.COSMETICS) {
         const unlocked = store.isCosmeticUnlocked(item.id);
         const equipped = item.slot === 'skin'
           ? store.getEquippedSkin() === item.id
           : store.getEquippedStage() === item.id;
+        const isPreviewing = item.slot === 'skin'
+          ? previewState.skin === item.id
+          : previewState.stage === item.id;
         const pct = item.pricePoints > 0 ? Math.min(100, Math.round((pts / item.pricePoints) * 100)) : 100;
         const missing = Math.max(0, item.pricePoints - pts);
 
         const card = document.createElement('article');
-        card.className = `track-card${equipped ? ' track-card--active' : ''}`;
+        card.className = `track-card${equipped || isPreviewing ? ' track-card--active' : ''}`;
         card.style.setProperty('--card-accent', item.accent);
         card.innerHTML = `
           <div class="track-card-top">
             <div>
               <h2 class="track-card-title">${item.title}</h2>
-              <p class="track-card-sub">${item.slot === 'skin' ? 'Karakter Kostümü & Zıplama İzi' : 'Oyun Sahnesi Teması'}</p>
+              <p class="track-card-sub">${item.slot === 'skin' ? I18n.t('slotSkin') : I18n.t('slotStage')}</p>
             </div>
-            <span class="track-badge">${equipped ? 'KUŞANILDI' : item.badge}</span>
+            <span class="track-badge">${equipped ? I18n.t('badgeEquipped') : item.badge}</span>
           </div>
           <div>
             <p class="track-card-desc">${item.description}</p>
             ${!unlocked ? `
               <div class="unlock-progress">
                 <div class="unlock-progress-label">
-                  <span>${formatNum(pts)} / ${formatNum(item.pricePoints)} PUAN</span>
+                  <span>${formatNum(pts)} / ${formatNum(item.pricePoints)} ${I18n.t('walletPoints')}</span>
                   <strong>%${pct}</strong>
                 </div>
                 <div class="unlock-bar"><div class="unlock-bar-fill" style="inline-size:${pct}%"></div></div>
@@ -591,14 +771,32 @@
           <div class="track-card-actions"></div>
         `;
         const actions = card.querySelector('.track-card-actions');
+
+        // Live Try-On Preview Button on EVERY cosmetic (even locked ones!)
+        const prevBtn = document.createElement('button');
+        prevBtn.type = 'button';
+        prevBtn.className = isPreviewing ? 'px-btn px-btn--cyan' : 'px-btn';
+        prevBtn.textContent = isPreviewing ? I18n.t('btnPreviewing') : I18n.t('btnPreview');
+        prevBtn.addEventListener('click', () => {
+          if (item.slot === 'skin') previewState.skin = item.id;
+          else previewState.stage = item.id;
+          audio.sfxSwap();
+          updatePreviewCaption();
+          renderShop();
+          if (cosmeticPreviewCanvas) cosmeticPreviewCanvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+        actions.appendChild(prevBtn);
+
         if (unlocked) {
           const eqBtn = document.createElement('button');
           eqBtn.type = 'button';
           eqBtn.className = equipped ? 'px-btn px-btn--gold' : 'px-btn px-btn--pink';
           eqBtn.disabled = equipped;
-          eqBtn.textContent = equipped ? '✓ AKTİF' : '✦ KUŞAN / UYGULA';
+          eqBtn.textContent = equipped ? I18n.t('btnEquipped') : I18n.t('btnEquip');
           eqBtn.addEventListener('click', () => {
             store.equipCosmetic(item.id);
+            if (item.slot === 'skin') previewState.skin = item.id;
+            else previewState.stage = item.id;
             audio.sfxSwap();
             showShopToast(`✦ ${item.title} aktif edildi!`);
             renderShop();
@@ -609,7 +807,7 @@
           const pBtn = document.createElement('button');
           pBtn.type = 'button';
           pBtn.className = canAfford ? 'px-btn px-btn--gold' : 'px-btn';
-          pBtn.textContent = canAfford ? `★ ${formatNum(item.pricePoints)} PUANLA AÇ` : `🔒 ${formatNum(missing)} EKSİK`;
+          pBtn.textContent = canAfford ? I18n.t('btnUnlockPoints', formatNum(item.pricePoints)) : I18n.t('btnMissingPoints', formatNum(missing));
           pBtn.addEventListener('click', () => {
             const r = store.buyCosmeticWithPoints(item.id);
             if (r.ok) { audio.sfxUnlock(); showShopToast(`✓ ${r.message}`); renderShop(); }
@@ -618,7 +816,7 @@
           const sBtn = document.createElement('button');
           sBtn.type = 'button';
           sBtn.className = 'px-btn px-btn--pink';
-          sBtn.textContent = `💳 STRIPE (${formatTRY(item.priceTRY)})`;
+          sBtn.textContent = I18n.t('btnStripeBuy', formatTRY(item.priceTRY));
           sBtn.addEventListener('click', () => openCheckout(item));
           actions.append(pBtn, sBtn);
         }
@@ -713,6 +911,8 @@
 
   function openShop(tabName = 'tracks') {
     if (state === 'playing') togglePause();
+    previewState.skin = store.getEquippedSkin();
+    previewState.stage = store.getEquippedStage();
     switchShopTab(tabName);
     renderShop();
     if (!shopDialog.open) shopDialog.showModal();
@@ -723,7 +923,7 @@
       btn.setAttribute('aria-selected', String(btn.dataset.tab === tabName));
     });
     shopPanelTracks.hidden = tabName !== 'tracks';
-    if (shopPanelCosmetics) shopPanelCosmetics.hidden = tabName !== 'cosmetics';
+    if (shopPanelCosmeticsWrap) shopPanelCosmeticsWrap.hidden = tabName !== 'cosmetics';
     if (shopPanelBoosters) shopPanelBoosters.hidden = tabName !== 'boosters';
     shopPanelPacks.hidden = tabName !== 'packs';
     shopPanelStudio.hidden = tabName !== 'studio';
@@ -2279,6 +2479,7 @@
     lastFrameMs = nowMs;
     update(dt);
     render();
+    renderCosmeticPreview();
     requestAnimationFrame(loop);
   }
 
@@ -2292,6 +2493,27 @@
   document.querySelectorAll('.shop-tab').forEach((btn) => {
     btn.addEventListener('click', () => switchShopTab(btn.dataset.tab));
   });
+
+  if (btnLang) {
+    btnLang.addEventListener('click', () => {
+      I18n.toggleLang();
+      applyLanguage();
+    });
+  }
+
+  if (btnPreviewShield) {
+    btnPreviewShield.addEventListener('click', () => {
+      previewState.shield = !previewState.shield;
+      btnPreviewShield.setAttribute('aria-pressed', String(previewState.shield));
+    });
+  }
+
+  if (btnPreviewMagnet) {
+    btnPreviewMagnet.addEventListener('click', () => {
+      previewState.magnet = !previewState.magnet;
+      btnPreviewMagnet.setAttribute('aria-pressed', String(previewState.magnet));
+    });
+  }
 
   btnShop.addEventListener('click', () => openShop('tracks'));
   btnOverlayShop.addEventListener('click', () => openShop('tracks'));
@@ -2736,6 +2958,7 @@
 
   activeTrack = Tracks.getTrackById(store.getSelectedTrackId());
   loadTrack(activeTrack);
+  applyLanguage();
   renderWalletUI();
   resetRun(getDefaultPlayBeat());
 

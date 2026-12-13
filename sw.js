@@ -1,8 +1,9 @@
-const CACHE_NAME = 'pixel-beat-jump-v8';
+const CACHE_NAME = 'pixel-beat-jump-v9';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './i18n.js',
   './tracks.js',
   './store.js',
   './ads.js',

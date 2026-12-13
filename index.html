@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
   <header class="arcade-header">
@@ -36,7 +36,8 @@
     <div class="header-actions" role="toolbar" aria-label="Oyun kontrolleri">
       <button type="button" id="btnMultiplayer" class="px-btn px-btn--cyan">👥 ARKADAŞLA OYNA</button>
       <button type="button" id="btnAccount" class="px-btn px-btn--gold">👤 GİRİŞ YAP</button>
-      <button type="button" id="btnShop" class="px-btn px-btn--pink">♫ MÜZİK MAĞAZASI</button>
+      <button type="button" id="btnShop" class="px-btn px-btn--pink">🛒 MAĞAZA</button>
+      <button type="button" id="btnLang" class="px-btn" aria-label="Dil değiştir / Switch language">🌐 TR</button>
       <button type="button" id="btnInstallApp" class="px-btn">📲 TELEFONA EKLE</button>
       <button type="button" id="btnPause" class="px-btn" disabled>DURAKLAT</button>
       <button type="button" id="btnRestart" class="px-btn">YENİDEN</button>
@@ -192,14 +193,14 @@
   <dialog id="shopDialog" class="arcade-dialog arcade-dialog--wide" closedby="any" aria-labelledby="shopTitle">
     <div class="dialog-inner">
       <div class="dialog-head">
-        <h1 id="shopTitle">♫ MÜZİK MAĞAZASI &amp; STRIPE STORE</h1>
+        <h1 id="shopTitle">🛒 MAĞAZA</h1>
         <form method="dialog">
           <button type="submit" class="px-btn" value="close" aria-label="Mağazayı kapat">X</button>
         </form>
       </div>
 
       <div class="shop-balance-bar">
-        <span>BAKİYEN: <strong id="shopPointsVal">0</strong> PUAN · <strong id="shopGoldVal">0</strong> GOLD</span>
+        <span><span id="shopBalanceLabel">BAKİYEN:</span> <strong id="shopPointsVal">0</strong> <span class="i18n-pts">PUAN</span> · <strong id="shopGoldVal">0</strong> GOLD</span>
         <span class="shop-status-msg" id="shopToast" aria-live="polite"></span>
       </div>
 
@@ -222,7 +223,20 @@
       </div>
 
       <div id="shopPanelTracks" class="shop-grid" role="tabpanel"></div>
-      <div id="shopPanelCosmetics" class="shop-grid" role="tabpanel" hidden></div>
+      <div id="shopPanelCosmeticsWrap" class="cosmetics-wrap" role="tabpanel" hidden>
+        <div class="preview-stage-card">
+          <div class="preview-stage-head">
+            <span id="previewHeaderLabel">👁️ CANLI GÖRÜNÜM ÖNİZLEMESİ (ALINCA OYUNDA BÖYLE GÖRÜNÜR!)</span>
+            <div class="preview-fx-pills">
+              <button type="button" id="btnPreviewShield" class="px-btn px-btn--mini" aria-pressed="false">🛡️ Kalkanı Dene</button>
+              <button type="button" id="btnPreviewMagnet" class="px-btn px-btn--mini" aria-pressed="false">🧲 Mıknatısı Dene</button>
+            </div>
+          </div>
+          <canvas id="cosmeticPreviewCanvas" width="460" height="156" aria-label="Kostüm ve sahne canlı önizlemesi"></canvas>
+          <p id="previewCaption" class="preview-caption">ÖNİZLEME: KLASİK ARCADE · KLASİK SOKAK</p>
+        </div>
+        <div id="shopPanelCosmetics" class="shop-grid"></div>
+      </div>
       <div id="shopPanelBoosters" class="shop-grid" role="tabpanel" hidden></div>
       <div id="shopPanelPacks" class="shop-grid" role="tabpanel" hidden></div>
 
@@ -669,13 +683,14 @@
   </dialog>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
-  <script src="tracks.js?v=8"></script>
-  <script src="store.js?v=8"></script>
-  <script src="ads.js?v=8"></script>
-  <script src="multiplayer.js?v=8"></script>
-  <script src="audio.js?v=8"></script>
-  <script src="sprites.js?v=8"></script>
-  <script src="game.js?v=8"></script>
-  <script src="pwa.js?v=8"></script>
+  <script src="i18n.js?v=9"></script>
+  <script src="tracks.js?v=9"></script>
+  <script src="store.js?v=9"></script>
+  <script src="ads.js?v=9"></script>
+  <script src="multiplayer.js?v=9"></script>
+  <script src="audio.js?v=9"></script>
+  <script src="sprites.js?v=9"></script>
+  <script src="game.js?v=9"></script>
+  <script src="pwa.js?v=9"></script>
 </body>
 </html>
