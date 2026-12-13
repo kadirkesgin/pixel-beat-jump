@@ -1,4 +1,4 @@
-// PIXEL BEAT JUMP (BiBLoX Arcade) - Full Rich 8-Bit Rhythm Platformer Engine + Real Stripe Store
+// PIXEL BEAT JUMP (BiBLoX Arcade) - Full Rich 8-Bit Rhythm Platformer Engine + In-Game Store
 (() => {
   const I18n = window.PBI18n;
   const Tracks = window.PB_TRACKS;
@@ -104,7 +104,6 @@
   const btnCopySyncCode = document.getElementById('btnCopySyncCode');
   const btnLogout = document.getElementById('btnLogout');
   const profileSyncMsg = document.getElementById('profileSyncMsg');
-  const checkoutAccountNote = document.getElementById('checkoutAccountNote');
 
   const btnLang = document.getElementById('btnLang');
   const btnShop = document.getElementById('btnShop');
@@ -164,13 +163,6 @@
   const studioStatus = document.getElementById('studioStatus');
   const overlayUploadStatus = document.getElementById('overlayUploadStatus');
 
-  const checkoutDialog = document.getElementById('checkoutDialog');
-  const checkoutBadge = document.getElementById('checkoutBadge');
-  const checkoutItemTitle = document.getElementById('checkoutItemTitle');
-  const checkoutItemDesc = document.getElementById('checkoutItemDesc');
-  const checkoutPrice = document.getElementById('checkoutPrice');
-  const btnCheckoutCancel = document.getElementById('btnCheckoutCancel');
-  const btnCheckoutConfirm = document.getElementById('btnCheckoutConfirm');
 
   const helpDialog = document.getElementById('helpDialog');
   const settingsDialog = document.getElementById('settingsDialog');
@@ -320,9 +312,6 @@
 
     const studioDesc = document.querySelector('#shopPanelStudio .studio-desc');
     if (studioDesc) studioDesc.innerHTML = I18n.t('studioDesc');
-    const checkoutTitle = document.getElementById('checkoutTitle');
-    if (checkoutTitle) checkoutTitle.textContent = I18n.t('checkoutTitle');
-    if (btnCheckoutCancel) btnCheckoutCancel.textContent = I18n.t('checkoutCancel');
     const helpTitle = document.getElementById('helpTitle');
     if (helpTitle) helpTitle.textContent = I18n.t('helpTitle');
     const settingsTitle = document.getElementById('settingsTitle');
@@ -374,7 +363,6 @@
   let state = 'menu';      // 'menu' | 'playing' | 'paused' | 'ended'
   let cameraFxEnabled = !prefersReducedMotion;
   let jumpGuideEnabled = true;
-  let pendingCheckoutItem = null;
 
   let songTime = 0;
   let currentBeat = 0;
@@ -564,7 +552,7 @@
     populateSectionSelect();
   }
 
-  // --- Persistent Wallet & Stripe Music Store UI ---
+  // --- Persistent Wallet & Music Store UI ---
   function showShopToast(msg) {
     shopToast.textContent = msg;
     clearTimeout(showShopToast._timer);
@@ -722,23 +710,9 @@
         const buyBtn = document.createElement('button');
         buyBtn.type = 'button';
         buyBtn.className = 'px-btn px-btn--pink';
-        const paddleLive = track.id === 'neon-rush' && paddleConfig?.mode === 'live';
-        buyBtn.textContent = paddleLive
-          ? `💳 PADDLE (${formatTRY(track.priceTRY)})`
-          : `💳 STRIPE (${formatTRY(track.priceTRY)})`;
-        buyBtn.addEventListener('click', () => {
-          if (paddleLive) void openPaddleCheckout(buyBtn);
-          else openCheckout(track);
-        });
+        buyBtn.textContent = paddleBuyLabel(track);
+        buyBtn.addEventListener('click', () => openCheckout(track));
         actions.appendChild(buyBtn);
-        if (track.id === 'neon-rush' && paddleConfig?.mode === 'sandbox') {
-          const paddleButton = document.createElement('button');
-          paddleButton.type = 'button';
-          paddleButton.className = 'px-btn px-btn--pink';
-          paddleButton.textContent = 'PADDLE · TEST';
-          paddleButton.addEventListener('click', () => void openPaddleCheckout(paddleButton));
-          actions.appendChild(paddleButton);
-        }
       }
 
       shopPanelTracks.appendChild(card);
@@ -830,7 +804,7 @@
           const sBtn = document.createElement('button');
           sBtn.type = 'button';
           sBtn.className = 'px-btn px-btn--pink';
-          sBtn.textContent = I18n.t('btnStripeBuy', formatTRY(item.priceTRY));
+          sBtn.textContent = paddleBuyLabel(item);
           sBtn.addEventListener('click', () => openCheckout(item));
           actions.append(pBtn, sBtn);
         }
@@ -838,7 +812,7 @@
       }
     }
 
-    // 3. Render Power-Up Boosters + Stripe Mega Pack
+    // 3. Render Power-Up Boosters + Mega Pack
     if (shopPanelBoosters) {
       shopPanelBoosters.innerHTML = '';
       const megaPack = Tracks.SHOP_PACKS.find((p) => p.id === 'booster-pack');
@@ -857,7 +831,7 @@
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'px-btn px-btn--pink';
-        b.textContent = `💳 STRIPE İLE 15x AL (${formatTRY(megaPack.priceTRY)})`;
+        b.textContent = paddleBuyLabel(megaPack);
         b.addEventListener('click', () => openCheckout(megaPack));
         mCard.querySelector('.track-card-actions').appendChild(b);
         shopPanelBoosters.appendChild(mCard);
@@ -914,7 +888,7 @@
       btn.type = 'button';
       btn.className = owned ? 'px-btn px-btn--gold' : 'px-btn px-btn--pink';
       btn.disabled = owned;
-      btn.textContent = owned ? '✓ AKTİF' : `💳 STRIPE İLE AL (${formatTRY(pack.priceTRY)})`;
+      btn.textContent = owned ? '✓ AKTİF' : paddleBuyLabel(pack);
       if (!owned) {
         btn.addEventListener('click', () => openCheckout(pack));
       }
@@ -943,11 +917,42 @@
     shopPanelStudio.hidden = tabName !== 'studio';
   }
 
-  function paddlePendingKey() {
-    return `pb-paddle-${paddleConfig.mode}-pending`;
-  }
   let paddleConfig;
   let paddleLoading;
+  let paddleOpening = false;
+
+  function paddleBuyLabel(item) {
+    return `💳 PADDLE (${formatTRY(item.priceTRY)})`;
+  }
+
+  function paddleUsername() {
+    return store.getCurrentUser()?.username || null;
+  }
+
+  function paddlePendingKey(itemId, username) {
+    return `pb-paddle-${paddleConfig.mode}-pending:${JSON.stringify([username, itemId])}`;
+  }
+
+  function migratePaddlePendingPurchase() {
+    const oldKey = `pb-paddle-${paddleConfig.mode}-pending`;
+    const previous = JSON.parse(localStorage.getItem(oldKey));
+    if (!previous) return;
+    const itemId = 'neon-rush';
+    const key = paddlePendingKey(itemId, previous.username ?? null);
+    if (!localStorage.getItem(key)) {
+      localStorage.setItem(key, JSON.stringify({ ...previous, itemId }));
+    }
+    localStorage.removeItem(oldKey);
+  }
+
+  function pendingPaddlePurchases() {
+    const username = paddleUsername();
+    return paddleConfig.items.flatMap(itemId => {
+      const key = paddlePendingKey(itemId, username);
+      const purchase = JSON.parse(localStorage.getItem(key));
+      return purchase ? [[key, purchase]] : [];
+    });
+  }
 
   async function paddleRequest(action, data) {
     const response = await fetch(`/api/paddle/${action}`, {
@@ -975,7 +980,9 @@
           window.Paddle.Initialize({
             token: paddleConfig.token,
             eventCallback(event) {
-              if (event.name === 'checkout.completed') void verifyPaddlePurchase(6);
+              if (event.name === 'checkout.completed') {
+                void reconcilePaddlePurchases(event.data?.transaction_id);
+              }
             },
           });
           resolve(window.Paddle);
@@ -990,57 +997,80 @@
     return paddleLoading;
   }
 
-  async function verifyPaddlePurchase(attempts = 1) {
-    let purchase;
-    try {
-      purchase = JSON.parse(localStorage.getItem(paddlePendingKey()));
-      if (!purchase || purchase.username !== (store.getCurrentUser()?.username || null)) return;
-      for (let attempt = 0; attempt < attempts; attempt++) {
-        const result = await paddleRequest('verify', purchase);
-        if (result.paid && result.itemId === 'neon-rush') {
-          if (localStorage.getItem(paddlePendingKey()) !== JSON.stringify(purchase) ||
-              purchase.username !== (store.getCurrentUser()?.username || null)) return;
-          const granted = store.fulfillPaidItem(result.itemId, purchase.transactionId);
-          if (!granted.ok && !granted.duplicate) throw new Error('Purchase could not be saved');
-          localStorage.removeItem(paddlePendingKey());
+  async function verifyPaddlePurchase(key, purchase, attempts = 1) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const result = await paddleRequest('verify', purchase);
+      if (result.itemId !== purchase.itemId) throw new Error('Unexpected Paddle product');
+      if (result.paid || result.canceled) {
+        const settle = () => {
+          if (localStorage.getItem(key) !== JSON.stringify(purchase) ||
+              purchase.username !== paddleUsername()) return;
+          if (result.paid) {
+            const granted = store.fulfillPaidItem(purchase.itemId, purchase.transactionId, { refresh: true });
+            if (!granted.ok && !granted.duplicate) throw new Error('Purchase could not be saved');
+            showPaymentBanner(granted.message);
+          }
+          localStorage.removeItem(key);
           renderShop();
-          showPaymentBanner(granted.message);
-          return;
-        }
-        if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 1500));
+        };
+        if (navigator.locks) await navigator.locks.request('pb-paddle-settle', settle);
+        else settle();
+        return result.paid ? 'paid' : 'canceled';
       }
-    } catch {
-      if (attempts === 1) return;
+      if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 1500));
     }
-    if (attempts > 1) showPaymentBanner('Ödeme henüz doğrulanamadı. Oyunu yenileyerek tekrar kontrol edebilirsin.');
+    return 'pending';
   }
 
-  async function openPaddleCheckout(button) {
-    button.disabled = true;
+  async function reconcilePaddlePurchases(transactionId) {
+    try {
+      for (const [key, purchase] of pendingPaddlePurchases()) {
+        if (transactionId && transactionId !== purchase.transactionId) continue;
+        const status = await verifyPaddlePurchase(key, purchase, transactionId ? 8 : 1);
+        if (transactionId && status === 'pending') {
+          showPaymentBanner('Ödeme henüz doğrulanamadı. Oyunu yenileyerek tekrar kontrol edebilirsin.');
+        }
+      }
+    } catch {
+      if (transactionId) showPaymentBanner('Ödeme henüz doğrulanamadı. Oyunu yenileyerek tekrar kontrol edebilirsin.');
+    }
+  }
+
+  async function openCheckout(item) {
+    if (paddleOpening) return;
+    if (!paddleConfig?.items.includes(item.id)) {
+      showPaymentBanner('Bu ürün için ödeme şu anda kullanılamıyor.');
+      return;
+    }
+    paddleOpening = true;
     try {
       const paddle = await loadPaddleCheckout();
-      const username = store.getCurrentUser()?.username || null;
-      let purchase = JSON.parse(localStorage.getItem(paddlePendingKey()));
-      if (purchase && purchase.username !== username) {
-        showShopToast('Bekleyen ödeme için önce önceki oyuncu profiline dön.');
-        return;
-      }
-      if (!purchase) {
+      const username = paddleUsername();
+      const key = paddlePendingKey(item.id, username);
+      const getPurchase = async () => {
+        let purchase = JSON.parse(localStorage.getItem(key));
+        if (purchase) {
+          const status = await verifyPaddlePurchase(key, purchase);
+          if (status === 'paid') return null;
+          if (status === 'pending') return purchase;
+        }
         const claim = Array.from(crypto.getRandomValues(new Uint8Array(32)),
           byte => byte.toString(16).padStart(2, '0')).join('');
-        const { transactionId } = await paddleRequest('start', { claim });
-        purchase = { transactionId, claim, username };
-        localStorage.setItem(paddlePendingKey(), JSON.stringify(purchase));
-      } else {
-        await verifyPaddlePurchase();
-        if (!localStorage.getItem(paddlePendingKey())) return;
-      }
+        const { transactionId } = await paddleRequest('start', { itemId: item.id, claim });
+        purchase = { transactionId, claim, username, itemId: item.id };
+        localStorage.setItem(key, JSON.stringify(purchase));
+        return purchase;
+      };
+      const purchase = navigator.locks
+        ? await navigator.locks.request(key, getPurchase)
+        : await getPurchase();
+      if (!purchase || username !== paddleUsername()) return;
       if (shopDialog.open) shopDialog.close();
       paddle.Checkout.open({ transactionId: purchase.transactionId });
     } catch {
       showPaymentBanner('Paddle ödeme penceresi açılamadı.');
     } finally {
-      button.disabled = false;
+      paddleOpening = false;
     }
   }
 
@@ -1049,47 +1079,16 @@
     fetch('/api/paddle/config', { cache: 'no-store' })
       .then(response => response.json())
       .then(config => {
-        if (!config.enabled) return;
+        if (!config.enabled || !Array.isArray(config.items)) return;
         paddleConfig = config;
-        if (shopDialog.open) renderShop();
-        return verifyPaddlePurchase();
+        migratePaddlePendingPurchase();
+        return reconcilePaddlePurchases();
       })
       .catch(() => {});
+    window.addEventListener('focus', () => {
+      if (paddleConfig) void reconcilePaddlePurchases();
+    });
   }
-
-  function openCheckout(item) {
-    pendingCheckoutItem = item;
-    const info = store.getCheckoutInfo(item);
-    const providerName = info ? info.label : 'GÜVENLİ ÖDEME';
-    checkoutBadge.textContent = `BiBLoX · POWERED BY ${providerName}`;
-    checkoutItemTitle.textContent = item.title;
-    checkoutItemDesc.textContent = item.description || '';
-    checkoutPrice.textContent = formatTRY(item.priceTRY);
-    if (checkoutAccountNote) {
-      const u = store.getCurrentUser();
-      checkoutAccountNote.textContent = u
-        ? `✓ Ürün @${u.username} hesabına tanımlanacaktır.`
-        : 'İpucu: Ödeme sonrası ürünlerini başka cihazlara aktarmak için üstten Hesap oluşturabilirsin.';
-    }
-    btnCheckoutConfirm.disabled = false;
-    btnCheckoutConfirm.textContent = `💳 ${providerName} İLE ÖDE (${formatTRY(item.priceTRY)})`;
-    if (!checkoutDialog.open) checkoutDialog.showModal();
-  }
-
-  btnCheckoutCancel.addEventListener('click', () => {
-    pendingCheckoutItem = null;
-    checkoutDialog.close('cancel');
-  });
-
-  btnCheckoutConfirm.addEventListener('click', () => {
-    if (!pendingCheckoutItem) return;
-    const res = store.openStripePaymentLink(pendingCheckoutItem);
-    if (!res.ok) {
-      audio.sfxMiss();
-      showShopToast(res.reason || 'Stripe bağlantısı açılamadı.');
-      checkoutDialog.close('error');
-    }
-  });
 
   // Freemium Local MP3/WAV Picker (2 Free Daily Plays + Rewarded Ad + Unlimited DJ Pass!)
   function setUploadStatus(msg) {
@@ -1174,7 +1173,7 @@
       const kind = btn.dataset.booster;
       if (store.getBoosterCount(kind) <= 0) {
         openShop('boosters');
-        showShopToast('🔒 Güçlendirici kullanmak için Stripe Mega Paketi (₺39,90) veya puanla satın al!');
+        showShopToast('🔒 Güçlendirici kullanmak için Mega Paketi (₺39,90) veya puanla satın al!');
         return;
       }
       selectedBoosters[kind] = !selectedBoosters[kind];
@@ -2679,7 +2678,6 @@
   });
 
   shopDialog.addEventListener('close', () => { shopDialog.returnValue = ''; });
-  checkoutDialog.addEventListener('close', () => { checkoutDialog.returnValue = ''; });
   helpDialog.addEventListener('close', () => { helpDialog.returnValue = ''; });
   settingsDialog.addEventListener('close', () => { settingsDialog.returnValue = ''; });
 
@@ -2986,7 +2984,7 @@
 
   // Keyboard Controls (Supports Solo + Split Local 2P: P1=WASD, P2=Arrows!)
   window.addEventListener('keydown', (e) => {
-    if (helpDialog.open || settingsDialog.open || shopDialog.open || checkoutDialog.open || (accountDialog && accountDialog.open) || (multiplayerDialog && multiplayerDialog.open)) return;
+    if (helpDialog.open || settingsDialog.open || shopDialog.open || (accountDialog && accountDialog.open) || (multiplayerDialog && multiplayerDialog.open)) return;
     if (resultsDialog.open) {
       if (e.code === 'Space' || e.code === 'KeyR') {
         e.preventDefault();

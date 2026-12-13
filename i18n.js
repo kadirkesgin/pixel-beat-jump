@@ -19,7 +19,7 @@
       btnMuteOff: 'SES: KAPALI',
       btnSettings: 'AYARLAR',
       btnOverlayShop: 'ŞARKI SEÇ',
-      overlaySub: '<strong>NOVA · LUNA · KAI · ZARA</strong> ile canlı müzik notalarında zıplayarak melodiyi SEN çal! <strong>PUAN</strong> biriktirip şarkı/kostüm aç ya da <strong>Stripe</strong> ile anında satın al.',
+      overlaySub: '<strong>NOVA · LUNA · KAI · ZARA</strong> ile canlı müzik notalarında zıplayarak melodiyi SEN çal! <strong>PUAN</strong> biriktirip şarkı/kostüm aç ya da <strong>Paddle</strong> ile anında satın al.',
       modeRhythm: 'NORMAL (HYPE BAR)',
       modeArcade: 'ZOR (3 CAN)',
       modeAuto: 'İZLE (AUTO)',
@@ -38,7 +38,7 @@
       touchP2Jump: '▲ P2 ZIPLA (↑)',
       adCopy: "BiBLoX Arcade · Kendi MP3'ünü sınırsız oyna ve Cyber Neon kostümlerini aç!",
       btnRemoveAds: '✕ REKLAMSIZ (₺49,90)',
-      footerText: '© 2026 BiBLoX Arcade · PIXEL BEAT JUMP · Özgün Müzik, Online Oda & Stripe Güvenli Ödeme',
+      footerText: '© 2026 BiBLoX Arcade · PIXEL BEAT JUMP · Özgün Müzik, Online Oda & Paddle Güvenli Ödeme',
 
       // Boosters
       boosterShield: '🛡️ KALKAN',
@@ -69,9 +69,6 @@
       btnSelectPlay: '▶ SEÇ VE OYNA',
       btnUnlockPoints: (pts) => `★ ${pts} PUANLA AÇ`,
       btnMissingPoints: (pts) => `🔒 ${pts} EKSİK`,
-      btnStripeBuy: (price) => `💳 STRIPE (${price})`,
-      btnStripeBuyPack: (price) => `💳 STRIPE İLE AL (${price})`,
-      btnStripeBuy15x: (price) => `💳 STRIPE İLE 15x AL (${price})`,
       btnBuyOnePts: (pts) => `★ +1 AL (${pts} PUAN)`,
       inBag: (n) => `ÇANTANDA: ${n}`,
       badgeEquipped: 'KUŞANILDI',
@@ -86,9 +83,6 @@
       studioQuotaLeft: (r, l) => `Bugün kalan ücretsiz MP3 hakkın: <strong>${r} / ${l}</strong>`,
 
       // Dialogs
-      checkoutTitle: 'STRIPE GÜVENLİ ÖDEME',
-      checkoutCancel: 'İPTAL',
-      checkoutPay: (price) => `💳 STRIPE İLE ÖDE (${price})`,
       helpTitle: 'NASIL OYNANIR?',
       settingsTitle: 'AYARLAR',
       btnResetWallet: 'SIFIRLA',
@@ -117,7 +111,7 @@
       resBtnReplay: 'TEKRAR OYNA',
       resWatchAd: '🎬 REKLAM İZLE (+350 BONUS PUAN!)',
       resVipBonus: '👑 VIP BONUS (+350 PUAN AL!)',
-      toastBoosterLocked: '🔒 Güçlendirici kullanmak için Stripe Mega Paketi (₺39,90) veya puanla satın al!',
+      toastBoosterLocked: '🔒 Güçlendirici kullanmak için Mega Paketi (₺39,90) veya puanla satın al!',
     },
 
     en: {
@@ -136,7 +130,7 @@
       btnMuteOff: 'SOUND: OFF',
       btnSettings: 'SETTINGS',
       btnOverlayShop: 'TRACKS',
-      overlaySub: 'Play the live melody by jumping on musical notes with <strong>NOVA · LUNA · KAI · ZARA</strong>! Earn <strong>POINTS</strong> to unlock tracks & skins or unlock instantly with <strong>Stripe</strong>.',
+      overlaySub: 'Play the live melody by jumping on musical notes with <strong>NOVA · LUNA · KAI · ZARA</strong>! Earn <strong>POINTS</strong> to unlock tracks & skins or unlock instantly with <strong>Paddle</strong>.',
       modeRhythm: 'NORMAL (HYPE BAR)',
       modeArcade: 'HARD (3 LIVES)',
       modeAuto: 'WATCH (AUTO)',
@@ -155,7 +149,7 @@
       touchP2Jump: '▲ P2 JUMP (↑)',
       adCopy: 'BiBLoX Arcade · Play unlimited custom MP3s and unlock Cyber Neon & Gold Crown outfits!',
       btnRemoveAds: '✕ NO ADS (₺49,90)',
-      footerText: '© 2026 BiBLoX Arcade · PIXEL BEAT JUMP · Original Music, Online Rooms & Stripe Checkout',
+      footerText: '© 2026 BiBLoX Arcade · PIXEL BEAT JUMP · Original Music, Online Rooms & Paddle Checkout',
 
       // Boosters
       boosterShield: '🛡️ SHIELD',
@@ -186,9 +180,6 @@
       btnSelectPlay: '▶ SELECT & PLAY',
       btnUnlockPoints: (pts) => `★ UNLOCK (${pts} PTS)`,
       btnMissingPoints: (pts) => `🔒 NEED ${pts}`,
-      btnStripeBuy: (price) => `💳 STRIPE (${price})`,
-      btnStripeBuyPack: (price) => `💳 BUY WITH STRIPE (${price})`,
-      btnStripeBuy15x: (price) => `💳 BUY 15x PACK (${price})`,
       btnBuyOnePts: (pts) => `★ BUY +1 (${pts} PTS)`,
       inBag: (n) => `OWNED: ${n}`,
       badgeEquipped: 'EQUIPPED',
@@ -203,9 +194,6 @@
       studioQuotaLeft: (r, l) => `Free custom MP3 plays left today: <strong>${r} / ${l}</strong>`,
 
       // Dialogs
-      checkoutTitle: 'STRIPE SECURE CHECKOUT',
-      checkoutCancel: 'CANCEL',
-      checkoutPay: (price) => `💳 PAY WITH STRIPE (${price})`,
       helpTitle: 'HOW TO PLAY',
       settingsTitle: 'SETTINGS',
       btnResetWallet: 'RESET',

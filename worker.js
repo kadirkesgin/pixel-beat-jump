@@ -78,21 +78,34 @@ async function verifyHmacSha256(secret, payloadBytes, signatureHex) {
   return crypto.subtle.verify('HMAC', key, sigBytes, payloadBytes);
 }
 
-const PADDLE_TRACK = 'neon-rush';
-const LIVE_NEON_RUSH_PRICE_ID = 'pri_01m9qzwwj20sfamy2p7v3ypaas';
+const PADDLE_LIVE_PRICES = Object.freeze({
+  'neon-rush': 'pri_01m9qzwwj20sfamy2p7v3ypaas',
+  'venom-pulse': 'pri_01m9r0t1acf8771t04tvdqpw9z',
+  'classic-bit': 'pri_01m9r0vrjbjcsrjbvceerf52ya',
+  'hyper-bounce': 'pri_01m9r0x254m8fct24f0dcr1vcp',
+  'skin-cyber': 'pri_01m9r0xg9vn9t30494dsnf3ake',
+  'skin-gold': 'pri_01m9r0xxq2xsnjd22kmee6dere',
+  'stage-tokyo': 'pri_01m9r0y9ehc45kxqygs3hvk65v',
+  'vip-pass': 'pri_01m9r0yqxyz1gnzjyjw6weacs0',
+  'dj-unlimited': 'pri_01m9r0zdhxd428pr86tqff0547',
+  'booster-pack': 'pri_01m9r0zw597vtv6kbf3c3gbtg8',
+  'no-ads': 'pri_01m9r10a8d2sm6xng7bs06af95',
+  'pack-80000': 'pri_01m9r10vvbbpt445dr36zwpzgs',
+  'pack-250000': 'pri_01m9r1192h0pmv19ej5hknj9pk',
+  'pack-800000': 'pri_01m9r11pr3m1ed1011brg8h5sv',
+});
 
 // PADDLE_API_KEY is a Worker secret. The mode, client token and price ID are configuration.
 function getPaddleConfig(env) {
   if (env.PADDLE_MODE !== 'live' && env.PADDLE_MODE !== 'sandbox') return null;
   const live = env.PADDLE_MODE === 'live';
   const token = env.PADDLE_CLIENT_TOKEN || '';
-  const priceId = live ? LIVE_NEON_RUSH_PRICE_ID : env.PADDLE_NEON_RUSH_PRICE_ID;
   const tokenPattern = live ? /^live_[a-z0-9]+$/i : /^test_[a-z0-9]+$/i;
-  if (!env.PADDLE_API_KEY || !tokenPattern.test(token) || !/^pri_[a-z0-9]+$/i.test(priceId || '')) return null;
+  if (!env.PADDLE_API_KEY || !tokenPattern.test(token) || (!live && !/^pri_[a-z0-9]+$/i.test(env.PADDLE_NEON_RUSH_PRICE_ID || ''))) return null;
   return {
     mode: env.PADDLE_MODE,
     token,
-    priceId,
+    prices: live ? PADDLE_LIVE_PRICES : { 'neon-rush': env.PADDLE_NEON_RUSH_PRICE_ID },
     api: live ? 'https://api.paddle.com' : 'https://sandbox-api.paddle.com',
   };
 }
@@ -119,6 +132,11 @@ async function handlePaddleCheckout(request, env, verify) {
       (verify && (typeof input.transactionId !== 'string' || !/^txn_[a-z0-9]+$/i.test(input.transactionId)))) {
     return jsonResponse({ error: 'Invalid request' }, 400);
   }
+  const itemId = input.itemId ?? 'neon-rush';
+  if (typeof itemId !== 'string' || !Object.hasOwn(config.prices, itemId)) {
+    return jsonResponse({ error: 'Unknown product' }, 400);
+  }
+  const priceId = config.prices[itemId];
   const claimHash = await hashClaim(input.claim);
   const headers = {
     Authorization: `Bearer ${env.PADDLE_API_KEY}`,
@@ -131,19 +149,19 @@ async function handlePaddleCheckout(request, env, verify) {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          items: [{ price_id: config.priceId, quantity: 1 }],
-          custom_data: { game_item: PADDLE_TRACK, claim_hash: claimHash },
+          items: [{ price_id: priceId, quantity: 1 }],
+          custom_data: { game_item: itemId, claim_hash: claimHash },
         }),
       });
   if (!response.ok) return jsonResponse({ error: 'Paddle API unavailable' }, 502);
   const { data } = await response.json();
   if (!verify) return jsonResponse({ transactionId: data.id });
   if (data.custom_data?.claim_hash !== claimHash ||
-      data.custom_data?.game_item !== PADDLE_TRACK || data.items?.length !== 1 ||
-      data.items[0].price?.id !== config.priceId || data.items[0].quantity !== 1) {
+      data.custom_data?.game_item !== itemId || data.items?.length !== 1 ||
+      data.items[0].price?.id !== priceId || data.items[0].quantity !== 1) {
     return jsonResponse({ error: 'Purchase does not match' }, 403);
   }
-  return jsonResponse({ paid: data.status === 'completed', itemId: PADDLE_TRACK });
+  return jsonResponse({ paid: data.status === 'completed', canceled: data.status === 'canceled', itemId });
 }
 
 async function handleVerifySession(url, env) {
@@ -268,7 +286,7 @@ export default {
       if (p === '/api/paddle/config' && request.method === 'GET') {
         const config = getPaddleConfig(env);
         return jsonResponse(config
-          ? { enabled: true, token: config.token, mode: config.mode }
+          ? { enabled: true, token: config.token, mode: config.mode, items: Object.keys(config.prices) }
           : { enabled: false });
       }
       if (request.method === 'POST' && (p === '/api/paddle/start' || p === '/api/paddle/verify')) {

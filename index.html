@@ -51,7 +51,7 @@
     </div>
   </header>
 
-  <!-- Stripe Payment Confirmation Banner -->
+  <!-- Payment Confirmation Banner -->
   <div id="paymentBanner" class="payment-banner" role="status" aria-live="polite" hidden>
     <span id="paymentBannerText">✓ Ödeme tamamlandı!</span>
     <button type="button" id="btnBannerClose" class="px-btn px-btn--mini">TAMAM</button>
@@ -81,7 +81,7 @@
 
             <p class="overlay-sub">
               <strong>NOVA · LUNA · KAI · ZARA</strong> ile canlı müzik notalarında zıplayarak melodiyi SEN çal!
-              <strong>PUAN</strong> biriktirip yeni hit şarkılar aç ya da <strong>Stripe</strong> ile anında satın al.
+              <strong>PUAN</strong> biriktirip yeni hit şarkılar aç ya da <strong>Paddle</strong> ile anında satın al.
             </p>
 
             <div class="mode-pills" role="group" aria-label="Oyun modu seçimi">
@@ -199,7 +199,7 @@
 
   <div id="srAnnouncer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
 
-  <!-- MUSIC STORE & STRIPE MONETIZATION DIALOG -->
+  <!-- MUSIC STORE DIALOG -->
   <dialog id="shopDialog" class="arcade-dialog arcade-dialog--wide" closedby="any" aria-labelledby="shopTitle">
     <div class="dialog-inner">
       <div class="dialog-head">
@@ -279,39 +279,7 @@
     </div>
   </dialog>
 
-  <!-- REAL STRIPE CHECKOUT REDIRECT DIALOG -->
-  <dialog id="checkoutDialog" class="arcade-dialog" closedby="any" aria-labelledby="checkoutTitle">
-    <div class="dialog-inner">
-      <div class="dialog-head">
-        <h1 id="checkoutTitle">STRIPE GÜVENLİ ÖDEME</h1>
-        <form method="dialog">
-          <button type="submit" class="px-btn" value="cancel" aria-label="İptal">X</button>
-        </form>
-      </div>
 
-      <div class="checkout-summary">
-        <span class="checkout-badge" id="checkoutBadge">POWERED BY STRIPE</span>
-        <h2 class="checkout-item-name" id="checkoutItemTitle">NEON RUSH</h2>
-        <p class="checkout-item-desc" id="checkoutItemDesc"></p>
-        <p class="checkout-price" id="checkoutPrice">₺49,90</p>
-        <p class="checkout-account-note" id="checkoutAccountNote"></p>
-      </div>
-
-      <p class="stripe-trust-box">
-        <strong>🔒 Stripe Güvenli Ödeme Sayfası:</strong> Butona bastığında doğrudan <strong>BiBLoX Stripe Checkout</strong>
-        sayfasına yönlendirilirsin (Kredi/Banka Kartı · Apple Pay · Google Pay · İndirim Kodu destekli).
-        Ödeme tamamlandığında otomatik olarak oyuna dönüp ürünün anında açılır!<br><br>
-        <em>Test modu aktifken kart numarası olarak <code>4242 4242 4242 4242</code> ile deneyebilirsin.</em>
-      </p>
-
-      <div class="dialog-actions">
-        <button type="button" id="btnCheckoutCancel" class="px-btn">İPTAL</button>
-        <button type="button" id="btnCheckoutConfirm" class="px-btn px-btn--pink" autofocus>
-          💳 STRIPE İLE ÖDE
-        </button>
-      </div>
-    </div>
-  </dialog>
 
   <!-- PWA Add to Home Screen Modal -->
   <dialog id="installDialog" class="arcade-dialog" closedby="any" aria-labelledby="installTitle">
@@ -346,7 +314,7 @@
         <li><strong>Canlı Nota Platformları:</strong> Her platform şarkının gerçek bir müzik notasıdır (<code>♪E5</code>, <code>♪A5</code>...). Üstüne bastığında gerçek notayı SEN çalarsın!</li>
         <li><strong>Kontroller:</strong> <kbd>←</kbd>/<kbd>→</kbd> hareket · <kbd>SPACE</kbd>/<kbd>↑</kbd> (veya ekrana dokun) zıplama + çift zıplama · <kbd>↓</kbd> hızlı inme.</li>
         <li><strong>4 Üye Bayrak Yarışı:</strong> <strong>NOVA, LUNA, KAI, ZARA</strong> imza renkleriyle sırayla sahneye çıkar; nakarat lazer engellerinde 4'ü birlikte zıplar!</li>
-        <li><strong>Mağaza &amp; VIP:</strong> Oynadıkça puan toplayıp kilitli şarkıları açabilir veya <strong>Stripe</strong> ile anında satın alabilirsin.</li>
+        <li><strong>Mağaza &amp; VIP:</strong> Oynadıkça puan toplayıp kilitli şarkıları açabilir veya <strong>Paddle</strong> ile anında satın alabilirsin.</li>
       </ul>
       <form method="dialog" class="dialog-actions">
         <button type="submit" class="px-btn px-btn--pink" value="ok" autofocus>ANLADIM!</button>
@@ -528,7 +496,7 @@
             <input id="regUsername" type="text" autocomplete="username" required placeholder="ör. ela_arcade">
           </label>
           <label class="account-field">
-            <span>E-posta (isteğe bağlı — Stripe makbuzu için)</span>
+            <span>E-posta (isteğe bağlı — ödeme makbuzu için)</span>
             <input id="regEmail" type="email" autocomplete="email" placeholder="ornek@mail.com">
           </label>
           <label class="account-field">
@@ -693,14 +661,14 @@
   </dialog>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
-  <script src="i18n.js?v=10"></script>
+  <script src="i18n.js?v=12"></script>
   <script src="tracks.js?v=10"></script>
-  <script src="store.js?v=10"></script>
+  <script src="store.js?v=12"></script>
   <script src="ads.js?v=10"></script>
   <script src="multiplayer.js?v=10"></script>
   <script src="audio.js?v=10"></script>
   <script src="sprites.js?v=10"></script>
-  <script src="game.js?v=11"></script>
+  <script src="game.js?v=12"></script>
   <script src="pwa.js?v=10"></script>
 </body>
 </html>

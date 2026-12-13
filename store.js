@@ -613,11 +613,16 @@
       return { ok: true, provider: info.provider };
     }
 
-    fulfillPaidItem(itemId, sessionId) {
+    fulfillPaidItem(itemId, sessionId, { refresh = false } = {}) {
+      if (refresh) {
+        this.accounts = this._loadAccounts();
+        this.state = this._loadCurrentState();
+      }
       const item = window.PB_TRACKS && window.PB_TRACKS.getItemById(itemId);
       if (!item) return { ok: false, reason: 'Bilinmeyen ürün kodu.' };
       const cleanSession = String(sessionId || '').trim();
-      if (cleanSession && this.state.processedSessions.includes(cleanSession)) {
+      if (cleanSession && (this.state.processedSessions.includes(cleanSession) ||
+          this.state.purchases.some(purchase => purchase.sessionId === cleanSession))) {
         return { ok: false, duplicate: true, item, message: `Bu ödeme (${item.title}) zaten hesabına tanımlanmış.` };
       }
 
@@ -669,6 +674,13 @@
       });
 
       this._save();
+      if (refresh) {
+        this.accounts = this._loadAccounts();
+        this.state = this._loadCurrentState();
+        if (!this.state.purchases.some(purchase => purchase.sessionId === cleanSession)) {
+          return { ok: false, reason: 'Satın alma cihazda kaydedilemedi.' };
+        }
+      }
       const user = this.getCurrentUser();
       const suffix = user ? ` (@${user.username} hesabına kaydedildi)` : '';
       return { ok: true, item, message: message + suffix };
@@ -693,26 +705,12 @@
           return { ok: false, message: 'Ödeme doğrulama kodu eksik. Lütfen ödeme işlemini tamamlayın.' };
         }
 
-        // Anti-Cheat Server Verification via Cloudflare Worker (/api/verify-session)
-        try {
-          const q = new URLSearchParams({ session_id: sessionId });
-          if (provider) q.set('provider', provider);
-          const resp = await fetch(`/api/verify-session?${q.toString()}`, { cache: 'no-store' });
-          if (resp.ok) {
-            const ct = resp.headers.get('content-type') || '';
-            if (ct.includes('application/json')) {
-              const data = await resp.json();
-              // If live secret keys ARE configured on Cloudflare Worker, enforce strict server proof!
-              if (data && data.configured === true && data.paid !== true) {
-                return {
-                  ok: false,
-                  message: 'Ödeme sunucu tarafından doğrulanamadı. Gerçek ödeme yaptıysanız destekle iletişime geçin.',
-                };
-              }
-            }
-          }
-        } catch {
-          // Offline / local preview fallback when /api/verify-session is unavailable
+        const q = new URLSearchParams({ session_id: sessionId });
+        if (provider) q.set('provider', provider);
+        const response = await fetch(`/api/verify-session?${q.toString()}`, { cache: 'no-store' });
+        const proof = response.ok && await response.json();
+        if (!proof?.paid || proof.itemId !== paid) {
+          return { ok: false, message: 'Ödeme doğrulanamadı. Ödeme yaptıysan makbuzunla destek ekibine başvur.' };
         }
 
         return this.fulfillPaidItem(paid, sessionId);
