@@ -3,10 +3,57 @@
   const ROOM_PREFIX = 'pbj-room-v8-';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+  const ALLOWED_MEMBERS = new Set(['NOVA', 'LUNA', 'KAI', 'ZARA']);
+  const ALLOWED_SKINS = new Set(['skin-classic', 'skin-cyber', 'skin-gold']);
+
+  function sanitizeName(raw) {
+    return String(raw || 'OYUNCU')
+      .replace(/[<>&"'`\\]/g, '')
+      .replace(/[\x00-\x1f\x7f]/g, '')
+      .trim()
+      .slice(0, 14) || 'OYUNCU';
+  }
+
+  function sanitizeMember(m) {
+    return ALLOWED_MEMBERS.has(m) ? m : 'NOVA';
+  }
+
+  function sanitizeSkin(s) {
+    return ALLOWED_SKINS.has(s) ? s : 'skin-classic';
+  }
+
+  function clampNum(v, min, max, fallback) {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+  }
+
+  function sanitizePeerState(st) {
+    if (!st || typeof st !== 'object') return null;
+    return {
+      x: clampNum(st.x, 40, 600, 224),
+      y: clampNum(st.y, 40, 340, 234),
+      grounded: Boolean(st.grounded),
+      member: sanitizeMember(st.member),
+      skin: sanitizeSkin(st.skin),
+      score: clampNum(st.score, 0, 99999999, 0),
+      gold: clampNum(st.gold, 0, 999999, 0),
+      lap: clampNum(st.lap, 1, 999, 1),
+      hype: clampNum(st.hype, 0, 100, 100),
+      alive: Boolean(st.alive),
+      name: sanitizeName(st.name),
+    };
+  }
+
   function makeRoomCode() {
+    const buf = new Uint8Array(6);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(buf);
+    } else {
+      for (let i = 0; i < 6; i++) buf[i] = Math.floor(Math.random() * 256);
+    }
     let out = '';
     for (let i = 0; i < 6; i++) {
-      out += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+      out += CODE_CHARS[buf[i] % CODE_CHARS.length];
     }
     return out;
   }
@@ -219,9 +266,9 @@
         const p = msg.profile || {};
         this.players.set(pid, {
           id: pid,
-          name: String(p.name || 'ARKADAŞ').slice(0, 16),
-          member: p.member || 'LUNA',
-          skin: p.skin || 'skin-classic',
+          name: sanitizeName(p.name || 'ARKADAŞ'),
+          member: sanitizeMember(p.member || 'LUNA'),
+          skin: sanitizeSkin(p.skin),
           isHost: false,
           alive: true,
           x: 224,
@@ -237,20 +284,20 @@
       } else if (msg.type === 'profile') {
         const existing = this.players.get(pid);
         if (existing && msg.profile) {
-          existing.name = String(msg.profile.name || existing.name).slice(0, 16);
-          existing.member = msg.profile.member || existing.member;
-          existing.skin = msg.profile.skin || existing.skin;
+          existing.name = sanitizeName(msg.profile.name || existing.name);
+          existing.member = sanitizeMember(msg.profile.member || existing.member);
+          existing.skin = sanitizeSkin(msg.profile.skin || existing.skin);
           this._broadcastLobby();
           this._emitLobby();
         }
       } else if (msg.type === 'state') {
         const existing = this.players.get(pid);
-        if (existing) {
-          Object.assign(existing, msg.state);
-          // Relay to all other guests
+        const clean = sanitizePeerState(msg.state);
+        if (existing && clean) {
+          Object.assign(existing, clean);
           for (const [otherId, otherConn] of this.connections.entries()) {
             if (otherId !== pid && otherConn.open) {
-              otherConn.send({ type: 'peer_state', id: pid, state: msg.state });
+              otherConn.send({ type: 'peer_state', id: pid, state: clean });
             }
           }
         }
@@ -263,18 +310,34 @@
         this._emit('status', 'Bu oda dolu (en fazla 4 oyuncu).');
         this.disconnect();
       } else if (msg.type === 'lobby') {
-        this.selectedTrackId = msg.trackId || 'starlight-hop';
+        this.selectedTrackId = typeof msg.trackId === 'string' ? msg.trackId.slice(0, 40) : 'starlight-hop';
         this.players.clear();
-        for (const p of (msg.players || [])) {
-          this.players.set(p.id, p);
+        for (const p of (Array.isArray(msg.players) ? msg.players.slice(0, 4) : [])) {
+          if (!p || typeof p.id !== 'string') continue;
+          this.players.set(p.id, {
+            id: p.id,
+            name: sanitizeName(p.name),
+            member: sanitizeMember(p.member),
+            skin: sanitizeSkin(p.skin),
+            isHost: Boolean(p.isHost),
+            alive: Boolean(p.alive !== false),
+            x: clampNum(p.x, 40, 600, 224),
+            y: clampNum(p.y, 40, 340, 234),
+            grounded: Boolean(p.grounded !== false),
+            score: clampNum(p.score, 0, 99999999, 0),
+            gold: clampNum(p.gold, 0, 999999, 0),
+            lap: clampNum(p.lap, 1, 999, 1),
+            hype: clampNum(p.hype, 0, 100, 100),
+          });
         }
         this._emitLobby();
       } else if (msg.type === 'start') {
-        this._emit('start', { trackId: msg.trackId || 'starlight-hop' });
+        this._emit('start', { trackId: typeof msg.trackId === 'string' ? msg.trackId.slice(0, 40) : 'starlight-hop' });
       } else if (msg.type === 'peer_state') {
         const existing = this.players.get(msg.id);
-        if (existing && msg.state) {
-          Object.assign(existing, msg.state);
+        const clean = sanitizePeerState(msg.state);
+        if (existing && clean) {
+          Object.assign(existing, clean);
         }
       }
     }

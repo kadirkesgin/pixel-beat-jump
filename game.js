@@ -289,7 +289,7 @@
     if (sub) sub.innerHTML = I18n.t('overlaySub');
     const adCopy = document.querySelector('.ad-copy');
     if (adCopy) adCopy.textContent = I18n.t('adCopy');
-    const footer = document.querySelector('.arcade-footer');
+    const footer = document.getElementById('footerCopy');
     if (footer) footer.textContent = I18n.t('footerText');
     const deckLbl = document.querySelector('.deck-label[for="sectionSelect"]');
     if (deckLbl) deckLbl.textContent = I18n.t('deckStage');
@@ -931,7 +931,9 @@
 
   function openCheckout(item) {
     pendingCheckoutItem = item;
-    checkoutBadge.textContent = 'BiBLoX · POWERED BY STRIPE';
+    const info = store.getCheckoutInfo(item);
+    const providerName = info ? info.label : 'GÜVENLİ ÖDEME';
+    checkoutBadge.textContent = `BiBLoX · POWERED BY ${providerName}`;
     checkoutItemTitle.textContent = item.title;
     checkoutItemDesc.textContent = item.description || '';
     checkoutPrice.textContent = formatTRY(item.priceTRY);
@@ -942,7 +944,7 @@
         : 'İpucu: Ödeme sonrası ürünlerini başka cihazlara aktarmak için üstten Hesap oluşturabilirsin.';
     }
     btnCheckoutConfirm.disabled = false;
-    btnCheckoutConfirm.textContent = `💳 STRIPE İLE ÖDE (${formatTRY(item.priceTRY)})`;
+    btnCheckoutConfirm.textContent = `💳 ${providerName} İLE ÖDE (${formatTRY(item.priceTRY)})`;
     if (!checkoutDialog.open) checkoutDialog.showModal();
   }
 
@@ -2619,7 +2621,13 @@
       if (store.isAdFree()) badges.push('✓ REKLAMSIZ');
       badges.push(`♫ ${store.state.unlocked.length}/${Tracks.TRACKS.length} ŞARKI`);
       badges.push(`✦ ${store.state.unlockedCosmetics.length} KOSTÜM/TEMA`);
-      profileBadges.innerHTML = badges.map((b) => `<span class="track-badge">${b}</span>`).join('');
+      profileBadges.replaceChildren();
+      for (const b of badges) {
+        const span = document.createElement('span');
+        span.className = 'track-badge';
+        span.textContent = b;
+        profileBadges.appendChild(span);
+      }
     }
   }
 
@@ -2736,10 +2744,18 @@
       btnMpHostStart.textContent = `▶ HERKESLE BAŞLAT (${lobby.players.length} KİŞİ)!`;
     }
     if (mpLobbyRoster) {
-      mpLobbyRoster.innerHTML = lobby.players.map((p) => {
-        const skinBadge = p.skin === 'skin-gold' ? '👑' : (p.skin === 'skin-cyber' ? '⚡' : '');
-        return `<div class="mp-roster-item"><span>${p.isHost ? '★ ' : ''}${p.name} ${skinBadge}</span><span>${p.member}</span></div>`;
-      }).join('');
+      mpLobbyRoster.replaceChildren();
+      for (const p of lobby.players) {
+        const row = document.createElement('div');
+        row.className = 'mp-roster-item';
+        const left = document.createElement('span');
+        const skinBadge = p.skin === 'skin-gold' ? ' 👑' : (p.skin === 'skin-cyber' ? ' ⚡' : '');
+        left.textContent = `${p.isHost ? '★ ' : ''}${p.name}${skinBadge}`;
+        const right = document.createElement('span');
+        right.textContent = p.member;
+        row.append(left, right);
+        mpLobbyRoster.appendChild(row);
+      }
     }
   }
 
@@ -2950,11 +2966,17 @@
     triggerFastDrop();
   });
 
-  // Boot Sequence: Check Stripe Return URL & ?room= Invite Link!
-  const paymentResult = store.consumeStripeReturnFromUrl();
-  if (paymentResult && paymentResult.message) {
-    showPaymentBanner(paymentResult.message);
-  }
+  // Boot Sequence: Anti-Cheat Server Verification on Payment Return + ?room= Invite Link!
+  store.verifyAndConsumePaymentReturnFromUrl().then((paymentResult) => {
+    if (paymentResult && paymentResult.message) {
+      showPaymentBanner(paymentResult.message);
+      if (paymentResult.ok) {
+        activeTrack = Tracks.getTrackById(store.getSelectedTrackId());
+        loadTrack(activeTrack);
+        renderWalletUI();
+      }
+    }
+  });
 
   activeTrack = Tracks.getTrackById(store.getSelectedTrackId());
   loadTrack(activeTrack);

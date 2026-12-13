@@ -10,9 +10,16 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
-  function hashPin(str) {
-    // Deterministic lightweight salted hash (never store raw PIN/password)
-    const s = 'pbj_v7::' + String(str || '');
+  function randomSaltHex() {
+    const b = new Uint8Array(16);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(b);
+    else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+    return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  }
+
+  function hashPin(str, salt = '') {
+    // Per-account salted hash (never store raw PIN/password)
+    const s = `pbj_v10::${salt}::${String(str || '')}`;
     let h1 = 0x811c9dc5;
     let h2 = 0x9e3779b9;
     for (let i = 0; i < s.length; i++) {
@@ -21,6 +28,17 @@
       h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
     }
     return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+  }
+
+  function isAllowedCheckoutUrl(raw) {
+    try {
+      const u = new URL(raw);
+      if (u.protocol !== 'https:') return false;
+      const h = u.hostname.toLowerCase();
+      return h === 'buy.stripe.com' || h === 'lemonsqueezy.com' || h.endsWith('.lemonsqueezy.com');
+    } catch {
+      return false;
+    }
   }
 
   function defaultState() {
@@ -220,10 +238,12 @@
 
       // Preserve & merge any guest wallet/purchases into the brand-new account!
       const guestData = this.activeUsername ? defaultState() : normalizeState(this.state);
+      const pinSalt = randomSaltHex();
       this.accounts[cleanUser] = {
         username: cleanUser,
         email: cleanEmail,
-        pinHash: hashPin(cleanPin),
+        pinSalt,
+        pinHash: hashPin(cleanPin, pinSalt),
         createdAt: Date.now(),
         updatedAt: Date.now(),
         data: guestData,
@@ -261,7 +281,22 @@
       if (!foundKey) {
         return { ok: false, reason: 'Hesap bulunamadı. Yeni hesap oluşturabilir ya da yedek kodunu yükleyebilirsin.' };
       }
-      if (this.accounts[foundKey].pinHash !== hashPin(cleanPin)) {
+      const acctSalt = this.accounts[foundKey].pinSalt || '';
+      const expectedHash = acctSalt
+        ? hashPin(cleanPin, acctSalt)
+        : hashPin(cleanPin, '');
+      // Backward compatibility for any v7 accounts created before per-user random salt
+      const legacyHash = (() => {
+        const s = 'pbj_v7::' + String(cleanPin || '');
+        let h1 = 0x811c9dc5, h2 = 0x9e3779b9;
+        for (let i = 0; i < s.length; i++) {
+          const c = s.charCodeAt(i);
+          h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+          h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+        }
+        return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+      })();
+      if (this.accounts[foundKey].pinHash !== expectedHash && (!acctSalt && this.accounts[foundKey].pinHash !== legacyHash)) {
         return { ok: false, reason: 'Şifre / PIN hatalı.' };
       }
 
@@ -291,13 +326,12 @@
       return { ok: true, message: 'Hesaptan çıkış yapıldı (ürünlerin hesabında güvenle saklı).' };
     }
 
-    // Portable Cross-Device Restore Code (works across any phone/tablet/PC with zero backend!)
+    // Portable Cross-Device Restore Code (excludes email & PIN for privacy!)
     exportSyncCode() {
       const user = this.getCurrentUser();
       const payload = {
         v: 1,
         u: user ? user.username : 'misafir',
-        e: user ? user.email : '',
         d: {
           points: this.state.points,
           totalGold: this.state.totalGold,
@@ -545,19 +579,38 @@
       return { ok: true, message: `${track.title} puanla açıldı ve seçildi!` };
     }
 
+    getCheckoutInfo(item) {
+      if (!item) return null;
+      const lsMap = (window.PB_PAYMENT_CONFIG && window.PB_PAYMENT_CONFIG.lemonSqueezyLinks) || {};
+      const lsUrl = String(item.lemonSqueezyUrl || lsMap[item.id] || '').trim();
+      if (lsUrl && isAllowedCheckoutUrl(lsUrl)) {
+        return { provider: 'lemonsqueezy', label: 'LEMON SQUEEZY', url: lsUrl };
+      }
+      if (item.stripePaymentLink && isAllowedCheckoutUrl(item.stripePaymentLink)) {
+        return { provider: 'stripe', label: 'STRIPE', url: item.stripePaymentLink };
+      }
+      return null;
+    }
+
     openStripePaymentLink(item) {
-      if (!item || !item.stripePaymentLink || !item.stripePaymentLink.startsWith('https://buy.stripe.com/')) {
-        return { ok: false, reason: 'Bu ürün için Stripe ödeme bağlantısı bulunamadı.' };
+      const info = this.getCheckoutInfo(item);
+      if (!info) {
+        return { ok: false, reason: 'Bu ürün için ödeme bağlantısı bulunamadı.' };
       }
       const user = this.getCurrentUser();
-      let targetUrl = item.stripePaymentLink;
+      let targetUrl = info.url;
       if (user) {
         const sep = targetUrl.includes('?') ? '&' : '?';
-        targetUrl += `${sep}client_reference_id=${encodeURIComponent(user.username)}`;
-        if (user.email) targetUrl += `&prefilled_email=${encodeURIComponent(user.email)}`;
+        if (info.provider === 'lemonsqueezy') {
+          targetUrl += `${sep}checkout[custom][username]=${encodeURIComponent(user.username)}`;
+          if (user.email) targetUrl += `&checkout[email]=${encodeURIComponent(user.email)}`;
+        } else {
+          targetUrl += `${sep}client_reference_id=${encodeURIComponent(user.username)}`;
+          if (user.email) targetUrl += `&prefilled_email=${encodeURIComponent(user.email)}`;
+        }
       }
       window.location.assign(targetUrl);
-      return { ok: true };
+      return { ok: true, provider: info.provider };
     }
 
     fulfillPaidItem(itemId, sessionId) {
@@ -621,35 +674,55 @@
       return { ok: true, item, message: message + suffix };
     }
 
-    consumeStripeReturnFromUrl() {
+    async verifyAndConsumePaymentReturnFromUrl() {
       try {
         const url = new URL(window.location.href);
         const paid = url.searchParams.get('paid');
-        const sessionId = url.searchParams.get('session_id');
+        const sessionId = url.searchParams.get('session_id') || url.searchParams.get('order_id');
+        const provider = url.searchParams.get('provider') || '';
         if (!paid) return null;
 
         url.searchParams.delete('paid');
         url.searchParams.delete('session_id');
+        url.searchParams.delete('order_id');
+        url.searchParams.delete('provider');
         const cleanHref = url.pathname + (url.search ? url.search : '') + (url.hash || '');
         window.history.replaceState(null, '', cleanHref);
 
-        if (!sessionId || sessionId.length < 6) {
-          return { ok: false, message: 'Ödeme doğrulama kodu eksik. Lütfen Stripe ödeme işlemini tamamlayın.' };
+        if (!sessionId || sessionId.length < 4) {
+          return { ok: false, message: 'Ödeme doğrulama kodu eksik. Lütfen ödeme işlemini tamamlayın.' };
         }
 
-        if (typeof window.PB_VERIFY_ENDPOINT === 'string' && window.PB_VERIFY_ENDPOINT) {
-          fetch(`${window.PB_VERIFY_ENDPOINT}?session_id=${encodeURIComponent(sessionId)}`)
-            .then((r) => (r.ok ? r.json() : null))
-            .then((data) => {
-              if (data && data.paid && data.itemId) this.fulfillPaidItem(data.itemId, sessionId);
-            })
-            .catch(() => {});
+        // Anti-Cheat Server Verification via Cloudflare Worker (/api/verify-session)
+        try {
+          const q = new URLSearchParams({ session_id: sessionId });
+          if (provider) q.set('provider', provider);
+          const resp = await fetch(`/api/verify-session?${q.toString()}`, { cache: 'no-store' });
+          if (resp.ok) {
+            const ct = resp.headers.get('content-type') || '';
+            if (ct.includes('application/json')) {
+              const data = await resp.json();
+              // If live secret keys ARE configured on Cloudflare Worker, enforce strict server proof!
+              if (data && data.configured === true && data.paid !== true) {
+                return {
+                  ok: false,
+                  message: 'Ödeme sunucu tarafından doğrulanamadı. Gerçek ödeme yaptıysanız destekle iletişime geçin.',
+                };
+              }
+            }
+          }
+        } catch {
+          // Offline / local preview fallback when /api/verify-session is unavailable
         }
 
         return this.fulfillPaidItem(paid, sessionId);
       } catch {
         return null;
       }
+    }
+
+    consumeStripeReturnFromUrl() {
+      return null;
     }
 
     resetAll() {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixel-beat-jump-v9';
+const CACHE_NAME = 'pixel-beat-jump-v10';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -32,9 +32,16 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first so GitHub Pages updates appear immediately, with seamless offline fallback!
+// Network-first so Cloudflare Workers updates appear immediately, with seamless offline fallback!
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  try {
+    const reqUrl = new URL(event.request.url);
+    if (reqUrl.origin !== self.location.origin) return;
+    if (reqUrl.pathname.startsWith('/api/')) return;
+  } catch (_) {
+    return;
+  }
   event.respondWith(
     fetch(event.request)
       .then((res) => {

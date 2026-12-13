@@ -15,7 +15,23 @@
       this._timerId = null;
       this._onReward = null;
 
-      // Optional: if Google AdSense H5 Games Ads is configured via window.PB_ADSENSE_CLIENT
+      // Auto-load official Google AdSense H5 Games Ads script when adsenseClientId is configured!
+      const cfgClient = (window.PB_PAYMENT_CONFIG && window.PB_PAYMENT_CONFIG.adsenseClientId) || window.PB_ADSENSE_CLIENT || '';
+      if (cfgClient && cfgClient.startsWith('ca-pub-')) {
+        window.PB_ADSENSE_CLIENT = cfgClient;
+        if (!document.querySelector('script[data-pb-adsense="1"]')) {
+          const s = document.createElement('script');
+          s.async = true;
+          s.crossOrigin = 'anonymous';
+          s.dataset.pbAdsense = '1';
+          s.dataset.adFrequencyHint = '30s';
+          s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(cfgClient)}`;
+          document.head.appendChild(s);
+          window.adsbygoogle = window.adsbygoogle || [];
+          window.adBreak = window.adConfig = function (o) { window.adsbygoogle.push(o); };
+        }
+      }
+
       if (typeof window.adConfig === 'function') {
         try {
           window.adConfig({ preloadAdBreaks: 'on', sound: 'on' });

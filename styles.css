@@ -731,6 +731,20 @@ body {
   color: #3ce88b;
 }
 
+.footer-links {
+  margin-block-start: 0.35rem;
+  font-size: 0.74rem;
+}
+
+.footer-links a {
+  color: var(--pb-accent-bright);
+  text-decoration: none;
+}
+
+.footer-links a:hover {
+  text-decoration: underline;
+}
+
 .px-btn--large {
   min-block-size: 44px;
   padding-inline: 1.25rem;

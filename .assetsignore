@@ -1,0 +1,9 @@
+worker.js
+wrangler.jsonc
+server/
+README.md
+MONETIZATION-GUIDE.md
+.git/
+.gitignore
+.assetsignore
+node_modules/

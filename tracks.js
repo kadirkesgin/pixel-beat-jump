@@ -1,5 +1,28 @@
-// PIXEL BEAT JUMP - 100% Copyright-Free Original 8-Bit Tracks + Real Stripe Payment Links (BiBLoX)
+// PIXEL BEAT JUMP - 100% Copyright-Free Studio Tracks + Lemon Squeezy / Stripe Checkout Config
 (() => {
+  // === TEK YERDEN PARA KAZANMA AYARLARI (AdSense + Lemon Squeezy) ===
+  // 1. Google AdSense onaylandığında 'ca-pub-XXXXXXXXXXXXXXXX' kodunu aşağıya yaz:
+  // 2. Lemon Squeezy onaylandığında ürün checkout linklerini aşağıya yapıştır (boş olanlar otomatik Stripe test linkini kullanır):
+  window.PB_PAYMENT_CONFIG = {
+    adsenseClientId: '',
+    lemonSqueezyLinks: {
+      'neon-rush': '',
+      'venom-pulse': '',
+      'classic-bit': '',
+      'hyper-bounce': '',
+      'vip-pass': '',
+      'dj-unlimited': '',
+      'skin-cyber': '',
+      'skin-gold': '',
+      'stage-tokyo': '',
+      'booster-pack': '',
+      'no-ads': '',
+      'pack-80000': '',
+      'pack-250000': '',
+      'pack-800000': '',
+    },
+  };
+
   const TRACKS = [
     {
       id: 'starlight-hop',
@@ -39,7 +62,6 @@
       diffLabel: 'ORTA',
       pricePoints: 75000,
       priceTRY: 49.90,
-      stripePriceId: 'price_1Um9J1QofIADABmaU8HeOLYi',
       stripePaymentLink: 'https://buy.stripe.com/test_bJe6oJ92T8Uw0FB8Bz4ow00',
       free: false,
       accent: '#5ceeff',
@@ -67,7 +89,6 @@
       diffLabel: 'ORTA+',
       pricePoints: 180000,
       priceTRY: 89.90,
-      stripePriceId: 'price_1Um9J2QofIADABma1Z9m5SN2',
       stripePaymentLink: 'https://buy.stripe.com/test_5kQdRbendfiUagb2db4ow01',
       free: false,
       accent: '#ff4a68',
@@ -95,7 +116,6 @@
       diffLabel: 'ZOR',
       pricePoints: 350000,
       priceTRY: 139.90,
-      stripePriceId: 'price_1Um9J3QofIADABmakjYEV6Aw',
       stripePaymentLink: 'https://buy.stripe.com/test_eVqdRbdj9fiU883eZX4ow02',
       free: false,
       accent: '#ffd24c',
@@ -123,7 +143,6 @@
       diffLabel: 'EXPERT',
       pricePoints: 750000,
       priceTRY: 199.90,
-      stripePriceId: 'price_1Um9J4QofIADABmaPDVRH3nj',
       stripePaymentLink: 'https://buy.stripe.com/test_8x23cx7YPeeQ73Z4lj4ow03',
       free: false,
       accent: '#c678ff',
@@ -150,7 +169,6 @@
       badge: 'HEPSİ DAHİL · EN POPÜLER',
       description: '4 stüdyo şarkı + ∞ SINIRSIZ Özel MP3 + %100 REKLAMSIZ deneyim + kalıcı +%50 puan bonusu + VIP rozeti!',
       priceTRY: 349.90,
-      stripePriceId: 'price_1Um9JWQofIADABmaFggClRZX',
       stripePaymentLink: 'https://buy.stripe.com/test_4gMcN72EvfiU1JF5pn4ow04',
       accent: '#ff3ea8',
     },
@@ -161,7 +179,6 @@
       badge: 'GÜNLÜK LİMİTİ KALDIR',
       description: 'Günlük 2 ücretsiz MP3 sınırını kalıcı olarak kaldır! Kendi cihazındaki tüm şarkıları sınırsız oyna.',
       priceTRY: 79.90,
-      stripePriceId: 'price_1UmAeZQofIADABmaORGH9XLc',
       stripePaymentLink: 'https://buy.stripe.com/test_8x214p1Arc6I0FB6tr4ow08',
       accent: '#3ce88b',
     },
@@ -172,7 +189,6 @@
       badge: '5x KALKAN · 5x MIKNATIS · 5x 2X',
       description: 'Zor şarkılarda rekor kır! 5x Kombo Kalkanı, 5x Altın Mıknatısı ve 5x 2x Skor Boost anında çantana eklenir.',
       priceTRY: 39.90,
-      stripePriceId: 'price_1UmAedQofIADABmaGnd7W7F1',
       stripePaymentLink: 'https://buy.stripe.com/test_aFadRbenddaM883aJH4ow0c',
       accent: '#5ceeff',
     },
@@ -183,7 +199,6 @@
       badge: '%100 TEMİZ EKRAN',
       description: 'Oyun içi tüm reklam bannerlarını ve ödüllü reklam bekleme sürelerini kalıcı olarak kapatır.',
       priceTRY: 49.90,
-      stripePriceId: 'price_1UmAedQofIADABmaCeb4MPy0',
       stripePaymentLink: 'https://buy.stripe.com/test_7sYdRbfrh1s4fAv2db4ow0d',
       accent: '#ffd24c',
     },
@@ -195,7 +210,6 @@
       badge: 'HIZLI BAŞLANGIÇ',
       description: 'Haftalarca kasmadan NEON RUSH veya Cyber kostüm kilidini açmak için 80.000 Puan.',
       priceTRY: 59.90,
-      stripePriceId: 'price_1Um9JXQofIADABmaP5XpHYQ8',
       stripePaymentLink: 'https://buy.stripe.com/test_8x25kFdj9b2E0FB1974ow05',
       accent: '#5ceeff',
     },
@@ -207,7 +221,6 @@
       badge: '%25 BONUS',
       description: 'EPİK şarkılara ve Altın Kraliyet kostümüne hızla ulaşmak için 250.000 Mega Puan.',
       priceTRY: 149.90,
-      stripePriceId: 'price_1Um9JYQofIADABma64s4YVGQ',
       stripePaymentLink: 'https://buy.stripe.com/test_00waEZ92T9YA2NJ7xv4ow06',
       accent: '#ffd24c',
     },
@@ -219,7 +232,6 @@
       badge: '%45 BONUS · MİTİK',
       description: 'MİTİK boss şarkısı HYPER BOUNCE dahil en zor hedefleri anında açan dev puan kasası!',
       priceTRY: 279.90,
-      stripePriceId: 'price_1Um9JZQofIADABmaO7S5upUp',
       stripePaymentLink: 'https://buy.stripe.com/test_6oUaEZ2Ev4EgfAv0534ow07',
       accent: '#c678ff',
     },
@@ -247,7 +259,6 @@
       description: '4 karakter için ışıklı cyberpunk neon vizör, parlayan ceketler ve gökkuşağı zıplama izi! Özel MP3 çalarken bile görünür.',
       pricePoints: 95000,
       priceTRY: 59.90,
-      stripePriceId: 'price_1UmAeaQofIADABma1pWQn2Bi',
       stripePaymentLink: 'https://buy.stripe.com/test_bJeaEZ3Iz3Ac1JF3hf4ow09',
       free: false,
       accent: '#5ceeff',
@@ -261,7 +272,6 @@
       description: '4 karakterin başında piksel altın taç, altın kraliyet kıyafetleri ve her zıplamada altın yıldız patlaması!',
       pricePoints: 240000,
       priceTRY: 99.90,
-      stripePriceId: 'price_1UmAebQofIADABmas2HxSEha',
       stripePaymentLink: 'https://buy.stripe.com/test_dRm3cx92TgmY1JF7xv4ow0a',
       free: false,
       accent: '#ffd24c',
@@ -287,7 +297,6 @@
       description: 'Yıldızlı gece gökyüzü, neon ışıklı Tokyo gökdelenleri, mor-camgöbeği tabelalar ve ışıl ışıl cyberpunk cadde!',
       pricePoints: 160000,
       priceTRY: 79.90,
-      stripePriceId: 'price_1UmAecQofIADABmaXQHe4VV2',
       stripePaymentLink: 'https://buy.stripe.com/test_dRmcN70wnb2Eewrg414ow0b',
       free: false,
       accent: '#c678ff',
@@ -595,7 +604,12 @@
       customBeatProfile.push({ energy: e, brightness: b });
     }
 
-    const cleanName = fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 26);
+    const cleanName = String(fileName || '')
+      .replace(/\.[^.]+$/, '')
+      .replace(/[<>&"'`\\\u0000-\u001F\u007F]/g, '')
+      .replace(/[_-]+/g, ' ')
+      .trim()
+      .slice(0, 26);
     return {
       id: 'custom-' + Date.now(),
       title: cleanName || 'ÖZEL MÜZİK',

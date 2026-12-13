@@ -1,0 +1,4 @@
+# Google AdSense Publisher Record
+# AdSense onaylandıktan sonra aşağıdaki satırın başındaki '#' işaretini kaldırıp
+# kendi pub-XXXXXXXXXXXXXXXX numaranı yaz ve kaydet:
+# google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
