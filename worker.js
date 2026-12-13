@@ -284,6 +284,11 @@ export default {
     }
 
     try {
+      if (request.method === 'GET' && p === '/google547494f1432c10d8.html') {
+        return new Response('google-site-verification: google547494f1432c10d8.html', {
+          headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=600' },
+        });
+      }
       if (request.method === 'GET' && (p === '/api/ads/config' || p === '/ads.txt')) {
         const client = /^ca-pub-\d{16}$/.test(env.ADSENSE_CLIENT_ID || '') ? env.ADSENSE_CLIENT_ID : null;
         if (p === '/api/ads/config') return jsonResponse({ client });
