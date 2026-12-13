@@ -3,7 +3,7 @@
 %100 özgün telifsiz 8-bit ritim platform oyunu, çevrimdışı kurulabilir PWA ve **Stripe Checkout** entegrasyonu.
 
 ## Canlı Web & PWA
-- **URL:** `https://kadirkesgin.github.io/pixel-beat-jump/`
+- **URL (Cloudflare Workers):** `https://pixel-beat-jump.jumpbeatarcade.workers.dev/`
 - **Family Link Dostu Kurulum:** Android Chrome'da **⋮ → Uygulamayı yükle / Ana ekrana ekle** (veya üst bardaki **📲 TELEFONA EKLE** butonu) ile APK iznine takılmadan tam ekran uygulama olarak kurulur.
 
 ## Stripe Ödeme & Vergi (Live Mode Geçiş Rehberi)

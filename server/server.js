@@ -7,7 +7,7 @@ const Stripe = require('stripe');
 
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET;
-const FRONTEND_URL = (process.env.FRONTEND_URL || 'https://kadirkesgin.github.io/pixel-beat-jump').replace(/\/+$/, '');
+const FRONTEND_URL = (process.env.FRONTEND_URL || 'https://pixel-beat-jump.jumpbeatarcade.workers.dev').replace(/\/+$/, '');
 const ENABLE_AUTOMATIC_TAX = process.env.ENABLE_AUTOMATIC_TAX === 'true';
 const PORT = Number(process.env.PORT || 4242);
 
