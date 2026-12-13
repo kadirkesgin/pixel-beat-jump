@@ -343,14 +343,20 @@
     if (btnStudioBuyDjPass) btnStudioBuyDjPass.hidden = isUnlimited;
     if (btnStudioWatchAd) btnStudioWatchAd.hidden = isUnlimited;
 
-    // Sync Booster Loadout Pills
-    if (loadoutShield) loadoutShield.textContent = String(store.getBoosterCount('shield'));
-    if (loadoutMagnet) loadoutMagnet.textContent = String(store.getBoosterCount('magnet'));
-    if (loadoutDouble) loadoutDouble.textContent = String(store.getBoosterCount('double'));
+    // Sync Booster Loadout Pills (show 🔒 when 0 so clicking clearly leads to purchase!)
+    const boosterLabels = {
+      shield: '🛡️ KALKAN',
+      magnet: '🧲 MIKNATIS',
+      double: '⚡ 2x PUAN',
+    };
     document.querySelectorAll('.booster-toggle').forEach((btn) => {
       const k = btn.dataset.booster;
-      if (store.getBoosterCount(k) <= 0) selectedBoosters[k] = false;
-      btn.setAttribute('aria-pressed', String(Boolean(selectedBoosters[k])));
+      const count = store.getBoosterCount(k);
+      if (count <= 0) selectedBoosters[k] = false;
+      const active = Boolean(selectedBoosters[k]);
+      btn.setAttribute('aria-pressed', String(active));
+      const prefix = count <= 0 ? '🔒 ' : (active ? '✓ ' : '');
+      btn.textContent = `${prefix}${boosterLabels[k]} (${count})`;
     });
   }
 
@@ -735,6 +741,7 @@
       const kind = btn.dataset.booster;
       if (store.getBoosterCount(kind) <= 0) {
         openShop('boosters');
+        showShopToast('🔒 Güçlendirici kullanmak için Stripe Mega Paketi (₺39,90) veya puanla satın al!');
         return;
       }
       selectedBoosters[kind] = !selectedBoosters[kind];

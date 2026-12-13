@@ -22,12 +22,13 @@
       dailyMp3Date: todayKey(),
       dailyMp3Used: 0,
       dailyMp3Bonus: 0,
-      // Start every new player with 1 free Shield & 1 free Magnet so they experience power-ups immediately!
+      // Boosters start at 0 — unlock via Points or Stripe Mega Booster Pack!
       boosters: {
-        shield: 1,
-        magnet: 1,
+        shield: 0,
+        magnet: 0,
         double: 0,
       },
+      boostersMigratedV6: true,
       selectedTrackId: 'starlight-hop',
       bestScores: {},
       processedSessions: [],
@@ -68,6 +69,14 @@
           merged.dailyMp3Date = todayKey();
           merged.dailyMp3Used = 0;
           merged.dailyMp3Bonus = 0;
+        }
+        // One-time migration: remove old free starter shield/magnet if player hasn't purchased booster-pack
+        if (!parsed.boostersMigratedV6) {
+          const boughtPack = merged.purchases.some((p) => p.itemId === 'booster-pack');
+          if (!boughtPack) {
+            merged.boosters = { shield: 0, magnet: 0, double: 0 };
+          }
+          merged.boostersMigratedV6 = true;
         }
         return merged;
       } catch {
