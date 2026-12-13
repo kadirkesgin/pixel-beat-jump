@@ -283,6 +283,15 @@ export default {
     }
 
     try {
+      if (request.method === 'GET' && (p === '/api/ads/config' || p === '/ads.txt')) {
+        const client = /^ca-pub-\d{16}$/.test(env.ADSENSE_CLIENT_ID || '') ? env.ADSENSE_CLIENT_ID : null;
+        if (p === '/api/ads/config') return jsonResponse({ client });
+        if (client) {
+          return new Response(`google.com, ${client.slice(3)}, DIRECT, f08c47fec0942fa0\n`, {
+            headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=600' },
+          });
+        }
+      }
       if (p === '/api/paddle/config' && request.method === 'GET') {
         const config = getPaddleConfig(env);
         return jsonResponse(config

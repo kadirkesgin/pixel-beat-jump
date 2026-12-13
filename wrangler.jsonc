@@ -7,8 +7,9 @@
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/ads.txt"]
   },
+  "keep_vars": true,
   "vars": {
     "PADDLE_MODE": "live",
     "PADDLE_CLIENT_TOKEN": "live_9644d1d6d795737194fecab3486"

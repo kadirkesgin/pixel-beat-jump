@@ -182,6 +182,7 @@
       <aside id="adBannerSlot" class="ad-banner-slot" aria-label="Sponsor alanı">
         <span class="ad-tag">SPONSOR</span>
         <span class="ad-copy">BiBLoX Arcade · Kendi MP3'ünü sınırsız oyna ve Cyber Neon kostümlerini aç!</span>
+        <button type="button" id="btnWatchAd" class="px-btn px-btn--mini">▶ REKLAM İZLE (+350 PUAN)</button>
         <button type="button" id="btnRemoveAdsBanner" class="px-btn px-btn--mini">✕ REKLAMSIZ (₺49,90)</button>
       </aside>
     </div>
@@ -435,25 +436,6 @@
     </div>
   </dialog>
 
-  <!-- REWARDED SPONSOR AD DIALOG (Google H5 Games AdSense Ready!) -->
-  <dialog id="rewardAdDialog" class="arcade-dialog" aria-labelledby="rewardAdTitle">
-    <div class="dialog-inner">
-      <div class="dialog-head">
-        <h1 id="rewardAdTitle">🎬 ÖDÜLLÜ SPONSOR REKLAMI</h1>
-      </div>
-      <div class="reward-ad-box">
-        <span class="ad-tag">BiBLoX SPONSOR SLOT</span>
-        <p id="rewardAdDesc" class="studio-desc">Ödülünü almak için kısa bekleme süresi tamamlanıyor...</p>
-        <p id="rewardAdTimer" class="reward-ad-timer">5 sn kaldı</p>
-        <div class="unlock-bar"><div id="rewardAdBarFill" class="unlock-bar-fill" style="inline-size:0%"></div></div>
-      </div>
-      <div class="dialog-actions">
-        <button type="button" id="btnRewardAdCancel" class="px-btn">VAZGEÇ</button>
-        <button type="button" id="btnRewardAdClaim" class="px-btn px-btn--gold" disabled>ÖDÜL HAZIRLANIYOR...</button>
-      </div>
-    </div>
-  </dialog>
-
   <!-- USER ACCOUNT LOGIN / REGISTER / CROSS-DEVICE BACKUP DIALOG -->
   <dialog id="accountDialog" class="arcade-dialog" closedby="any" aria-labelledby="accountTitle">
     <div class="dialog-inner">
@@ -661,14 +643,14 @@
   </dialog>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
-  <script src="i18n.js?v=12"></script>
+  <script src="i18n.js?v=13"></script>
   <script src="tracks.js?v=10"></script>
   <script src="store.js?v=12"></script>
-  <script src="ads.js?v=10"></script>
+  <script src="ads.js?v=13"></script>
   <script src="multiplayer.js?v=10"></script>
   <script src="audio.js?v=10"></script>
   <script src="sprites.js?v=10"></script>
-  <script src="game.js?v=12"></script>
+  <script src="game.js?v=13"></script>
   <script src="pwa.js?v=10"></script>
 </body>
 </html>

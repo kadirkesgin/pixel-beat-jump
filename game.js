@@ -3,10 +3,10 @@
   const I18n = window.PBI18n;
   const Tracks = window.PB_TRACKS;
   const store = new window.PBStore();
-  const ads = new window.PBAds(store);
   const mp = new window.PBMultiplayer();
   const Sprites = window.PBSprites;
   const audio = new window.PBAudioEngine();
+  const ads = new window.PBAds(store, audio);
 
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
@@ -152,6 +152,7 @@
   const btnStudioBuyDjPass = document.getElementById('btnStudioBuyDjPass');
   const btnRemoveAdsBanner = document.getElementById('btnRemoveAdsBanner');
   const btnResWatchAd = document.getElementById('btnResWatchAd');
+  const btnWatchAd = document.getElementById('btnWatchAd');
   const mp3LimitDialog = document.getElementById('mp3LimitDialog');
   const btnLimitWatchAd = document.getElementById('btnLimitWatchAd');
   const btnLimitBuyDj = document.getElementById('btnLimitBuyDj');
@@ -273,6 +274,7 @@
     if (btnTouchDrop) btnTouchDrop.textContent = I18n.t('touchDrop');
     if (btnP1Jump) btnP1Jump.textContent = I18n.t('touchP1Jump');
     if (btnP2Jump) btnP2Jump.textContent = I18n.t('touchP2Jump');
+    if (btnWatchAd) btnWatchAd.textContent = I18n.t('watchAdForPoints');
     if (btnRemoveAdsBanner) btnRemoveAdsBanner.textContent = I18n.t('btnRemoveAds');
 
     const kicker = document.querySelector('.overlay-kicker');
@@ -385,6 +387,8 @@
   let resultsShown = false;
   let rewardsBanked = false;
   let resultsAdClaimed = false;
+  let runUsedAuto = false;
+  let runNumber = 0;
 
   // Pre-run toggled boosters & active run boosters + Endless Lap Counter + Multiplayer State
   const selectedBoosters = { shield: false, magnet: false, double: false };
@@ -495,6 +499,7 @@
   });
 
   function setModeUI(mode) {
+    if (mode === 'autoplay' && (state === 'playing' || state === 'paused')) runUsedAuto = true;
     gameMode = mode;
     audio.setManualMode(mode !== 'autoplay');
     document.querySelectorAll('.mode-btn').forEach((b) => {
@@ -1110,8 +1115,9 @@
   if (btnStudioWatchAd) {
     btnStudioWatchAd.addEventListener('click', () => {
       ads.showRewardedAd({
-        title: '🎬 +1 ÜCRETSİZ MP3 HAKKI KAZAN',
-        rewardText: '5 saniye bekle ve hemen +1 ücretsiz kendi MP3 çalma hakkı kazan!',
+        placement: 'studio-mp3-play',
+        allowAdFreeBonus: true,
+        onUnavailable: announceAdUnavailable,
         onReward: () => {
           store.grantRewardedMp3Play();
           audio.sfxUnlock();
@@ -1133,8 +1139,9 @@
     btnLimitWatchAd.addEventListener('click', () => {
       if (mp3LimitDialog.open) mp3LimitDialog.close();
       ads.showRewardedAd({
-        title: '🎬 +1 ÜCRETSİZ MP3 HAKKI KAZAN',
-        rewardText: 'Sponsor beklemesi bittiğinde hemen MP3 dosyanı seçip oynayabileceksin!',
+        placement: 'mp3-limit-extra-play',
+        allowAdFreeBonus: true,
+        onUnavailable: announceAdUnavailable,
         onReward: () => {
           store.grantRewardedMp3Play();
           audio.sfxUnlock();
@@ -1217,7 +1224,7 @@
   }
 
   function bankCurrentRunIfNeeded() {
-    if (rewardsBanked || gameMode === 'autoplay' || (score < 50 && gold === 0)) return 0;
+    if (rewardsBanked || runUsedAuto || (score < 50 && gold === 0)) return 0;
     rewardsBanked = true;
     const reward = store.bankRunRewards({ trackId: activeTrack.id, score, gold, lap, doubleActive: runBoosters.double });
     return reward.earnedPoints || 0;
@@ -1337,6 +1344,8 @@
     runElapsed = 0;
     resultsShown = false;
     rewardsBanked = false;
+    runUsedAuto = gameMode === 'autoplay';
+    runNumber++;
 
     const startTime = Math.max(0, startBeat === 0 ? 0 : BEAT_OFFSET + startBeat * BEAT_SEC);
     songTime = startTime;
@@ -1543,8 +1552,8 @@
     document.getElementById('resGrade').textContent = grade;
     const nextLocked = Tracks.TRACKS.find((t) => !store.isUnlocked(t.id));
     let rewardMsg = '';
-    if (gameMode === 'autoplay') {
-      rewardMsg = 'AUTO-PLAY MODUNDA PUAN KAZANILMAZ — MANUEL OYNAYARAK PUAN TOPLA!';
+    if (runUsedAuto) {
+      rewardMsg = I18n.t('autoRunNoWalletRewards');
     } else {
       rewardMsg = `★ +${formatNum(earnedPoints)} PUAN EKLENDİ!${store.isVip() ? ' (VIP +%50)' : ''}`;
       if (nextLocked) {
@@ -1562,24 +1571,48 @@
 
     resultsAdClaimed = false;
     if (btnResWatchAd) {
-      btnResWatchAd.disabled = false;
+      btnResWatchAd.hidden = runUsedAuto;
+      btnResWatchAd.disabled = runUsedAuto;
       btnResWatchAd.textContent = store.isAdFree()
         ? '👑 VIP BONUS (+350 PUAN AL!)'
         : '🎬 REKLAM İZLE (+350 BONUS PUAN!)';
     }
 
     if (!isGameOver) audio.sfxUnlock();
-    announce(`Oyun bitti. ${earnedPoints} puan cüzdanına eklendi.`);
+    announce(runUsedAuto ? rewardMsg : `Oyun bitti. ${earnedPoints} puan cüzdanına eklendi.`);
     if (!resultsDialog.open) resultsDialog.showModal();
   }
 
+  function announceAdUnavailable() {
+    const message = I18n.t('rewardedAdUnavailable');
+    if (shopDialog.open) showShopToast(message);
+    else if (resultsDialog.open) document.getElementById('resRewardBanner').textContent = message;
+    else showPaymentBanner(message);
+  }
+
+  btnWatchAd?.addEventListener('click', () => {
+    if (state === 'playing') togglePause();
+    ads.showRewardedAd({
+      placement: 'wallet-bonus-points',
+      onUnavailable: announceAdUnavailable,
+      onReward: () => {
+        store.grantRewardedPoints(350);
+        showPaymentBanner(I18n.t('rewardedPointsAdded'));
+        renderWalletUI();
+      },
+    });
+  });
+
   if (btnResWatchAd) {
     btnResWatchAd.addEventListener('click', () => {
-      if (resultsAdClaimed) return;
+      if (runUsedAuto || resultsAdClaimed || !resultsDialog.open) return;
+      const requestedRun = runNumber;
       ads.showRewardedAd({
-        title: '🎬 +350 BONUS PUAN KAZAN',
-        rewardText: '5 saniye bekle ve cüzdanına anında +350 ekstra puan ekle!',
+        placement: 'run-results-bonus-points',
+        allowAdFreeBonus: true,
+        onUnavailable: announceAdUnavailable,
         onReward: () => {
+          if (requestedRun !== runNumber || runUsedAuto || resultsAdClaimed) return;
           resultsAdClaimed = true;
           store.grantRewardedPoints(350);
           audio.sfxUnlock();
