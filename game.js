@@ -152,6 +152,8 @@
   const btnStudioBuyDjPass = document.getElementById('btnStudioBuyDjPass');
   const btnRemoveAdsBanner = document.getElementById('btnRemoveAdsBanner');
   const btnResWatchAd = document.getElementById('btnResWatchAd');
+  const btnResShare = document.getElementById('btnResShare');
+  const btnResWhatsapp = document.getElementById('btnResWhatsapp');
   const btnWatchAd = document.getElementById('btnWatchAd');
   const mp3LimitDialog = document.getElementById('mp3LimitDialog');
   const btnLimitWatchAd = document.getElementById('btnLimitWatchAd');
@@ -329,6 +331,8 @@
     if (btnStartLocal2P) btnStartLocal2P.textContent = I18n.t('mpStart2P');
     if (btnCopySyncCode) btnCopySyncCode.textContent = I18n.t('btnCopySync');
     if (btnLogout) btnLogout.textContent = I18n.t('btnLogout');
+    if (btnResShare) btnResShare.textContent = I18n.t('btnResShare');
+    if (btnResWhatsapp) btnResWhatsapp.textContent = I18n.t('btnResWhatsapp');
 
     document.querySelectorAll('.mp-tab').forEach((b) => {
       if (b.dataset.mpTab === 'online') b.textContent = I18n.t('mpTabOnline');
@@ -1548,6 +1552,15 @@
       const lb = mp.getLeaderboard();
       if (lb.length > 0) titleTxt = `🏆 LİDER: ${lb[0].name} (${formatNum(lb[0].score)})`;
     }
+    const finalScoreInt = Math.floor(score);
+    lastResultSummary = {
+      score: finalScoreInt,
+      grade,
+      trackId: activeTrack.id,
+      trackTitle: activeTrack.title.split(' (')[0],
+    };
+    if (btnResShare) btnResShare.textContent = I18n.t('btnResShare');
+
     document.getElementById('resultsTitle').textContent = titleTxt;
     document.getElementById('resGrade').textContent = grade;
     const nextLocked = Tracks.TRACKS.find((t) => !store.isUnlocked(t.id));
@@ -1555,7 +1568,10 @@
     if (runUsedAuto) {
       rewardMsg = I18n.t('autoRunNoWalletRewards');
     } else {
-      rewardMsg = `★ +${formatNum(earnedPoints)} PUAN EKLENDİ!${store.isVip() ? ' (VIP +%50)' : ''}`;
+      if (activeChallenge && finalScoreInt > activeChallenge.target) {
+        rewardMsg = `${I18n.t('challengeWon', activeChallenge.from, formatNum(activeChallenge.target))} · `;
+      }
+      rewardMsg += `★ +${formatNum(earnedPoints)} PUAN EKLENDİ!${store.isVip() ? ' (VIP +%50)' : ''}`;
       if (nextLocked) {
         const left = Math.max(0, nextLocked.pricePoints - store.getPoints());
         rewardMsg += left > 0
@@ -1623,6 +1639,71 @@
       });
     });
   }
+
+  let activeChallenge = null;
+  let lastResultSummary = null;
+
+  function buildChallengeSharePayload() {
+    const sum = lastResultSummary || {
+      score: Math.floor(score),
+      grade: 'A',
+      trackId: activeTrack.id,
+      trackTitle: activeTrack.title.split(' (')[0],
+    };
+    const origin = (window.location.origin && /^https?:/i.test(window.location.origin))
+      ? window.location.origin
+      : 'https://play.biblox.com.tr';
+    const q = new URLSearchParams();
+    q.set('challenge', String(Math.max(1, Math.min(99999999, Math.floor(sum.score || 0)))));
+    q.set('from', String(getDisplayName() || 'Oyuncu').slice(0, 16));
+    if (Tracks.TRACKS.some((t) => t.id === sum.trackId)) {
+      q.set('track', sum.trackId);
+    }
+    const url = `${origin}/?${q.toString()}`;
+    const text = I18n.t('shareChallengeText', sum.trackTitle, formatNum(sum.score), sum.grade);
+    return { text, url };
+  }
+
+  function copyTextSafely(str) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(str).catch(() => {});
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = str;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    } catch {}
+    return Promise.resolve();
+  }
+
+  btnResShare?.addEventListener('click', async () => {
+    const { text, url } = buildChallengeSharePayload();
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'PIXEL BEAT JUMP', text, url });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    await copyTextSafely(`${text} ${url}`);
+    if (btnResShare) {
+      btnResShare.textContent = I18n.t('btnResShareCopied');
+      setTimeout(() => {
+        if (btnResShare) btnResShare.textContent = I18n.t('btnResShare');
+      }, 2500);
+    }
+  });
+
+  btnResWhatsapp?.addEventListener('click', () => {
+    const { text, url } = buildChallengeSharePayload();
+    window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank', 'noopener,noreferrer');
+  });
 
   function takeoverFromAutoPlay() {
     if (gameMode !== 'autoplay') return;
@@ -3141,6 +3222,32 @@
   loadTrack(activeTrack);
   applyLanguage();
   renderWalletUI();
+
+  // Read & strip incoming friend challenge (?challenge=SCORE&from=NAME&track=TRACK_ID)
+  try {
+    const cUrl = new URL(window.location.href);
+    const rawTarget = Number(cUrl.searchParams.get('challenge'));
+    if (Number.isFinite(rawTarget) && rawTarget >= 1 && rawTarget <= 99999999) {
+      const target = Math.floor(rawTarget);
+      const rawFrom = cUrl.searchParams.get('from') || '';
+      const from = rawFrom.replace(/[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ _-]/g, '').trim().slice(0, 16) || 'Oyuncu';
+      const rawTrack = cUrl.searchParams.get('track') || '';
+      if (rawTrack && Tracks.TRACKS.some((t) => t.id === rawTrack) && store.isUnlocked(rawTrack)) {
+        store.selectTrack(rawTrack);
+        activeTrack = Tracks.getTrackById(rawTrack);
+        loadTrack(activeTrack);
+      }
+      activeChallenge = { from, target, trackId: activeTrack.id };
+      showPaymentBanner(I18n.t('challengeBanner', from, activeTrack.title.split(' (')[0], formatNum(target)));
+
+      cUrl.searchParams.delete('challenge');
+      cUrl.searchParams.delete('from');
+      cUrl.searchParams.delete('track');
+      const cleanHref = cUrl.pathname + (cUrl.search ? cUrl.search : '') + (cUrl.hash || '');
+      window.history.replaceState(null, '', cleanHref);
+    }
+  } catch {}
+
   resetRun(getDefaultPlayBeat());
 
   const inviteRoom = mp.readRoomCodeFromUrl();

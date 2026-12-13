@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixel-beat-jump-v14';
+const CACHE_NAME = 'pixel-beat-jump-v15';
 const CORE_ASSETS = [
   './',
   './index.html',

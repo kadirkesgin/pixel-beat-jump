@@ -276,6 +276,7 @@ export default {
     if (
       BLOCKED_PATHS.includes(pLower) ||
       pLower.startsWith('/server/') ||
+      pLower.startsWith('/promo-kit/') ||
       pLower.startsWith('/.git') ||
       pLower.startsWith('/.env')
     ) {

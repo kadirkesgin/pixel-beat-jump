@@ -490,7 +490,9 @@ body {
 
 .results-bonus-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 0.55rem;
 }
 
 .checkout-account-note {

@@ -7,3 +7,4 @@ MONETIZATION-GUIDE.md
 .gitignore
 .assetsignore
 node_modules/
+promo-kit/
