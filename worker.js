@@ -27,8 +27,24 @@ const API_SECURITY_HEADERS = {
   'referrer-policy': 'strict-origin-when-cross-origin',
 };
 
-function jsonResponse(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: API_SECURITY_HEADERS });
+const ALLOWED_APP_ORIGINS = new Set(['https://app.play.biblox.com.tr']);
+
+function appCorsHeaders(request) {
+  const origin = request.headers.get('origin') || '';
+  if (!ALLOWED_APP_ORIGINS.has(origin)) return null;
+  return {
+    'access-control-allow-origin': origin,
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'Content-Type',
+    vary: 'Origin',
+  };
+}
+
+function jsonResponse(data, status = 200, extraHeaders = null) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: extraHeaders ? { ...API_SECURITY_HEADERS, ...extraHeaders } : API_SECURITY_HEADERS,
+  });
 }
 
 function hexToBytes(hex) {
@@ -321,6 +337,11 @@ export default {
       if (p === '/api/webhook/stripe' && request.method === 'POST') {
         return await handleStripeWebhook(request, env);
       }
+      if (request.method === 'OPTIONS' && (p === '/api/leaderboard' || p === '/api/analytics/event')) {
+        const cors = appCorsHeaders(request);
+        if (!cors) return new Response(null, { status: 403 });
+        return new Response(null, { status: 204, headers: { ...cors, 'cache-control': 'no-store' } });
+      }
       if (p === '/api/leaderboard' && (request.method === 'GET' || request.method === 'POST')) {
         return await handleLeaderboardRequest(request, url, env);
       }
@@ -500,32 +521,34 @@ export class AnalyticsDO extends DurableObject {
 }
 
 async function handleLeaderboardRequest(request, url, env) {
+  const cors = appCorsHeaders(request);
   if (!env.LEADERBOARD) {
-    return jsonResponse({ error: 'Leaderboard binding unavailable' }, 503);
+    return jsonResponse({ error: 'Leaderboard binding unavailable' }, 503, cors);
   }
   const week = isoWeekKey();
 
   if (request.method === 'GET') {
     const track = String(url.searchParams.get('track') || 'starlight-hop').trim();
     if (!OFFICIAL_TRACK_IDS.has(track)) {
-      return jsonResponse({ error: 'Unknown track' }, 400);
+      return jsonResponse({ error: 'Unknown track' }, 400, cors);
     }
     const stub = env.LEADERBOARD.getByName(`${track}:${week}`);
     const entries = await stub.getTop(20);
-    return jsonResponse({ ok: true, trackId: track, week, entries });
+    return jsonResponse({ ok: true, trackId: track, week, entries }, 200, cors);
   }
 
-  if (request.headers.get('origin') !== url.origin) {
+  const origin = request.headers.get('origin') || '';
+  if (origin !== url.origin && !ALLOWED_APP_ORIGINS.has(origin)) {
     return jsonResponse({ error: 'Invalid origin' }, 403);
   }
   const bytes = await readBoundedBytes(request, 1024);
-  if (!bytes) return jsonResponse({ error: 'Payload too large' }, 413);
+  if (!bytes) return jsonResponse({ error: 'Payload too large' }, 413, cors);
 
   let body;
   try {
     body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    return jsonResponse({ error: 'Invalid JSON' }, 400);
+    return jsonResponse({ error: 'Invalid JSON' }, 400, cors);
   }
 
   const trackId = String(body && body.trackId || '').trim();
@@ -552,31 +575,33 @@ async function handleLeaderboardRequest(request, url, env) {
     !/^[a-zA-Z0-9_:-]{4,48}$/.test(playerKey) ||
     playerName.length < 2
   ) {
-    return jsonResponse({ error: 'Invalid leaderboard entry' }, 400);
+    return jsonResponse({ error: 'Invalid leaderboard entry' }, 400, cors);
   }
 
   const stub = env.LEADERBOARD.getByName(`${trackId}:${week}`);
   const result = await stub.submitScore({ playerKey, playerName, score, lap, acc, grade, skin });
-  return jsonResponse({ trackId, week, ...result });
+  return jsonResponse({ trackId, week, ...result }, 200, cors);
 }
 
 async function handleAnalyticsEvent(request, url, env) {
-  if (request.headers.get('origin') !== url.origin) {
+  const cors = appCorsHeaders(request);
+  const origin = request.headers.get('origin') || '';
+  if (origin !== url.origin && !ALLOWED_APP_ORIGINS.has(origin)) {
     return jsonResponse({ error: 'Invalid origin' }, 403);
   }
   const bytes = await readBoundedBytes(request, 512);
-  if (!bytes) return jsonResponse({ error: 'Payload too large' }, 413);
+  if (!bytes) return jsonResponse({ error: 'Payload too large' }, 413, cors);
 
   let body;
   try {
     body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    return jsonResponse({ error: 'Invalid JSON' }, 400);
+    return jsonResponse({ error: 'Invalid JSON' }, 400, cors);
   }
 
   const type = String(body && body.event || '').trim();
   if (!ALLOWED_ANALYTICS_EVENTS.has(type)) {
-    return jsonResponse({ error: 'Unknown event' }, 400);
+    return jsonResponse({ error: 'Unknown event' }, 400, cors);
   }
   const label = String(body && body.label || '')
     .replace(/[^a-zA-Z0-9_-]/g, '')
@@ -591,7 +616,7 @@ async function handleAnalyticsEvent(request, url, env) {
       // Never block user experience if analytics write hits quota
     }
   }
-  return jsonResponse({ ok: true });
+  return jsonResponse({ ok: true }, 200, cors);
 }
 
 async function handleAnalyticsSummary(request, url, env) {
