@@ -1566,17 +1566,17 @@
       stage = (lap - 1) * playableCount + secIdx + 1;
     }
     const step = Math.max(0, stage - 1);
-    const tempoRate = Number(Math.min(1.75, step <= 7 ? (1 + step * 0.072) : (1.504 + (step - 7) * 0.038)).toFixed(3));
-    const scrollMult = 1 + Math.min(0.48, step * 0.048);
+    const tempoRate = Number(Math.min(1.58, step <= 7 ? (1 + step * 0.048) : (1.336 + (step - 7) * 0.028)).toFixed(3));
+    const scrollMult = 1 + Math.min(0.36, step * 0.03);
     const isTurbo = sec && sec.mode === 'turbo';
-    const pxPerBeat = (isTurbo ? 168 : 128) * scrollMult;
-    const platWidthScale = Math.max(0.56, 1 - step * 0.036);
-    const hurdleSpeed = Math.round(210 * (1 + Math.min(0.75, step * 0.065)));
-    const gravScale = Math.pow(tempoRate, 0.82);
-    const jumpScale = Math.pow(tempoRate, 0.41);
-    const scoreMult = 1 + step * 0.18;
-    const hypeDrainPerMiss = 18 + Math.min(20, Math.floor(step * 2.2));
-    const passiveHypeDrain = stage >= 3 ? Math.min(4.2, 0.85 + (stage - 3) * 0.42) : 0;
+    const pxPerBeat = (isTurbo ? 162 : 124) * scrollMult;
+    const platWidthScale = Math.max(0.64, 1 - step * 0.026);
+    const hurdleSpeed = Math.round(200 * (1 + Math.min(0.58, step * 0.048)));
+    const gravScale = Math.pow(tempoRate, 0.8);
+    const jumpScale = Math.pow(tempoRate, 0.4);
+    const scoreMult = 1 + step * 0.15;
+    const hypeDrainPerMiss = 15 + Math.min(18, Math.floor(step * 1.7));
+    const passiveHypeDrain = stage >= 4 ? Math.min(3.0, 0.55 + (stage - 4) * 0.30) : 0;
 
     let twistKind = 'none';
     if (sec && sec.mode !== 'intro' && sec.mode !== 'pan_up' && sec.mode !== 'outro') {
@@ -1723,7 +1723,7 @@
     missesTotal++;
     combo = 0;
     hurtFlash = 0.35;
-    invulnTimer = gameMode === 'arcade' ? 1.2 : 0.38;
+    invulnTimer = gameMode === 'arcade' ? 1.3 : 0.52;
     audio.sfxMiss();
     if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 8);
     addFloatingText(reasonText, player.x, Math.min(player.y - 36, 220), '#ff4466');
@@ -2379,7 +2379,7 @@
 
       const isEn = I18n && I18n.getLang() === 'en';
       if (cameraFxEnabled && ['sideways', 'sideways_rev', 'upside_down', 'tilt_shift'].includes(diff.twistKind)) {
-        transitionGraceTimer = 0.95;
+        transitionGraceTimer = 1.15;
         const twistPopupText = diff.twistKind === 'upside_down'
           ? (isEn ? '180° UPSIDE DOWN!' : '180° TERS DÜNYA!')
           : (diff.twistKind === 'tilt_shift'
@@ -2668,7 +2668,7 @@
             const playerBeat = currentBeat + (player.x - REF_X) / pxPerBeat;
             const isPerfect = Math.abs(playerBeat - p.beat) <= 0.34;
             const isComboMilestone = combo % 10 === 0;
-            hype = Math.min(100, hype + (isPerfect ? 3.5 : 2.5) + (isComboMilestone ? 10 : 0));
+            hype = Math.min(100, hype + (isPerfect ? 4.2 : 3.2) + (isComboMilestone ? 10 : 0));
             const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1);
             const pts = Math.round(((isPerfect ? 210 : 150) + p.tier * 25) * mult);
             score += pts;
@@ -2756,7 +2756,7 @@
         c.collected = true;
         gold++;
         score += runBoosters.double ? 500 : 250;
-        hype = Math.min(100, hype + 3);
+        hype = Math.min(100, hype + 4);
         audio.sfxCoin();
         spawnParticles(cx, c.y, 10, activeTrack.accentBright);
         addFloatingText(runBoosters.double ? '+GOLD x2' : '+GOLD', cx, c.y - 12, activeTrack.accent);
@@ -2806,7 +2806,7 @@
         combo++;
         if (combo > maxCombo) maxCombo = combo;
         const isComboMilestone = combo % 10 === 0;
-        hype = Math.min(100, hype + 4 + (isComboMilestone ? 10 : 0));
+        hype = Math.min(100, hype + 5 + (isComboMilestone ? 10 : 0));
         const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1);
         const pts = Math.round((sh.big ? 400 : (sh.aerial ? 300 : 250)) * mult);
         score += pts;
