@@ -36,6 +36,7 @@
       // Master game clock
       this.playing = false;
       this.paused = false;
+      this.playbackRate = 1.0;
       this.songTime = 0;
       this.lastPerfMs = 0;
       this.synthStepIdx = -1;
@@ -189,6 +190,7 @@
       }
       this.bufferStartCtxTime = this.ctx.currentTime;
       this.bufferStartOffset = safeOffset;
+      src.playbackRate.value = this.playbackRate;
       src.start(0, safeOffset);
       this.bufferSource = src;
       this._applyVolumes();
@@ -226,6 +228,7 @@
       } else if (this.activeTrack && this.activeTrack.audioType === 'mp3' && this.bufferFailed && this.mediaEl && !this.mediaFailed) {
         try {
           this.mediaEl.currentTime = this.songTime;
+          this.mediaEl.playbackRate = this.playbackRate;
           this._applyVolumes();
           const p = this.mediaEl.play();
           if (p && typeof p.catch === 'function') p.catch(() => { this.mediaFailed = true; });
@@ -253,8 +256,23 @@
         this._startBufferAt(this.songTime);
       } else if (this.activeTrack && this.activeTrack.audioType === 'mp3' && this.bufferFailed && this.mediaEl && !this.mediaFailed) {
         this.mediaEl.currentTime = this.songTime;
+        this.mediaEl.playbackRate = this.playbackRate;
         this.mediaEl.play().catch(() => {});
       }
+    }
+
+    setPlaybackRate(rate) {
+      const nextRate = Math.max(0.75, Math.min(1.65, Number(rate) || 1.0));
+      if (this.playing && !this.paused && this._isUsingBuffer() && this.bufferSource && this.ctx && this.ctx.state === 'running') {
+        this.songTime = this.bufferStartOffset + (this.ctx.currentTime - this.bufferStartCtxTime) * this.playbackRate;
+        this.bufferStartOffset = this.songTime;
+        this.bufferStartCtxTime = this.ctx.currentTime;
+        this.playbackRate = nextRate;
+        this.bufferSource.playbackRate.setValueAtTime(this.playbackRate, this.ctx.currentTime);
+        return;
+      }
+      this.playbackRate = nextRate;
+      if (this.mediaEl) this.mediaEl.playbackRate = this.playbackRate;
     }
 
     stop() {
@@ -275,9 +293,9 @@
       this.lastPerfMs = now;
 
       if (this._isUsingBuffer() && this.bufferSource && this.ctx && this.ctx.state === 'running') {
-        this.songTime = this.bufferStartOffset + (this.ctx.currentTime - this.bufferStartCtxTime);
+        this.songTime = this.bufferStartOffset + (this.ctx.currentTime - this.bufferStartCtxTime) * this.playbackRate;
       } else {
-        this.songTime += dt;
+        this.songTime += dt * this.playbackRate;
         const isChiptuneTrack = this.activeTrack && this.activeTrack.audioType === 'chiptune';
         if (isChiptuneTrack || (this.bufferFailed && this.mediaFailed)) {
           this._tickChiptuneSequencer(this.songTime);

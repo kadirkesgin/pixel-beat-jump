@@ -417,8 +417,9 @@
 
   // Pre-run toggled boosters & active run boosters + Endless Lap Counter + Multiplayer State
   const selectedBoosters = { shield: false, magnet: false, double: false };
-  const runBoosters = { shield: 0, magnet: false, double: false, lap: 1 };
+  const runBoosters = { shield: 0, magnet: false, double: false, lap: 1, stage: 1, speedRate: 1 };
   let lap = 1;
+  let stageNum = 1;
 
   let mpMode = 'solo'; // 'solo' | 'local2p' | 'online'
   let chosenOnlineMember = 'NOVA';
@@ -1355,6 +1356,11 @@
     const loopSec = Math.max(0, BEAT_OFFSET + loopBeat * BEAT_SEC);
     rebuildChartEntities(loopBeat);
 
+    const nextDiff = getDifficultyMetrics(getSectionAt(loopBeat));
+    stageNum = nextDiff.stage;
+    runBoosters.stage = nextDiff.stage;
+    runBoosters.speedRate = nextDiff.tempoRate;
+
     songTime = loopSec;
     currentBeat = (songTime - BEAT_OFFSET) / BEAT_SEC;
     lastLaserBeat = Math.floor(currentBeat);
@@ -1365,12 +1371,13 @@
     player.squadJumpY = 0;
     player.squadJumpVy = 0;
 
+    audio.setPlaybackRate(nextDiff.tempoRate);
     audio.start(loopSec);
     audio.sfxUnlock();
-    activePopups.push({ text: `TUR ${lap}!`, style: 'jump', age: 0, dur: 1.15 });
+    activePopups.push({ text: `TUR ${lap} · ${nextDiff.tempoRate.toFixed(2)}x!`, style: 'jump', age: 0, dur: 1.15 });
     addFloatingText(`+${formatNum(lapBonus)} TUR BONUSU!`, W / 2, 150, '#ffd24c');
     spawnParticles(player.x, player.y - 20, 22, '#ffd24c');
-    announce(`Tur ${lap} başladı! Skor çarpanı arttı!`);
+    announce(`Tur ${lap} başladı! Hız ${nextDiff.tempoRate.toFixed(2)}x!`);
   }
 
   function resetRun(startBeat = getDefaultPlayBeat()) {
@@ -1388,7 +1395,11 @@
     combo = 0;
     maxCombo = 0;
     lap = 1;
+    stageNum = 1;
     runBoosters.lap = 1;
+    runBoosters.stage = 1;
+    runBoosters.speedRate = 1;
+    audio.setPlaybackRate(1.0);
     lives = 3;
     hype = 100;
     hitsTotal = 0;
@@ -1465,6 +1476,46 @@
       if (beat >= s.startBeat && beat < s.endBeat) return s;
     }
     return activeChart.sections[activeChart.sections.length - 1];
+  }
+
+  function getPlayableSections() {
+    return activeChart.sections.filter((s) => s.mode !== 'intro' && s.mode !== 'pan_up' && s.mode !== 'outro');
+  }
+
+  function getDifficultyMetrics(sec) {
+    const playable = getPlayableSections();
+    const playableCount = Math.max(1, playable.length);
+    const secIdx = sec ? playable.findIndex((s) => s.id === sec.id) : -1;
+    let stage = stageNum || 1;
+    if (sec && sec.mode === 'intro') {
+      stage = 1;
+    } else if (secIdx >= 0) {
+      stage = (lap - 1) * playableCount + secIdx + 1;
+    }
+    const step = Math.max(0, stage - 1);
+    const tempoRate = Number(Math.min(1.55, 1 + step * 0.035).toFixed(3));
+    const scrollMult = 1 + Math.min(0.30, step * 0.02);
+    const isTurbo = sec && sec.mode === 'turbo';
+    const pxPerBeat = (isTurbo ? 168 : 124) * scrollMult;
+    const platWidthScale = Math.max(0.65, 1 - step * 0.024);
+    const hurdleSpeed = Math.round(195 * (1 + Math.min(0.55, step * 0.04)));
+    const gravScale = Math.pow(tempoRate, 0.8);
+    const jumpScale = Math.pow(tempoRate, 0.4);
+    const scoreMult = 1 + step * 0.12;
+    const hypeDrainPerMiss = 14 + Math.min(18, Math.floor(step * 1.6));
+    const passiveHypeDrain = stage >= 4 ? Math.min(3.0, 0.55 + (stage - 4) * 0.3) : 0;
+    return {
+      stage,
+      tempoRate,
+      pxPerBeat,
+      platWidthScale,
+      hurdleSpeed,
+      gravScale,
+      jumpScale,
+      scoreMult,
+      hypeDrainPerMiss,
+      passiveHypeDrain,
+    };
   }
 
   function startGame(startBeat = getDefaultPlayBeat()) {
@@ -1546,8 +1597,8 @@
       lives--;
       if (lives <= 0) handlePlayer1Eliminated();
     } else if (gameMode === 'rhythm') {
-      const lapDrain = 14 + Math.min(12, (lap - 1) * 3);
-      hype = Math.max(0, hype - lapDrain);
+      const missDrain = getDifficultyMetrics(getSectionAt(currentBeat)).hypeDrainPerMiss;
+      hype = Math.max(0, hype - missDrain);
       if (hype <= 0) handlePlayer1Eliminated();
     }
   }
@@ -1993,7 +2044,8 @@
   }
 
   function executeJump(isDouble = false) {
-    player.vy = isDouble ? DOUBLE_JUMP_VEL : JUMP_VEL;
+    const diff = getDifficultyMetrics(getSectionAt(currentBeat));
+    player.vy = (isDouble ? DOUBLE_JUMP_VEL : JUMP_VEL) * diff.jumpScale;
     player.grounded = false;
     player.onPlatform = false;
     player.coyote = 0;
@@ -2008,7 +2060,8 @@
     const isGround = player.squadJumpY >= -2;
     if (!isGround && player.squadJumpsLeft <= 0) return;
     const isDouble = !isGround;
-    player.squadJumpVy = isDouble ? -455 : -540;
+    const diff = getDifficultyMetrics(getSectionAt(currentBeat));
+    player.squadJumpVy = (isDouble ? -455 : -540) * diff.jumpScale;
     player.squadJumpsLeft = isDouble ? 0 : 1;
     audio.sfxJump(isDouble);
     const baseY = getSectionAt(currentBeat).mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y;
@@ -2061,14 +2114,14 @@
     });
   }
 
-  function runAutoPlayAI(sec, pxPerBeat) {
+  function runAutoPlayAI(sec, diff) {
     player.x += (REF_X - player.x) * 0.1;
 
     if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
       const squadLeadX = 330;
       for (const sh of squadHurdles) {
         if (sh.cleared || sh.hit) continue;
-        const hx = squadLeadX + (sh.beat - currentBeat) * 195;
+        const hx = squadLeadX + (sh.beat - currentBeat) * diff.hurdleSpeed;
         if (hx > squadLeadX + 12 && hx < squadLeadX + 68 && player.squadJumpY >= -2) {
           executeSquadJump();
           break;
@@ -2081,7 +2134,7 @@
     const nextPlat = platforms.find((p) => !p.hit && p.beat + p.dur > currentBeat - 0.1);
     if (!nextPlat) return;
 
-    const x1 = REF_X + (nextPlat.beat - currentBeat) * pxPerBeat;
+    const x1 = REF_X + (nextPlat.beat - currentBeat) * diff.pxPerBeat;
     const dist = x1 - player.x;
     const heightDiff = player.y - nextPlat.y;
 
@@ -2123,12 +2176,27 @@
     }
 
     const sec = getSectionAt(currentBeat);
-    const lapSpeedScale = 1 + Math.min(0.32, (lap - 1) * 0.07);
-    const pxPerBeat = (sec.mode === 'turbo' ? 168 : 124) * lapSpeedScale;
+    const diff = getDifficultyMetrics(sec);
+    const pxPerBeat = diff.pxPerBeat;
+    stageNum = diff.stage;
+    runBoosters.stage = diff.stage;
+    runBoosters.speedRate = diff.tempoRate;
 
     if (sec.id !== currentSectionId) {
       const prevId = currentSectionId;
       currentSectionId = sec.id;
+      audio.setPlaybackRate(diff.tempoRate);
+      if (prevId !== '' && sec.mode !== 'intro' && sec.mode !== 'pan_up' && sec.mode !== 'outro' && diff.stage > 1) {
+        const isEn = window.I18n && I18n.getLang() === 'en';
+        activePopups.push({
+          text: isEn ? `STAGE ${diff.stage} · ${diff.tempoRate.toFixed(2)}x!` : `BÖLÜM ${diff.stage} · ${diff.tempoRate.toFixed(2)}x!`,
+          style: 'jump',
+          age: 0,
+          dur: 0.95,
+        });
+        addFloatingText(isEn ? 'FASTER & HARDER!' : 'DAHA HIZLI & ZOR!', W / 2, 138, '#5ceeff');
+        if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 4.5);
+      }
       if (mpMode === 'solo' && sec.member !== 'SQUAD' && sec.member !== player.member) {
         player.member = sec.member;
         player.swapFlash = 1.0;
@@ -2224,8 +2292,12 @@
       npc.phase += dt * (crowdExcited ? (Math.PI / BEAT_SEC) : 4.5);
     }
 
+    if (gameMode === 'rhythm' && diff.passiveHypeDrain > 0 && sec.mode !== 'intro' && sec.mode !== 'pan_up' && sec.mode !== 'outro') {
+      hype = Math.max(1, hype - diff.passiveHypeDrain * dt);
+    }
+
     if (gameMode === 'autoplay') {
-      runAutoPlayAI(sec, pxPerBeat);
+      runAutoPlayAI(sec, diff);
     } else {
       const moveDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       if (moveDir !== 0) {
@@ -2235,9 +2307,9 @@
 
     if (p1Alive) {
       if (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt') {
-        updatePlatformerPhysics(dt, pxPerBeat);
+        updatePlatformerPhysics(dt, diff);
       } else if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
-        updateSquadHurdleMode(dt, sec);
+        updateSquadHurdleMode(dt, sec, diff);
       } else if (sec.mode === 'pan_up') {
         player.y -= 320 * dt;
       }
@@ -2245,7 +2317,7 @@
 
     // Local Player 2 Independent Physics
     if (mpMode === 'local2p' && player2.alive) {
-      updatePlayer2(dt, sec, pxPerBeat);
+      updatePlayer2(dt, sec, diff);
     }
 
     // Broadcast Local State to Online Room Friends (~20 Hz)
@@ -2330,7 +2402,8 @@
     }
   }
 
-  function updatePlatformerPhysics(dt, pxPerBeat) {
+  function updatePlatformerPhysics(dt, diff) {
+    const pxPerBeat = diff.pxPerBeat;
     const prevY = player.y;
 
     if (player.grounded) player.coyote = COYOTE_MAX;
@@ -2343,14 +2416,14 @@
     }
 
     const bpmScale = Math.max(0.88, Math.min(1.14, BPM / 145));
-    player.vy += GRAVITY * bpmScale * dt;
+    player.vy += GRAVITY * bpmScale * diff.gravScale * dt;
     player.y += player.vy * dt;
     player.grounded = false;
     player.onPlatform = false;
 
     for (const p of platforms) {
       const x1 = REF_X + (p.beat - currentBeat) * pxPerBeat;
-      const x2 = x1 + Math.max(24, p.dur * pxPerBeat);
+      const x2 = x1 + Math.max(24, p.dur * pxPerBeat * diff.platWidthScale);
 
       if (player.x + 11 >= x1 && player.x - 11 <= x2) {
         if (player.vy >= 0 && prevY <= p.y + 14 && player.y >= p.y) {
@@ -2371,7 +2444,7 @@
             const playerBeat = currentBeat + (player.x - REF_X) / pxPerBeat;
             const isPerfect = Math.abs(playerBeat - p.beat) <= 0.34;
             hype = Math.min(100, hype + (isPerfect ? 5.5 : 4));
-            const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * (1 + (lap - 1) * 0.25) * (runBoosters.double ? 2 : 1);
+            const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1);
             const pts = Math.round(((isPerfect ? 210 : 150) + p.tier * 25) * mult);
             score += pts;
 
@@ -2451,9 +2524,9 @@
     }
   }
 
-  function updateSquadHurdleMode(dt, sec) {
+  function updateSquadHurdleMode(dt, sec, diff) {
     if (player.squadJumpY < 0 || player.squadJumpVy !== 0) {
-      player.squadJumpVy += 1920 * dt;
+      player.squadJumpVy += 1920 * diff.gravScale * dt;
       player.squadJumpY += player.squadJumpVy * dt;
       if (player.squadJumpY >= 0) {
         player.squadJumpY = 0;
@@ -2465,7 +2538,7 @@
     const baseY = sec.mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y;
     const squadShift = (player.x - REF_X) * 0.45;
     const hitCenterX = (sec.mode === 'squad_solo' ? 280 : 300) + squadShift;
-    const hurdleSpeed = 195;
+    const hurdleSpeed = diff.hurdleSpeed;
 
     for (const sh of squadHurdles) {
       if (sh.cleared || sh.hit) continue;
@@ -2487,7 +2560,7 @@
         combo++;
         if (combo > maxCombo) maxCombo = combo;
         hype = Math.min(100, hype + 7);
-        const mult = 1 + Math.min(2.5, Math.floor(combo / 10) * 0.25);
+        const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1);
         const pts = Math.round((sh.big ? 400 : 250) * mult);
         score += pts;
         audio.playMusicalNote(sh.midi || 76, 0.26, sh.big);
@@ -2503,10 +2576,11 @@
   function triggerP2Jump() {
     if (state !== 'playing' || mpMode !== 'local2p' || !player2.alive) return;
     const sec = getSectionAt(currentBeat);
+    const diff = getDifficultyMetrics(sec);
     if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
       const isG = player2.squadJumpY >= -2;
       if (!isG && player2.squadJumpsLeft <= 0) return;
-      player2.squadJumpVy = !isG ? -455 : -540;
+      player2.squadJumpVy = (!isG ? -455 : -540) * diff.jumpScale;
       player2.squadJumpsLeft = !isG ? 0 : 1;
       audio.sfxJump(!isG);
       return;
@@ -2520,7 +2594,8 @@
     else if (player2.onPlatform) { player2.y += 10; player2.grounded = false; player2.vy = 280; }
   }
 
-  function updatePlayer2(dt, sec, pxPerBeat) {
+  function updatePlayer2(dt, sec, diff) {
+    const pxPerBeat = diff.pxPerBeat;
     player2.invulnTimer = Math.max(0, player2.invulnTimer - dt);
     const dir = (keys2.right ? 1 : 0) - (keys2.left ? 1 : 0);
     if (dir !== 0) {
@@ -2529,7 +2604,7 @@
 
     if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
       if (player2.squadJumpY < 0 || player2.squadJumpVy !== 0) {
-        player2.squadJumpVy += 1920 * dt;
+        player2.squadJumpVy += 1920 * diff.gravScale * dt;
         player2.squadJumpY += player2.squadJumpVy * dt;
         if (player2.squadJumpY >= 0) {
           player2.squadJumpY = 0;
@@ -2540,7 +2615,7 @@
       const hitX = 270 + (player2.x - REF_X) * 0.45;
       for (const sh of squadHurdles) {
         if (player2.clearedHurdles.has(sh.id) || player2.hurtHurdles.has(sh.id)) continue;
-        const hx = 300 + (sh.beat - currentBeat) * 195;
+        const hx = 300 + (sh.beat - currentBeat) * diff.hurdleSpeed;
         const hh = sh.big ? 36 : 24;
         if (Math.abs(hx - hitX) < 16 && -player2.squadJumpY < hh - 4 && player2.invulnTimer <= 0) {
           player2.hurtHurdles.add(sh.id);
@@ -2557,7 +2632,7 @@
         } else if (hx < hitX - 18) {
           player2.clearedHurdles.add(sh.id);
           player2.combo++;
-          player2.score += Math.round((sh.big ? 400 : 250) * (1 + (lap - 1) * 0.25));
+          player2.score += Math.round((sh.big ? 400 : 250) * diff.scoreMult);
           player2.hype = Math.min(100, player2.hype + 6);
         }
       }
@@ -2572,29 +2647,29 @@
 
     if (player2.jumpBuffer > 0) {
       if (player2.coyote > 0) {
-        player2.vy = JUMP_VEL; player2.grounded = false; player2.onPlatform = false; player2.coyote = 0; player2.jumpBuffer = 0; player2.jumpsLeft = 1;
+        player2.vy = JUMP_VEL * diff.jumpScale; player2.grounded = false; player2.onPlatform = false; player2.coyote = 0; player2.jumpBuffer = 0; player2.jumpsLeft = 1;
         audio.sfxJump(false);
       } else if (player2.jumpsLeft > 0) {
-        player2.vy = DOUBLE_JUMP_VEL; player2.grounded = false; player2.onPlatform = false; player2.jumpBuffer = 0; player2.jumpsLeft = 0;
+        player2.vy = DOUBLE_JUMP_VEL * diff.jumpScale; player2.grounded = false; player2.onPlatform = false; player2.jumpBuffer = 0; player2.jumpsLeft = 0;
         audio.sfxJump(true);
       }
     }
 
     const bpmScale = Math.max(0.88, Math.min(1.14, BPM / 145));
-    player2.vy += GRAVITY * bpmScale * dt;
+    player2.vy += GRAVITY * bpmScale * diff.gravScale * dt;
     player2.y += player2.vy * dt;
     player2.grounded = false;
     player2.onPlatform = false;
 
     for (const p of platforms) {
       const x1 = REF_X + (p.beat - currentBeat) * pxPerBeat;
-      const x2 = x1 + Math.max(24, p.dur * pxPerBeat);
+      const x2 = x1 + Math.max(24, p.dur * pxPerBeat * diff.platWidthScale);
       if (player2.x + 11 >= x1 && player2.x - 11 <= x2 && player2.vy >= 0 && prevY <= p.y + 14 && player2.y >= p.y) {
         player2.y = p.y; player2.vy = 0; player2.grounded = true; player2.onPlatform = true; player2.jumpsLeft = 2;
         if (!player2.hitPlatforms.has(p.id)) {
           player2.hitPlatforms.add(p.id);
           player2.combo++;
-          player2.score += Math.round((160 + p.tier * 25) * (1 + (lap - 1) * 0.25));
+          player2.score += Math.round((160 + p.tier * 25) * diff.scoreMult);
           player2.hype = Math.min(100, player2.hype + 4.5);
           spawnParticles(player2.x, p.y, 7, '#5ceeff');
         }
@@ -2633,7 +2708,8 @@
   function render() {
     ctx.clearRect(0, 0, W, H);
     const sec = getSectionAt(currentBeat);
-    const pxPerBeat = sec.mode === 'turbo' ? 168 : 124;
+    const diff = getDifficultyMetrics(sec);
+    const pxPerBeat = diff.pxPerBeat;
 
     if (state === 'menu' || sec.mode === 'intro') {
       renderIntroScene();
@@ -2694,7 +2770,7 @@
 
       for (const p of platforms) {
         const x1 = REF_X + (p.beat - currentBeat) * pxPerBeat;
-        const w = Math.max(24, p.dur * pxPerBeat);
+        const w = Math.max(24, p.dur * pxPerBeat * diff.platWidthScale);
         if (x1 + w < -40 || x1 > W + 40) continue;
         Sprites.drawNotePlatform(ctx, x1, p.y, w, 16, p.hit, animClock - p.hitTime, p.note, beatPulse, p === nextTarget);
       }
@@ -2708,7 +2784,7 @@
     if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
       const baseY = sec.mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y;
       for (const sh of squadHurdles) {
-        const hx = 300 + (sh.beat - currentBeat) * 195;
+        const hx = 300 + (sh.beat - currentBeat) * diff.hurdleSpeed;
         if (hx >= -30 && hx <= W + 40) {
           Sprites.drawSquadHurdle(ctx, hx, baseY, sh.big, sh.cleared, sh.hit, animClock);
         }

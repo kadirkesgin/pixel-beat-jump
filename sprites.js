@@ -947,13 +947,25 @@
       ctx.textAlign = 'left';
       if (pw.lap && pw.lap >= 1) {
         ctx.fillStyle = 'rgba(20, 12, 34, 0.9)';
-        ctx.fillRect(pxOff, 28, 52, 14);
+        ctx.fillRect(pxOff, 28, 48, 14);
         ctx.strokeStyle = pw.lap > 1 ? '#ffd24c' : THEME.accent;
         ctx.lineWidth = 1;
-        ctx.strokeRect(pxOff, 28, 52, 14);
+        ctx.strokeRect(pxOff, 28, 48, 14);
         ctx.fillStyle = pw.lap > 1 ? '#ffd24c' : '#ffffff';
-        ctx.fillText(`TUR ${pw.lap}`, pxOff + 5, 32);
-        pxOff += 56;
+        ctx.fillText(`TUR ${pw.lap}`, pxOff + 4, 32);
+        pxOff += 52;
+      }
+      if (pw.stage && pw.stage >= 1) {
+        const rateTxt = Number(pw.speedRate || 1).toFixed(2);
+        const fast = (pw.speedRate || 1) >= 1.15;
+        ctx.fillStyle = 'rgba(8, 22, 34, 0.9)';
+        ctx.fillRect(pxOff, 28, 78, 14);
+        ctx.strokeStyle = fast ? '#ffd24c' : '#5ceeff';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pxOff, 28, 78, 14);
+        ctx.fillStyle = fast ? '#ffd24c' : '#5ceeff';
+        ctx.fillText(`B${pw.stage} ${rateTxt}x`, pxOff + 4, 32);
+        pxOff += 82;
       }
       if (pw.shield > 0) {
         ctx.fillStyle = 'rgba(9, 25, 38, 0.88)';
