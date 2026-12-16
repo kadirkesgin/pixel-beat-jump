@@ -387,7 +387,7 @@
 
   // Game State
   let gameMode = 'rhythm'; // 'rhythm' | 'arcade' | 'autoplay'
-  let state = 'menu';      // 'menu' | 'playing' | 'paused' | 'ended'
+  let state = 'menu';      // 'menu' | 'countdown' | 'playing' | 'paused' | 'ended'
   let cameraFxEnabled = !prefersReducedMotion;
   let jumpGuideEnabled = true;
 
@@ -397,6 +397,10 @@
   let scrollX = 0;
   let lastFrameMs = performance.now();
   let runElapsed = 0;
+  let countdownTimer = 0;
+  let countdownStepDur = 0.75;
+  let countdownLastDigit = 4;
+  let pendingStartSec = 0;
 
   // Score & Stakes
   let score = 0;
@@ -1468,6 +1472,8 @@
     invulnTimer = 0;
     hurtFlash = 0;
     runElapsed = 0;
+    countdownTimer = 0;
+    countdownLastDigit = 4;
     resultsShown = false;
     rewardsBanked = false;
     runUsedAuto = gameMode === 'autoplay';
@@ -1634,13 +1640,15 @@
     }
   }
 
-  function startGame(startBeat = getDefaultPlayBeat()) {
+  function startGame(startBeat = getDefaultPlayBeat(), countdownSec = 2.25) {
     if (document.activeElement && typeof document.activeElement.blur === 'function') {
       document.activeElement.blur();
     }
     if (state === 'playing' || state === 'paused') {
       bankCurrentRunIfNeeded();
     }
+    if (typeof audio.ensureContext === 'function') audio.ensureContext();
+    audio.stop();
     resetRun(startBeat);
     // Activate toggled pre-run power-up boosters (only in manual play modes)
     runBoosters.shield = 0;
@@ -1661,14 +1669,25 @@
       }
     }
     renderWalletUI();
-    state = 'playing';
     startOverlay.hidden = true;
-    btnPause.disabled = false;
-    btnPause.textContent = 'DURAKLAT';
     const startSec = startBeat === 0 ? 0 : Math.max(0, BEAT_OFFSET + startBeat * BEAT_SEC);
-    audio.setManualMode(gameMode !== 'autoplay');
-    audio.start(startSec);
-    lastFrameMs = performance.now();
+    if (startBeat !== 0 && countdownSec > 0) {
+      pendingStartSec = startSec;
+      countdownTimer = countdownSec;
+      countdownStepDur = Math.max(0.35, countdownSec / 3);
+      countdownLastDigit = 4;
+      state = 'countdown';
+      btnPause.disabled = true;
+      btnPause.textContent = I18n.t('btnPause');
+      lastFrameMs = performance.now();
+    } else {
+      state = 'playing';
+      btnPause.disabled = false;
+      btnPause.textContent = I18n.t('btnPause');
+      audio.setManualMode(gameMode !== 'autoplay');
+      audio.start(startSec);
+      lastFrameMs = performance.now();
+    }
     announce(`${activeTrack.title} başladı!`);
     trackEvent('game_start', activeTrack.id);
   }
@@ -1892,9 +1911,11 @@
       trackId: activeTrack.id,
       trackTitle: activeTrack.title.split(' (')[0],
     };
-    const origin = (window.location.origin && /^https?:/i.test(window.location.origin))
-      ? window.location.origin
-      : 'https://play.biblox.com.tr';
+    const isBundled = window.PB_ANDROID_PLAY ||
+      window.location.hostname === 'app.play.biblox.com.tr' ||
+      !window.location.origin ||
+      !/^https?:/i.test(window.location.protocol);
+    const origin = isBundled ? 'https://play.biblox.com.tr' : window.location.origin;
     const q = new URLSearchParams();
     q.set('challenge', String(Math.max(1, Math.min(99999999, Math.floor(sum.score || 0)))));
     q.set('from', String(getDisplayName() || 'Oyuncu').slice(0, 16));
@@ -1923,6 +1944,16 @@
     return Promise.resolve();
   }
 
+  function openWhatsAppShare(text) {
+    const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+    if (window.PB_ANDROID_PLAY) {
+      window.location.href = waUrl;
+      return;
+    }
+    const pop = window.open(waUrl, '_blank', 'noopener,noreferrer');
+    if (!pop) window.location.href = waUrl;
+  }
+
   btnResShare?.addEventListener('click', async () => {
     trackEvent('share_click', 'native_or_copy');
     const { text, url } = buildChallengeSharePayload();
@@ -1946,7 +1977,8 @@
   btnResWhatsapp?.addEventListener('click', () => {
     trackEvent('share_click', 'whatsapp');
     const { text, url } = buildChallengeSharePayload();
-    window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank', 'noopener,noreferrer');
+    void copyTextSafely(`${text} ${url}`);
+    openWhatsAppShare(`${text} ${url}`);
   });
 
   // === 7-Day Daily Streak Modal ===
@@ -2284,6 +2316,28 @@
   // --- Update Loop ---
   function update(dt) {
     animClock += dt;
+
+    if (state === 'countdown') {
+      countdownTimer -= dt;
+      const digit = Math.ceil(countdownTimer / countdownStepDur);
+      if (digit >= 1 && digit < countdownLastDigit) {
+        countdownLastDigit = digit;
+        if (audio.sfxCountdown) audio.sfxCountdown(digit);
+      }
+      if (countdownTimer <= 0) {
+        countdownTimer = 0;
+        state = 'playing';
+        btnPause.disabled = false;
+        btnPause.textContent = I18n.t('btnPause');
+        if (audio.sfxCountdown) audio.sfxCountdown(0);
+        audio.setManualMode(gameMode !== 'autoplay');
+        audio.start(pendingStartSec);
+        lastFrameMs = performance.now();
+        const isEn = I18n && I18n.getLang() === 'en';
+        activePopups.push({ text: isEn ? 'GO!' : 'BAŞLA!', style: 'corner', color: '#3ce88b', age: 0, dur: 0.85 });
+      }
+      return;
+    }
 
     if (state !== 'playing') {
       scrollX += dt * 45;
@@ -3009,18 +3063,22 @@
       // Render Remote Online Friends Live on Canvas!
       if (mpMode === 'online' && mp.isConnected()) {
         for (const rp of mp.getRemotePlayers()) {
-          Sprites.drawCustomMember(ctx, rp.member, rp.skin, rp.x, rp.y, animClock + 0.2, !rp.grounded, rp.name, rp.alive ? 0.85 : 0.35);
+          const rx = Number.isFinite(rp.renderX) ? rp.renderX : rp.x;
+          const ry = Number.isFinite(rp.renderY) ? rp.renderY : rp.y;
+          Sprites.drawCustomMember(ctx, rp.member, rp.skin, rx, ry, animClock + 0.2, !rp.grounded, rp.name, rp.alive ? 0.85 : 0.35);
         }
       }
       // Render Local Player 2 Live on Canvas!
       if (mpMode === 'local2p' && player2.alive) {
-        const p2y = (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop')
+        const p2InSquad = sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop';
+        const p2y = p2InSquad
           ? ((sec.mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y) + player2.squadJumpY)
           : player2.y;
-        const p2x = (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop')
+        const p2x = p2InSquad
           ? (255 + (player2.x - REF_X) * 0.45)
           : player2.x;
-        Sprites.drawCustomMember(ctx, player2.member, store.getEquippedSkin(), p2x, p2y, animClock + 0.14, !player2.grounded, local2pCfg.p2Name, 1);
+        const p2Air = p2InSquad ? player2.squadJumpY < -2 : !player2.grounded;
+        Sprites.drawCustomMember(ctx, player2.member, store.getEquippedSkin(), p2x, p2y, animClock + 0.14, p2Air, local2pCfg.p2Name, 1);
       }
     }
 
@@ -3156,6 +3214,16 @@
       ctx.fillStyle = 'rgba(8, 7, 10, 0.65)';
       ctx.fillRect(0, 0, W, H);
       Sprites.drawBigPopup(ctx, 'PAUSED', W / 2, H / 2, 0.9, 1, 'jump');
+    } else if (state === 'countdown') {
+      ctx.fillStyle = 'rgba(8, 6, 16, 0.36)';
+      ctx.fillRect(0, 0, W, H);
+      const digit = Math.max(1, Math.min(3, Math.ceil(countdownTimer / countdownStepDur)));
+      const rem = countdownTimer - (digit - 1) * countdownStepDur;
+      const frac = 1 - Math.max(0, Math.min(1, rem / countdownStepDur));
+      const popScale = 1.28 - frac * 0.36;
+      Sprites.drawBigPopup(ctx, String(digit), W / 2, H / 2 - 10, popScale, 1, 'count');
+      const isEn = I18n && I18n.getLang() === 'en';
+      drawBottomBanner(isEn ? 'GET READY! PLACE YOUR FINGERS ON CONTROLS' : 'HAZIRLAN! PARMAKLARINI KONTROLLERE YERLEŞTİR');
     }
   }
 
@@ -3322,6 +3390,13 @@
     const action = resultsDialog.returnValue;
     resultsDialog.returnValue = '';
     if (action === 'replay') {
+      if (mpMode === 'online' && mp.isConnected()) {
+        audio.stop();
+        state = 'menu';
+        startOverlay.hidden = false;
+        openMultiplayer('online');
+        return;
+      }
       const selectedBeat = Number(sectionSelect.value);
       startGame(Number.isFinite(selectedBeat) ? selectedBeat : getDefaultPlayBeat());
     } else if (action === 'shop') {
@@ -3501,7 +3576,6 @@
     if (!connected) return;
     if (mpRoomCodeVal) mpRoomCodeVal.textContent = lobby.roomCode;
     if (mpPlayerCountVal) mpPlayerCountVal.textContent = `${lobby.players.length} / 4 Oyuncu`;
-    if (btnMpWhatsApp) btnMpWhatsApp.href = mp.getWhatsAppInviteUrl();
     if (btnMpHostStart) {
       btnMpHostStart.hidden = lobby.role !== 'host';
       btnMpHostStart.textContent = `▶ HERKESLE BAŞLAT (${lobby.players.length} KİŞİ)!`;
@@ -3524,13 +3598,14 @@
 
   mp.on('lobby', renderMpLobby);
   mp.on('status', (msg) => { if (mpStatusMsg) mpStatusMsg.textContent = msg; });
-  mp.on('start', ({ trackId }) => {
+  mp.on('start', ({ trackId, delayMs = 0 }) => {
     mpMode = 'online';
     const tr = Tracks.getTrackById(trackId || 'starlight-hop');
     loadTrack(tr);
     if (multiplayerDialog && multiplayerDialog.open) multiplayerDialog.close();
     setModeUI('rhythm');
-    startGame(getDefaultPlayBeat());
+    const countdownSec = Math.max(0.75, Math.min(2.6, (Number(delayMs) || 2250) / 1000));
+    startGame(getDefaultPlayBeat(), countdownSec);
   });
 
   function openMultiplayer(tab = 'online') {
@@ -3585,12 +3660,18 @@
   if (btnMpCopyLink) {
     btnMpCopyLink.addEventListener('click', async () => {
       const link = mp.getInviteUrl();
-      try {
-        await navigator.clipboard.writeText(link);
-        if (mpStatusMsg) mpStatusMsg.textContent = `✓ Davet linki kopyalandı: ${link}`;
-      } catch {
-        if (mpStatusMsg) mpStatusMsg.textContent = `Davet linki: ${link}`;
-      }
+      await copyTextSafely(link);
+      if (mpStatusMsg) mpStatusMsg.textContent = `✓ Davet linki kopyalandı: ${link}`;
+    });
+  }
+
+  if (btnMpWhatsApp) {
+    btnMpWhatsApp.addEventListener('click', () => {
+      if (!mp.roomCode) return;
+      trackEvent('share_click', 'mp_whatsapp');
+      void copyTextSafely(mp.getInviteUrl());
+      if (mpStatusMsg) mpStatusMsg.textContent = '✓ WhatsApp açılıyor (davet linki de kopyalandı)!';
+      openWhatsAppShare(mp.getWhatsAppInviteText());
     });
   }
 
@@ -3696,6 +3777,12 @@
   }
   if (btnP2Jump) {
     btnP2Jump.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerP2Jump(); });
+    btnP2Jump.addEventListener('pointerup', () => {
+      if (state === 'playing' && mpMode === 'local2p' && player2.alive) {
+        if (player2.vy < -220) player2.vy *= 0.62;
+        if (player2.squadJumpVy < -220) player2.squadJumpVy *= 0.65;
+      }
+    });
   }
 
   // Pointer / Touch Controls
@@ -3779,9 +3866,7 @@
   if (inviteRoom) {
     openMultiplayer('online');
     if (mpJoinCodeInput) mpJoinCodeInput.value = inviteRoom;
-    setTimeout(() => {
-      mp.joinRoom(inviteRoom, { name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
-    }, 600);
+    mp.joinRoom(inviteRoom, { name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
   }
 
   requestAnimationFrame(loop);

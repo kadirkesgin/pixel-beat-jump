@@ -328,6 +328,9 @@ export default {
       if (p === '/api/health' && request.method === 'GET') {
         return jsonResponse({ ok: true, service: 'pixel-beat-jump-worker' });
       }
+      if (p.startsWith('/api/room/')) {
+        return await handleRoomWebSocket(request, url, env);
+      }
       if (p === '/api/verify-session' && request.method === 'GET') {
         return await handleVerifySession(url, env);
       }
@@ -641,4 +644,433 @@ async function handleAnalyticsSummary(request, url, env) {
     })
   );
   return jsonResponse({ ok: true, days });
+}
+
+// === Realtime WebSocket Multiplayer Rooms (SQLite + Hibernatable Durable Objects) ===
+const ALLOWED_ROOM_ORIGINS = new Set([
+  'https://play.biblox.com.tr',
+  'https://app.play.biblox.com.tr',
+  'https://pixel-beat-jump.jumpbeatarcade.workers.dev',
+]);
+const ALLOWED_ROOM_MEMBERS = new Set(['NOVA', 'LUNA', 'KAI', 'ZARA']);
+
+function isAllowedRoomOrigin(origin, urlOrigin) {
+  if (!origin) return false;
+  if (origin === urlOrigin || ALLOWED_ROOM_ORIGINS.has(origin)) return true;
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+}
+
+async function handleRoomWebSocket(request, url, env) {
+  const code = url.pathname.slice('/api/room/'.length).trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,8}$/.test(code)) {
+    return jsonResponse({ error: 'Invalid room code' }, 400);
+  }
+  if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') {
+    return jsonResponse({ error: 'Expected WebSocket upgrade' }, 426);
+  }
+  const origin = request.headers.get('origin') || '';
+  if (!isAllowedRoomOrigin(origin, url.origin)) {
+    return jsonResponse({ error: 'Invalid origin' }, 403);
+  }
+  if (!env.ROOMS) {
+    return jsonResponse({ error: 'Room backend unavailable' }, 503);
+  }
+  const stub = env.ROOMS.getByName(code);
+  return stub.fetch(request);
+}
+
+function sanitizeRoomName(raw) {
+  return String(raw || 'OYUNCU')
+    .replace(/[<>&"'`\\]/g, '')
+    .replace(/[\x00-\x1f\x7f]/g, '')
+    .trim()
+    .slice(0, 14) || 'OYUNCU';
+}
+
+function sanitizeRoomMember(raw) {
+  return ALLOWED_ROOM_MEMBERS.has(raw) ? raw : 'NOVA';
+}
+
+function sanitizeRoomSkin(raw) {
+  return ALLOWED_SKINS.has(raw) ? raw : 'skin-classic';
+}
+
+function sanitizeRoomTrack(raw) {
+  const t = String(raw || '').trim();
+  return OFFICIAL_TRACK_IDS.has(t) ? t : 'starlight-hop';
+}
+
+function clampRoomNum(v, min, max, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+}
+
+function sanitizeRoomLiveState(st) {
+  if (!st || typeof st !== 'object') return null;
+  return {
+    x: clampRoomNum(st.x, 40, 600, 224),
+    y: clampRoomNum(st.y, 40, 340, 234),
+    grounded: Boolean(st.grounded),
+    member: sanitizeRoomMember(st.member),
+    skin: sanitizeRoomSkin(st.skin),
+    score: Math.floor(clampRoomNum(st.score, 0, 99999999, 0)),
+    gold: Math.floor(clampRoomNum(st.gold, 0, 999999, 0)),
+    lap: Math.floor(clampRoomNum(st.lap, 1, 999, 1)),
+    hype: Math.round(clampRoomNum(st.hype, 0, 100, 100)),
+    alive: Boolean(st.alive),
+    name: sanitizeRoomName(st.name),
+  };
+}
+
+export class RoomDO extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.ctx.blockConcurrencyWhile(async () => {
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS room_meta (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS room_players (
+          client_id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          member TEXT NOT NULL,
+          skin TEXT NOT NULL,
+          is_host INTEGER NOT NULL DEFAULT 0,
+          alive INTEGER NOT NULL DEFAULT 1,
+          x REAL NOT NULL DEFAULT 224,
+          y REAL NOT NULL DEFAULT 234,
+          grounded INTEGER NOT NULL DEFAULT 1,
+          score INTEGER NOT NULL DEFAULT 0,
+          gold INTEGER NOT NULL DEFAULT 0,
+          lap INTEGER NOT NULL DEFAULT 1,
+          hype INTEGER NOT NULL DEFAULT 100,
+          connected INTEGER NOT NULL DEFAULT 1,
+          disconnected_at INTEGER NOT NULL DEFAULT 0,
+          joined_at INTEGER NOT NULL
+        );
+      `);
+    });
+  }
+
+  _getMeta(key, fallback = '') {
+    const row = this.ctx.storage.sql.exec('SELECT value FROM room_meta WHERE key = ?', key).toArray()[0];
+    return row ? String(row.value) : fallback;
+  }
+
+  _setMeta(key, value) {
+    this.ctx.storage.sql.exec(
+      'INSERT INTO room_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      key, String(value)
+    );
+  }
+
+  _getPlayersList() {
+    const rows = this.ctx.storage.sql.exec(
+      'SELECT client_id, name, member, skin, is_host, alive, x, y, grounded, score, gold, lap, hype, connected FROM room_players ORDER BY joined_at ASC'
+    ).toArray();
+    return rows.map((r) => ({
+      id: r.client_id,
+      name: r.name,
+      member: r.member,
+      skin: r.skin,
+      isHost: Boolean(r.is_host),
+      alive: Boolean(r.alive),
+      x: Number(r.x),
+      y: Number(r.y),
+      grounded: Boolean(r.grounded),
+      score: Number(r.score),
+      gold: Number(r.gold),
+      lap: Number(r.lap),
+      hype: Number(r.hype),
+      connected: Boolean(r.connected),
+    }));
+  }
+
+  _ensureHostAssigned() {
+    const hasHost = this.ctx.storage.sql.exec('SELECT client_id FROM room_players WHERE is_host = 1').toArray()[0];
+    if (hasHost) return String(hasHost.client_id);
+    const next = this.ctx.storage.sql.exec(
+      'SELECT client_id FROM room_players ORDER BY connected DESC, joined_at ASC LIMIT 1'
+    ).toArray()[0];
+    if (!next) {
+      this.ctx.storage.sql.exec("DELETE FROM room_meta WHERE key = 'hostClientId'");
+      return '';
+    }
+    const nextId = String(next.client_id);
+    this.ctx.storage.sql.exec('UPDATE room_players SET is_host = CASE WHEN client_id = ? THEN 1 ELSE 0 END', nextId);
+    this._setMeta('hostClientId', nextId);
+    return nextId;
+  }
+
+  _pruneStale(now = Date.now()) {
+    const stale = this.ctx.storage.sql.exec(
+      'SELECT client_id FROM room_players WHERE connected = 0 AND disconnected_at > 0 AND (? - disconnected_at) >= 45000',
+      now
+    ).toArray();
+    if (stale.length === 0) return false;
+    this.ctx.storage.sql.exec(
+      'DELETE FROM room_players WHERE connected = 0 AND disconnected_at > 0 AND (? - disconnected_at) >= 45000',
+      now
+    );
+    this._ensureHostAssigned();
+    return true;
+  }
+
+  _broadcast(payload, excludeSocket = null) {
+    const json = JSON.stringify(payload);
+    for (const sock of this.ctx.getWebSockets()) {
+      if (excludeSocket && sock === excludeSocket) continue;
+      const att = sock.deserializeAttachment();
+      if (!att || att.rejected) continue;
+      try {
+        sock.send(json);
+      } catch {
+        // Ignore dead sockets; webSocketClose handles cleanup
+      }
+    }
+  }
+
+  _broadcastLobby() {
+    this._broadcast({
+      type: 'lobby',
+      trackId: this._getMeta('selectedTrackId', 'starlight-hop'),
+      players: this._getPlayersList(),
+    });
+  }
+
+  async _scheduleCleanupAlarmIfNeeded() {
+    const hasDisconnected = this.ctx.storage.sql.exec('SELECT 1 FROM room_players WHERE connected = 0 LIMIT 1').toArray().length > 0;
+    const total = this.ctx.storage.sql.exec('SELECT COUNT(*) AS cnt FROM room_players').one();
+    if (hasDisconnected) {
+      await this.ctx.storage.setAlarm(Date.now() + 46000);
+    } else if (Number(total.cnt) === 0) {
+      await this.ctx.storage.setAlarm(Date.now() + 900000);
+    }
+  }
+
+  async fetch(request) {
+    if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') {
+      return new Response('Expected WebSocket', { status: 426 });
+    }
+    const url = new URL(request.url);
+    const roomCode = url.pathname.slice('/api/room/'.length).trim().toUpperCase().slice(0, 8);
+    const rawCid = String(url.searchParams.get('clientId') || '').trim();
+    const clientId = /^[a-zA-Z0-9_-]{6,48}$/.test(rawCid)
+      ? rawCid
+      : `c_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    const role = url.searchParams.get('role') === 'create' ? 'create' : 'join';
+    const name = sanitizeRoomName(url.searchParams.get('name'));
+    const member = sanitizeRoomMember(url.searchParams.get('member'));
+    const skin = sanitizeRoomSkin(url.searchParams.get('skin'));
+
+    const now = Date.now();
+    this._pruneStale(now);
+
+    const existingRows = this._getPlayersList();
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    this.ctx.acceptWebSocket(server);
+
+    if (role === 'join' && existingRows.length === 0) {
+      server.serializeAttachment({ clientId: '', rejected: true });
+      try {
+        server.send(JSON.stringify({
+          type: 'error',
+          code: 'not_found',
+          message: 'Oda bulunamadı veya süresi doldu. Yeni oda kurabilirsin.',
+        }));
+      } catch {}
+      server.close(4004, 'Room not found');
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    const alreadyInRoom = existingRows.some((p) => p.id === clientId);
+    if (!alreadyInRoom && existingRows.length >= 4) {
+      server.serializeAttachment({ clientId: '', rejected: true });
+      try {
+        server.send(JSON.stringify({
+          type: 'error',
+          code: 'full',
+          message: 'Bu oda dolu (en fazla 4 oyuncu).',
+        }));
+      } catch {}
+      server.close(4003, 'Room full');
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    // Replace any stale open socket for the same clientId before serializing new attachment
+    for (const sock of this.ctx.getWebSockets()) {
+      if (sock === server) continue;
+      const att = sock.deserializeAttachment();
+      if (att && att.clientId === clientId) {
+        sock.serializeAttachment({ clientId: '', rejected: true });
+        try { sock.close(1000, 'replaced'); } catch {}
+      }
+    }
+
+    server.serializeAttachment({ clientId, rejected: false });
+
+    if (existingRows.length === 0) {
+      this._setMeta('roomCode', roomCode);
+      this._setMeta('createdAt', now);
+      this._setMeta('selectedTrackId', 'starlight-hop');
+      this._setMeta('hostClientId', clientId);
+    }
+
+    const currentHostId = this._getMeta('hostClientId', '');
+    const isHost = existingRows.length === 0 || currentHostId === clientId || (role === 'create' && !currentHostId);
+
+    this.ctx.storage.sql.exec(
+      `INSERT INTO room_players (client_id, name, member, skin, is_host, alive, x, y, grounded, score, gold, lap, hype, connected, disconnected_at, joined_at)
+       VALUES (?, ?, ?, ?, ?, 1, 224, 234, 1, 0, 0, 1, 100, 1, 0, ?)
+       ON CONFLICT(client_id) DO UPDATE SET
+         name = excluded.name,
+         member = excluded.member,
+         skin = excluded.skin,
+         is_host = CASE WHEN room_players.is_host = 1 OR excluded.is_host = 1 THEN 1 ELSE 0 END,
+         connected = 1,
+         disconnected_at = 0`,
+      clientId, name, member, skin, isHost ? 1 : 0, now
+    );
+    const activeHostId = this._ensureHostAssigned();
+    const trackId = this._getMeta('selectedTrackId', 'starlight-hop');
+    const players = this._getPlayersList();
+
+    try {
+      server.send(JSON.stringify({
+        type: 'welcome',
+        clientId,
+        roomCode: this._getMeta('roomCode', roomCode),
+        role: activeHostId === clientId ? 'host' : 'guest',
+        trackId,
+        players,
+        serverNow: now,
+      }));
+    } catch {}
+
+    this._broadcast({ type: 'lobby', trackId, players }, server);
+    await this._scheduleCleanupAlarmIfNeeded();
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws, raw) {
+    const att = ws.deserializeAttachment();
+    if (!att || att.rejected || !att.clientId) return;
+    const clientId = att.clientId;
+
+    const str = typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
+    if (str.length > 2048) return;
+
+    let msg;
+    try {
+      msg = JSON.parse(str);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== 'object') return;
+
+    if (msg.type === 'ping') {
+      try {
+        ws.send(JSON.stringify({ type: 'pong', clientTs: Number(msg.t) || 0, serverNow: Date.now() }));
+      } catch {}
+      return;
+    }
+
+    if (msg.type === 'profile') {
+      const p = msg.profile && typeof msg.profile === 'object' ? msg.profile : msg;
+      this.ctx.storage.sql.exec(
+        'UPDATE room_players SET name = ?, member = ?, skin = ?, connected = 1, disconnected_at = 0 WHERE client_id = ?',
+        sanitizeRoomName(p.name), sanitizeRoomMember(p.member), sanitizeRoomSkin(p.skin), clientId
+      );
+      this._broadcastLobby();
+      return;
+    }
+
+    const row = this.ctx.storage.sql.exec('SELECT is_host FROM room_players WHERE client_id = ?', clientId).toArray()[0];
+    const isHost = Boolean(row && row.is_host);
+
+    if (msg.type === 'track' && isHost) {
+      this._setMeta('selectedTrackId', sanitizeRoomTrack(msg.trackId));
+      this._broadcastLobby();
+      return;
+    }
+
+    if (msg.type === 'start' && isHost) {
+      const trackId = sanitizeRoomTrack(msg.trackId || this._getMeta('selectedTrackId', 'starlight-hop'));
+      this._setMeta('selectedTrackId', trackId);
+      this.ctx.storage.sql.exec(
+        'UPDATE room_players SET alive = 1, score = 0, gold = 0, lap = 1, hype = 100, x = 224, y = 234, grounded = 1'
+      );
+      const serverNow = Date.now();
+      const startAt = serverNow + 2400;
+      this._broadcast({
+        type: 'start',
+        trackId,
+        startAt,
+        serverNow,
+      });
+      return;
+    }
+
+    if (msg.type === 'state') {
+      const clean = sanitizeRoomLiveState(msg.state);
+      if (!clean) return;
+      this.ctx.storage.sql.exec(
+        `UPDATE room_players
+         SET x = ?, y = ?, grounded = ?, member = ?, skin = ?, score = ?, gold = ?, lap = ?, hype = ?, alive = ?, name = ?, connected = 1, disconnected_at = 0
+         WHERE client_id = ?`,
+        clean.x, clean.y, clean.grounded ? 1 : 0, clean.member, clean.skin,
+        clean.score, clean.gold, clean.lap, clean.hype, clean.alive ? 1 : 0, clean.name, clientId
+      );
+      this._broadcast({ type: 'peer_state', id: clientId, state: clean }, ws);
+      return;
+    }
+
+    if (msg.type === 'leave') {
+      ws.serializeAttachment({ clientId: '', rejected: true });
+      this.ctx.storage.sql.exec('DELETE FROM room_players WHERE client_id = ?', clientId);
+      this._ensureHostAssigned();
+      this._broadcastLobby();
+      try { ws.close(1000, 'left'); } catch {}
+      await this._scheduleCleanupAlarmIfNeeded();
+    }
+  }
+
+  async webSocketClose(ws) {
+    const att = ws.deserializeAttachment();
+    if (!att || att.rejected || !att.clientId) return;
+    const clientId = att.clientId;
+
+    // If a newer socket already replaced this clientId, leave connected=1 intact
+    for (const sock of this.ctx.getWebSockets()) {
+      if (sock === ws) continue;
+      const other = sock.deserializeAttachment();
+      if (other && other.clientId === clientId && !other.rejected) return;
+    }
+
+    this.ctx.storage.sql.exec(
+      'UPDATE room_players SET connected = 0, disconnected_at = ? WHERE client_id = ?',
+      Date.now(), clientId
+    );
+    await this._scheduleCleanupAlarmIfNeeded();
+  }
+
+  async webSocketError(ws) {
+    await this.webSocketClose(ws);
+  }
+
+  async alarm() {
+    const now = Date.now();
+    const changed = this._pruneStale(now);
+    const total = Number(this.ctx.storage.sql.exec('SELECT COUNT(*) AS cnt FROM room_players').one().cnt);
+    if (total === 0) {
+      this.ctx.storage.sql.exec('DELETE FROM room_meta');
+      return;
+    }
+    if (changed) this._broadcastLobby();
+    await this._scheduleCleanupAlarmIfNeeded();
+  }
 }

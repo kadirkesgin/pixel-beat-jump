@@ -508,6 +508,19 @@
       this._playTone(880, 'square', now + 0.07, 0.08, 0.22, this.sfxGain);
     }
 
+    sfxCountdown(step) {
+      this.ensureContext();
+      if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;
+      const now = this.ctx.currentTime;
+      if (step > 0) {
+        const freqs = { 3: 523.25, 2: 659.25, 1: 783.99 };
+        this._playTone(freqs[step] || 523.25, 'triangle', now, 0.09, 0.32, this.sfxGain);
+      } else {
+        this._playTone(880, 'square', now, 0.075, 0.32, this.sfxGain);
+        this._playTone(1174.66, 'square', now + 0.07, 0.16, 0.34, this.sfxGain);
+      }
+    }
+
     sfxUnlock() {
       this.ensureContext();
       if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;

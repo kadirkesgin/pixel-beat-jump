@@ -1,7 +1,8 @@
-// PIXEL BEAT JUMP - Serverless WebRTC Online Rooms (PeerJS, 2-4 Players) + Invite Link Manager
+// PIXEL BEAT JUMP - Reliable Cloudflare Edge WebSocket Rooms (2-4 Players) + Invite Link Manager
 (() => {
-  const ROOM_PREFIX = 'pbj-room-v8-';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const PUBLIC_WEB_ORIGIN = 'https://play.biblox.com.tr';
+  const RECONNECT_DELAYS_MS = [1000, 2000, 3000, 5000, 5000, 5000, 5000, 5000];
 
   const ALLOWED_MEMBERS = new Set(['NOVA', 'LUNA', 'KAI', 'ZARA']);
   const ALLOWED_SKINS = new Set(['skin-classic', 'skin-cyber', 'skin-gold']);
@@ -58,16 +59,48 @@
     return out;
   }
 
+  function getPersistentClientId() {
+    try {
+      const existing = window.sessionStorage.getItem('pbj-mp-cid');
+      if (existing && /^[a-zA-Z0-9_-]{8,48}$/.test(existing)) return existing;
+    } catch {}
+    const bytes = new Uint8Array(12);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    const id = 'pbj_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    try {
+      window.sessionStorage.setItem('pbj-mp-cid', id);
+    } catch {}
+    return id;
+  }
+
+  function isBundledAppHost() {
+    return Boolean(
+      window.PB_ANDROID_PLAY ||
+      window.location.hostname === 'app.play.biblox.com.tr' ||
+      !/^https?:/i.test(window.location.protocol)
+    );
+  }
+
   class PBMultiplayer {
     constructor() {
-      this.peer = null;
+      this.ws = null;
       this.role = null; // 'host' | 'guest' | null
+      this.connectMode = null; // 'create' | 'join' | null
       this.roomCode = '';
-      this.myId = '';
-      this.connections = new Map(); // host: peerId -> DataConnection; guest: 'host' -> DataConnection
-      this.players = new Map();     // peerId -> { id, name, member, skin, ready, alive, x, y, grounded, score, gold, lap, hype }
+      this.myId = getPersistentClientId();
+      this.players = new Map();
       this.selectedTrackId = 'starlight-hop';
       this.lastSendMs = 0;
+      this.serverClockOffsetMs = 0;
+
+      this.manualClose = false;
+      this.reconnectAttempt = 0;
+      this.reconnectTimer = null;
+      this.pingTimer = null;
 
       this.listeners = {
         lobby: new Set(),
@@ -80,6 +113,24 @@
         member: 'NOVA',
         skin: 'skin-classic',
       };
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && this.role && this.roomCode && !this.manualClose) {
+          if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+            this.reconnectAttempt = 0;
+            this._connectSocket();
+          }
+        }
+      });
+
+      window.addEventListener('online', () => {
+        if (this.role && this.roomCode && !this.manualClose) {
+          if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+            this.reconnectAttempt = 0;
+            this._connectSocket();
+          }
+        }
+      });
     }
 
     on(event, fn) {
@@ -95,267 +146,323 @@
     }
 
     isConnected() {
-      return Boolean(this.role && this.peer && !this.peer.destroyed);
+      return Boolean(this.role && this.ws && this.ws.readyState === WebSocket.OPEN);
     }
 
     isHost() {
       return this.role === 'host';
     }
 
+    getPublicAppUrl() {
+      if (isBundledAppHost()) return `${PUBLIC_WEB_ORIGIN}/`;
+      return window.location.origin + window.location.pathname;
+    }
+
+    getWsRoomUrl(code) {
+      const base = isBundledAppHost()
+        ? 'wss://play.biblox.com.tr'
+        : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
+      return `${base}/api/room/${encodeURIComponent(code)}`;
+    }
+
     getInviteUrl() {
-      if (!this.roomCode) return window.location.origin + window.location.pathname;
-      const base = window.location.origin + window.location.pathname;
+      const base = this.getPublicAppUrl();
+      if (!this.roomCode) return base;
       return `${base}?room=${encodeURIComponent(this.roomCode)}`;
     }
 
-    getWhatsAppInviteUrl() {
+    getWhatsAppInviteText() {
       const link = this.getInviteUrl();
-      const text = `🎮 PIXEL BEAT JUMP'ta birlikte yarışalım! Karakterini seç ve odama katıl (Oda: ${this.roomCode}): ${link}`;
-      return `https://wa.me/?text=${encodeURIComponent(text)}`;
+      return `🎮 PIXEL BEAT JUMP'ta birlikte yarışalım! Karakterini seç ve odama katıl (Oda: ${this.roomCode}): ${link}`;
+    }
+
+    getWhatsAppInviteUrl() {
+      return `https://api.whatsapp.com/send?text=${encodeURIComponent(this.getWhatsAppInviteText())}`;
     }
 
     setMyProfile({ name, member, skin }) {
-      if (name) this.myProfile.name = String(name).slice(0, 16);
-      if (member) this.myProfile.member = member;
-      if (skin) this.myProfile.skin = skin;
+      if (name) this.myProfile.name = sanitizeName(name);
+      if (member) this.myProfile.member = sanitizeMember(member);
+      if (skin) this.myProfile.skin = sanitizeSkin(skin);
 
       if (this.myId && this.players.has(this.myId)) {
-        const me = this.players.get(this.myId);
-        Object.assign(me, this.myProfile);
-        if (this.role === 'host') {
-          this._broadcastLobby();
-        } else if (this.role === 'guest') {
-          this._sendToHost({ type: 'profile', profile: this.myProfile });
-        }
+        Object.assign(this.players.get(this.myId), this.myProfile);
+        this._send({ type: 'profile', profile: this.myProfile });
         this._emitLobby();
       }
     }
 
     setTrack(trackId) {
       this.selectedTrackId = trackId || 'starlight-hop';
-      if (this.role === 'host') this._broadcastLobby();
+      if (this.role === 'host') {
+        this._send({ type: 'track', trackId: this.selectedTrackId });
+      }
     }
 
-    _ensurePeerLib() {
-      if (typeof window.Peer !== 'function') {
-        this._emit('status', 'Online oda kütüphanesi yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.');
-        return false;
+    _clearTimers() {
+      if (this.reconnectTimer) {
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
       }
-      return true;
+      if (this.pingTimer) {
+        clearInterval(this.pingTimer);
+        this.pingTimer = null;
+      }
+    }
+
+    _send(payload) {
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        try {
+          this.ws.send(JSON.stringify(payload));
+          return true;
+        } catch {}
+      }
+      return false;
     }
 
     disconnect() {
-      for (const conn of this.connections.values()) {
-        try { conn.close(); } catch {}
-      }
-      this.connections.clear();
-      if (this.peer) {
-        try { this.peer.destroy(); } catch {}
-        this.peer = null;
+      this.manualClose = true;
+      this._clearTimers();
+      if (this.ws) {
+        const sock = this.ws;
+        this.ws = null;
+        if (sock.readyState === WebSocket.OPEN) {
+          try { sock.send(JSON.stringify({ type: 'leave' })); } catch {}
+        }
+        try { sock.close(1000, 'leave'); } catch {}
       }
       this.role = null;
+      this.connectMode = null;
       this.roomCode = '';
-      this.myId = '';
+      this.reconnectAttempt = 0;
       this.players.clear();
       this._emitLobby();
     }
 
     createRoom(profile) {
-      if (!this._ensurePeerLib()) return;
       this.disconnect();
-      if (profile) Object.assign(this.myProfile, profile);
-
+      if (profile) {
+        this.myProfile = {
+          name: sanitizeName(profile.name),
+          member: sanitizeMember(profile.member),
+          skin: sanitizeSkin(profile.skin),
+        };
+      }
+      this.manualClose = false;
       this.role = 'host';
+      this.connectMode = 'create';
       this.roomCode = makeRoomCode();
-      const hostPeerId = ROOM_PREFIX + this.roomCode;
+      this.reconnectAttempt = 0;
       this._emit('status', `⏳ Oda oluşturuluyor (${this.roomCode})...`);
-
-      const peer = new window.Peer(hostPeerId, { debug: 0 });
-      this.peer = peer;
-
-      peer.on('open', (id) => {
-        this.myId = id;
-        this.players.set(id, {
-          id,
-          name: this.myProfile.name,
-          member: this.myProfile.member,
-          skin: this.myProfile.skin,
-          isHost: true,
-          alive: true,
-          x: 224,
-          y: 234,
-          grounded: true,
-          score: 0,
-          gold: 0,
-          lap: 1,
-          hype: 100,
-        });
-        this._emit('status', `✓ Oda hazır: ${this.roomCode}! Davet linkini arkadaşlarına gönder.`);
-        this._emitLobby();
-      });
-
-      peer.on('connection', (conn) => {
-        if (this.players.size >= 4) {
-          conn.on('open', () => {
-            conn.send({ type: 'full' });
-            setTimeout(() => conn.close(), 300);
-          });
-          return;
-        }
-        conn.on('open', () => {
-          this.connections.set(conn.peer, conn);
-        });
-        conn.on('data', (msg) => this._onHostMessage(conn, msg));
-        conn.on('close', () => {
-          this.connections.delete(conn.peer);
-          this.players.delete(conn.peer);
-          this._broadcastLobby();
-          this._emitLobby();
-        });
-      });
-
-      peer.on('error', (err) => {
-        this._emit('status', `Bağlantı hatası: ${err && err.type ? err.type : 'Oda kurulamadı'}`);
-      });
+      this._connectSocket();
     }
 
     joinRoom(rawCode, profile) {
-      if (!this._ensurePeerLib()) return;
       const code = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (code.length < 4) {
-        this._emit('status', 'Lütfen geçerli bir 6 haneli oda kodu gir.');
+      if (code.length < 4 || code.length > 8) {
+        this._emit('status', 'Lütfen geçerli bir oda kodu gir.');
         return;
       }
       this.disconnect();
-      if (profile) Object.assign(this.myProfile, profile);
-
-      this.role = 'guest';
-      this.roomCode = code;
-      this._emit('status', `⏳ ${code} odasına bağlanılıyor...`);
-
-      const peer = new window.Peer(undefined, { debug: 0 });
-      this.peer = peer;
-
-      peer.on('open', (id) => {
-        this.myId = id;
-        const conn = peer.connect(ROOM_PREFIX + code, { reliable: true });
-        this.connections.set('host', conn);
-
-        conn.on('open', () => {
-          conn.send({ type: 'join', profile: this.myProfile });
-          this._emit('status', `✓ ${code} odasına katıldın! Karakterini seçip odanın başlamasını bekle.`);
-        });
-
-        conn.on('data', (msg) => this._onGuestMessage(msg));
-
-        conn.on('close', () => {
-          this._emit('status', 'Oda sahibi bağlantıyı kapattı.');
-          this.disconnect();
-        });
-      });
-
-      peer.on('error', () => {
-        this._emit('status', `${code} odası bulunamadı veya kapalı. Kodu kontrol et.`);
-      });
-    }
-
-    _onHostMessage(conn, msg) {
-      if (!msg || typeof msg !== 'object') return;
-      const pid = conn.peer;
-      if (msg.type === 'join') {
-        const p = msg.profile || {};
-        this.players.set(pid, {
-          id: pid,
-          name: sanitizeName(p.name || 'ARKADAŞ'),
-          member: sanitizeMember(p.member || 'LUNA'),
-          skin: sanitizeSkin(p.skin),
-          isHost: false,
-          alive: true,
-          x: 224,
-          y: 234,
-          grounded: true,
-          score: 0,
-          gold: 0,
-          lap: 1,
-          hype: 100,
-        });
-        this._broadcastLobby();
-        this._emitLobby();
-      } else if (msg.type === 'profile') {
-        const existing = this.players.get(pid);
-        if (existing && msg.profile) {
-          existing.name = sanitizeName(msg.profile.name || existing.name);
-          existing.member = sanitizeMember(msg.profile.member || existing.member);
-          existing.skin = sanitizeSkin(msg.profile.skin || existing.skin);
-          this._broadcastLobby();
-          this._emitLobby();
-        }
-      } else if (msg.type === 'state') {
-        const existing = this.players.get(pid);
-        const clean = sanitizePeerState(msg.state);
-        if (existing && clean) {
-          Object.assign(existing, clean);
-          for (const [otherId, otherConn] of this.connections.entries()) {
-            if (otherId !== pid && otherConn.open) {
-              otherConn.send({ type: 'peer_state', id: pid, state: clean });
-            }
-          }
-        }
+      if (profile) {
+        this.myProfile = {
+          name: sanitizeName(profile.name),
+          member: sanitizeMember(profile.member),
+          skin: sanitizeSkin(profile.skin),
+        };
       }
+      this.manualClose = false;
+      this.role = 'guest';
+      this.connectMode = 'join';
+      this.roomCode = code;
+      this.reconnectAttempt = 0;
+      this._emit('status', `⏳ ${code} odasına bağlanılıyor...`);
+      this._connectSocket();
     }
 
-    _onGuestMessage(msg) {
-      if (!msg || typeof msg !== 'object') return;
-      if (msg.type === 'full') {
-        this._emit('status', 'Bu oda dolu (en fazla 4 oyuncu).');
-        this.disconnect();
-      } else if (msg.type === 'lobby') {
-        this.selectedTrackId = typeof msg.trackId === 'string' ? msg.trackId.slice(0, 40) : 'starlight-hop';
-        this.players.clear();
-        for (const p of (Array.isArray(msg.players) ? msg.players.slice(0, 4) : [])) {
-          if (!p || typeof p.id !== 'string') continue;
-          this.players.set(p.id, {
-            id: p.id,
-            name: sanitizeName(p.name),
-            member: sanitizeMember(p.member),
-            skin: sanitizeSkin(p.skin),
-            isHost: Boolean(p.isHost),
-            alive: Boolean(p.alive !== false),
-            x: clampNum(p.x, 40, 600, 224),
-            y: clampNum(p.y, 40, 340, 234),
-            grounded: Boolean(p.grounded !== false),
-            score: clampNum(p.score, 0, 99999999, 0),
-            gold: clampNum(p.gold, 0, 999999, 0),
-            lap: clampNum(p.lap, 1, 999, 1),
-            hype: clampNum(p.hype, 0, 100, 100),
-          });
+    _connectSocket() {
+      if (typeof window.WebSocket !== 'function') {
+        this._emit('status', 'Tarayıcı WebSocket bağlantısını desteklemiyor.');
+        return;
+      }
+      this._clearTimers();
+      if (this.ws) {
+        const old = this.ws;
+        this.ws = null;
+        try { old.close(1000, 'reconnect'); } catch {}
+      }
+
+      const mode = this.connectMode || (this.role === 'host' ? 'create' : 'join');
+      const params = new URLSearchParams({
+        clientId: this.myId,
+        role: mode,
+        name: this.myProfile.name,
+        member: this.myProfile.member,
+        skin: this.myProfile.skin,
+      });
+      const wsUrl = `${this.getWsRoomUrl(this.roomCode)}?${params.toString()}`;
+
+      let sock;
+      try {
+        sock = new window.WebSocket(wsUrl);
+      } catch {
+        this._scheduleReconnect();
+        return;
+      }
+      this.ws = sock;
+
+      sock.addEventListener('open', () => {
+        if (this.ws !== sock) return;
+        this.reconnectAttempt = 0;
+        this._send({ type: 'ping', t: Date.now() });
+        this.pingTimer = setInterval(() => {
+          this._send({ type: 'ping', t: Date.now() });
+        }, 15000);
+      });
+
+      sock.addEventListener('message', (ev) => {
+        if (this.ws !== sock) return;
+        let msg;
+        try {
+          msg = JSON.parse(ev.data);
+        } catch {
+          return;
         }
+        this._onMessage(msg);
+      });
+
+      sock.addEventListener('close', (ev) => {
+        if (this.ws !== sock) return;
+        this.ws = null;
+        this._clearTimers();
+        if (this.manualClose || ev.code === 4003 || ev.code === 4004) {
+          if (ev.code === 4003 || ev.code === 4004) {
+            this.role = null;
+            this.connectMode = null;
+            this.players.clear();
+            this._emitLobby();
+          }
+          return;
+        }
+        this._scheduleReconnect();
+      });
+
+      sock.addEventListener('error', () => {
+        // close event triggers reconnect cleanly
+      });
+    }
+
+    _scheduleReconnect() {
+      if (this.manualClose || !this.roomCode || !this.role) return;
+      if (this.reconnectAttempt >= RECONNECT_DELAYS_MS.length) {
+        this._emit('status', 'Bağlantı koptu. Lütfen odaya tekrar katıl.');
+        return;
+      }
+      const delay = RECONNECT_DELAYS_MS[this.reconnectAttempt++];
+      this._emit('status', `🔄 Bağlantı yenileniyor (${this.roomCode})...`);
+      this.reconnectTimer = setTimeout(() => {
+        if (!this.manualClose && this.role && this.roomCode) {
+          this._connectSocket();
+        }
+      }, delay);
+    }
+
+    _applyPlayersList(rawPlayers) {
+      const next = new Map();
+      for (const p of (Array.isArray(rawPlayers) ? rawPlayers.slice(0, 4) : [])) {
+        if (!p || typeof p.id !== 'string') continue;
+        const prev = this.players.get(p.id);
+        const x = clampNum(p.x, 40, 600, 224);
+        const y = clampNum(p.y, 40, 340, 234);
+        next.set(p.id, {
+          id: p.id,
+          name: sanitizeName(p.name),
+          member: sanitizeMember(p.member),
+          skin: sanitizeSkin(p.skin),
+          isHost: Boolean(p.isHost),
+          alive: Boolean(p.alive !== false),
+          x,
+          y,
+          renderX: prev && Number.isFinite(prev.renderX) ? prev.renderX : x,
+          renderY: prev && Number.isFinite(prev.renderY) ? prev.renderY : y,
+          grounded: Boolean(p.grounded !== false),
+          score: clampNum(p.score, 0, 99999999, 0),
+          gold: clampNum(p.gold, 0, 999999, 0),
+          lap: clampNum(p.lap, 1, 999, 1),
+          hype: clampNum(p.hype, 0, 100, 100),
+          connected: Boolean(p.connected !== false),
+        });
+      }
+      this.players = next;
+    }
+
+    _onMessage(msg) {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'pong') {
+        if (Number.isFinite(msg.serverNow)) {
+          const clientTs = Number(msg.clientTs);
+          const now = Date.now();
+          const estNow = clientTs > 0 ? clientTs + (now - clientTs) * 0.5 : now;
+          this.serverClockOffsetMs = msg.serverNow - estNow;
+        }
+        return;
+      }
+
+      if (msg.type === 'error') {
+        this._emit('status', msg.message || 'Oda bağlantısı kurulamadı.');
+        return;
+      }
+
+      if (msg.type === 'welcome') {
+        if (msg.clientId) this.myId = String(msg.clientId);
+        if (msg.roomCode) this.roomCode = String(msg.roomCode);
+        this.role = msg.role === 'host' ? 'host' : 'guest';
+        this.connectMode = 'join'; // Subsequent reconnects rejoin existing room instead of resetting host
+        this.selectedTrackId = typeof msg.trackId === 'string' ? msg.trackId.slice(0, 40) : 'starlight-hop';
+        if (Number.isFinite(msg.serverNow)) {
+          this.serverClockOffsetMs = msg.serverNow - Date.now();
+        }
+        this._applyPlayersList(msg.players);
+        this._emit('status', this.role === 'host'
+          ? `✓ Oda hazır: ${this.roomCode}! WhatsApp veya link ile arkadaşını davet et.`
+          : `✓ ${this.roomCode} odasına katıldın! Karakterini seçip başlatmayı bekle.`);
         this._emitLobby();
-      } else if (msg.type === 'start') {
-        this._emit('start', { trackId: typeof msg.trackId === 'string' ? msg.trackId.slice(0, 40) : 'starlight-hop' });
-      } else if (msg.type === 'peer_state') {
+        return;
+      }
+
+      if (msg.type === 'lobby') {
+        this.selectedTrackId = typeof msg.trackId === 'string' ? msg.trackId.slice(0, 40) : 'starlight-hop';
+        this._applyPlayersList(msg.players);
+        const me = this.players.get(this.myId);
+        if (me) this.role = me.isHost ? 'host' : 'guest';
+        this._emitLobby();
+        return;
+      }
+
+      if (msg.type === 'start') {
+        const serverNow = Number(msg.serverNow);
+        if (Number.isFinite(serverNow)) {
+          this.serverClockOffsetMs = serverNow - Date.now();
+        }
+        const startAt = Number(msg.startAt);
+        let delayMs = 0;
+        if (Number.isFinite(startAt)) {
+          delayMs = Math.max(0, Math.min(3000, Math.round(startAt - (Date.now() + this.serverClockOffsetMs))));
+        }
+        this._emit('start', {
+          trackId: typeof msg.trackId === 'string' ? msg.trackId.slice(0, 40) : 'starlight-hop',
+          delayMs,
+        });
+        return;
+      }
+
+      if (msg.type === 'peer_state') {
         const existing = this.players.get(msg.id);
         const clean = sanitizePeerState(msg.state);
         if (existing && clean) {
           Object.assign(existing, clean);
         }
       }
-    }
-
-    _broadcastLobby() {
-      const payload = {
-        type: 'lobby',
-        trackId: this.selectedTrackId,
-        players: Array.from(this.players.values()),
-      };
-      for (const conn of this.connections.values()) {
-        if (conn.open) conn.send(payload);
-      }
-    }
-
-    _sendToHost(msg) {
-      const conn = this.connections.get('host');
-      if (conn && conn.open) conn.send(msg);
     }
 
     _emitLobby() {
@@ -370,18 +477,7 @@
     hostStartMatch(trackId) {
       if (this.role !== 'host') return;
       this.selectedTrackId = trackId || 'starlight-hop';
-      for (const p of this.players.values()) {
-        p.alive = true;
-        p.score = 0;
-        p.gold = 0;
-        p.lap = 1;
-        p.hype = 100;
-      }
-      const msg = { type: 'start', trackId: this.selectedTrackId };
-      for (const conn of this.connections.values()) {
-        if (conn.open) conn.send(msg);
-      }
-      this._emit('start', { trackId: this.selectedTrackId });
+      this._send({ type: 'start', trackId: this.selectedTrackId });
     }
 
     sendLocalState(liveState) {
@@ -392,20 +488,17 @@
 
       const me = this.players.get(this.myId);
       if (me) Object.assign(me, liveState);
-
-      if (this.role === 'host') {
-        for (const conn of this.connections.values()) {
-          if (conn.open) conn.send({ type: 'peer_state', id: this.myId, state: liveState });
-        }
-      } else if (this.role === 'guest') {
-        this._sendToHost({ type: 'state', state: liveState });
-      }
+      this._send({ type: 'state', state: liveState });
     }
 
     getRemotePlayers() {
       const out = [];
       for (const p of this.players.values()) {
-        if (p.id !== this.myId) out.push(p);
+        if (p.id !== this.myId) {
+          p.renderX = Number.isFinite(p.renderX) ? p.renderX + (p.x - p.renderX) * 0.35 : p.x;
+          p.renderY = Number.isFinite(p.renderY) ? p.renderY + (p.y - p.renderY) * 0.35 : p.y;
+          out.push(p);
+        }
       }
       return out;
     }
