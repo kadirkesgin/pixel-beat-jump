@@ -328,6 +328,13 @@ export default {
       if (p === '/api/health' && request.method === 'GET') {
         return jsonResponse({ ok: true, service: 'pixel-beat-jump-worker' });
       }
+      if (request.method === 'OPTIONS' && (p === '/api/leaderboard' || p === '/api/analytics/event' || p.startsWith('/api/room/'))) {
+        const cors = p.startsWith('/api/room/')
+          ? roomCorsHeaders(request, url.origin)
+          : appCorsHeaders(request);
+        if (!cors) return new Response(null, { status: 403 });
+        return new Response(null, { status: 204, headers: { ...cors, 'cache-control': 'no-store' } });
+      }
       if (p.startsWith('/api/room/')) {
         return await handleRoomWebSocket(request, url, env);
       }
@@ -339,13 +346,6 @@ export default {
       }
       if (p === '/api/webhook/stripe' && request.method === 'POST') {
         return await handleStripeWebhook(request, env);
-      }
-      if (request.method === 'OPTIONS' && (p === '/api/leaderboard' || p === '/api/analytics/event' || p.startsWith('/api/room/'))) {
-        const cors = p.startsWith('/api/room/')
-          ? roomCorsHeaders(request, url.origin)
-          : appCorsHeaders(request);
-        if (!cors) return new Response(null, { status: 403 });
-        return new Response(null, { status: 204, headers: { ...cors, 'cache-control': 'no-store' } });
       }
       if (p === '/api/leaderboard' && (request.method === 'GET' || request.method === 'POST')) {
         return await handleLeaderboardRequest(request, url, env);
