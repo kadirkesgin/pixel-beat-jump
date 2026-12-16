@@ -1556,6 +1556,16 @@
   }
 
   function getDifficultyMetrics(sec) {
+    const WAVE_PROFILE = [
+      { kind: 'calm',   tempo: 0.000, scroll: 0.00, plat:  0.00, hurdle: 0.00, drain: 0, passive: 0.00 },
+      { kind: 'normal', tempo: 0.030, scroll: 0.02, plat: -0.02, hurdle: 0.03, drain: 1, passive: 0.00 },
+      { kind: 'hard',   tempo: 0.085, scroll: 0.06, plat: -0.07, hurdle: 0.11, drain: 3, passive: 0.45 },
+      { kind: 'calm',   tempo: 0.015, scroll: 0.00, plat:  0.00, hurdle: 0.02, drain: 0, passive: 0.00 },
+      { kind: 'hard',   tempo: 0.115, scroll: 0.08, plat: -0.10, hurdle: 0.15, drain: 4, passive: 0.70 },
+      { kind: 'calm',   tempo: 0.025, scroll: 0.01, plat: -0.01, hurdle: 0.03, drain: 0, passive: 0.00 },
+      { kind: 'hard',   tempo: 0.135, scroll: 0.09, plat: -0.11, hurdle: 0.17, drain: 5, passive: 0.85 },
+      { kind: 'normal', tempo: 0.060, scroll: 0.04, plat: -0.04, hurdle: 0.07, drain: 2, passive: 0.25 },
+    ];
     const playable = getPlayableSections();
     const playableCount = Math.max(1, playable.length);
     const secIdx = sec ? playable.findIndex((s) => s.id === sec.id) : -1;
@@ -1565,24 +1575,31 @@
     } else if (secIdx >= 0) {
       stage = (lap - 1) * playableCount + secIdx + 1;
     }
-    const step = Math.max(0, stage - 1);
-    const tempoRate = Number(Math.min(1.58, step <= 7 ? (1 + step * 0.048) : (1.336 + (step - 7) * 0.028)).toFixed(3));
-    const scrollMult = 1 + Math.min(0.36, step * 0.03);
+    const waveIdx = (sec && sec.mode === 'intro')
+      ? 0
+      : (secIdx >= 0 ? (secIdx % WAVE_PROFILE.length) : ((Math.max(1, stage) - 1) % WAVE_PROFILE.length));
+    const w = WAVE_PROFILE[waveIdx];
+    const lapStep = Math.max(0, lap - 1);
+    const lapTempoBase = Math.min(0.26, lapStep * 0.095);
+    const secDrift = waveIdx * 0.004;
+    const tempoRate = Number(Math.min(1.46, 1 + lapTempoBase + secDrift + w.tempo).toFixed(3));
+    const scrollMult = 1 + Math.min(0.26, lapStep * 0.065 + w.scroll);
     const isTurbo = sec && sec.mode === 'turbo';
-    const pxPerBeat = (isTurbo ? 162 : 124) * scrollMult;
-    const platWidthScale = Math.max(0.64, 1 - step * 0.026);
-    const hurdleSpeed = Math.round(200 * (1 + Math.min(0.58, step * 0.048)));
+    const pxPerBeat = (isTurbo ? 136 : 122) * scrollMult;
+    const platWidthScale = Math.max(0.68, Number((1 - Math.min(0.20, lapStep * 0.06) + w.plat).toFixed(3)));
+    const hurdleSpeed = Math.round(196 * (1 + Math.min(0.46, lapStep * 0.10 + w.hurdle)));
     const gravScale = Math.pow(tempoRate, 0.8);
     const jumpScale = Math.pow(tempoRate, 0.4);
-    const scoreMult = 1 + step * 0.15;
-    const hypeDrainPerMiss = 15 + Math.min(18, Math.floor(step * 1.7));
-    const passiveHypeDrain = stage >= 4 ? Math.min(3.0, 0.55 + (stage - 4) * 0.30) : 0;
+    const scoreMult = Number((1 + lapStep * 0.55 + waveIdx * 0.06 + (w.kind === 'hard' ? 0.25 : 0)).toFixed(2));
+    const hypeDrainPerMiss = 14 + Math.min(10, lapStep * 3) + w.drain;
+    const passiveHypeDrain = w.kind === 'calm' ? 0 : Number(Math.min(2.4, w.passive + (lapStep > 0 ? lapStep * 0.40 : 0)).toFixed(2));
 
     let twistKind = 'none';
     if (sec && sec.mode !== 'intro' && sec.mode !== 'pan_up' && sec.mode !== 'outro') {
-      if (lap >= 2 && sec.id === 'tilt_luna') twistKind = 'upside_down';
+      if (lap === 1 && sec.id === 'tilt_luna') twistKind = 'none';
+      else if (lap >= 2 && sec.id === 'tilt_luna') twistKind = 'upside_down';
       else if (lap >= 2 && sec.id === 'turbo_zara') twistKind = 'sideways_rev';
-      else if (lap >= 2 && sec.id === 'v1_luna') twistKind = 'tilt_shift';
+      else if (lap >= 2 && sec.id === 'v1_luna') twistKind = 'tilt_slight';
       else twistKind = sec.twist || 'none';
     }
 
@@ -1609,6 +1626,7 @@
       scoreMult,
       hypeDrainPerMiss,
       passiveHypeDrain,
+      paceKind: w.kind,
       twistKind,
       twistLabel: twistLabels[twistKind] || '',
     };
@@ -2374,11 +2392,13 @@
       const prevId = currentSectionId;
       currentSectionId = sec.id;
       audio.setPlaybackRate(diff.tempoRate);
+      const prevTwist = activeTwistKind;
       activeTwistKind = diff.twistKind;
       runBoosters.twistLabel = cameraFxEnabled ? diff.twistLabel : '';
 
       const isEn = I18n && I18n.getLang() === 'en';
-      if (cameraFxEnabled && ['sideways', 'sideways_rev', 'upside_down', 'tilt_shift'].includes(diff.twistKind)) {
+      const rotatedTwists = ['sideways', 'sideways_rev', 'upside_down', 'tilt_shift'];
+      if (cameraFxEnabled && rotatedTwists.includes(diff.twistKind)) {
         transitionGraceTimer = 1.15;
         const twistPopupText = diff.twistKind === 'upside_down'
           ? (isEn ? '180° UPSIDE DOWN!' : '180° TERS DÜNYA!')
@@ -2388,7 +2408,10 @@
         activePopups.push({ text: twistPopupText, style: 'corner', color: '#ff3ea8', age: 0, dur: 1.5 });
         audio.sfxSwap();
         shakeMag = Math.max(shakeMag, 6);
-      } else if (cameraFxEnabled && prevId !== '' && (diff.twistKind === 'sway' || diff.twistKind === 'sway_fast')) {
+      } else if (cameraFxEnabled && prevId !== '' && rotatedTwists.includes(prevTwist)) {
+        transitionGraceTimer = Math.max(transitionGraceTimer, 0.85);
+      }
+      if (cameraFxEnabled && prevId !== '' && (diff.twistKind === 'sway' || diff.twistKind === 'sway_fast')) {
         activePopups.push({
           text: isEn ? 'WAVE WORLD!' : 'DALGALI DÜNYA!',
           style: 'corner',
@@ -2399,14 +2422,23 @@
       }
 
       if (prevId !== '' && sec.mode !== 'intro' && sec.mode !== 'pan_up' && sec.mode !== 'outro' && diff.stage > 1) {
+        const paceSuffix = diff.paceKind === 'calm'
+          ? (isEn ? ' · CHILL' : ' · RAHAT')
+          : (diff.paceKind === 'hard' ? ' ⚡' : '');
+        const toastColor = diff.paceKind === 'calm'
+          ? '#3ce88b'
+          : (diff.paceKind === 'hard' ? '#ff6ec7' : '#5ceeff');
         activePopups.push({
-          text: isEn ? `STAGE ${diff.stage} · ${diff.tempoRate.toFixed(2)}x` : `BÖLÜM ${diff.stage} · ${diff.tempoRate.toFixed(2)}x`,
+          text: (isEn ? `STAGE ${diff.stage} · ${diff.tempoRate.toFixed(2)}x` : `BÖLÜM ${diff.stage} · ${diff.tempoRate.toFixed(2)}x`) + paceSuffix,
           style: 'corner',
-          color: '#5ceeff',
+          color: toastColor,
           age: 0,
           dur: 1.5,
         });
-        if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 4.5);
+        if (cameraFxEnabled) {
+          if (diff.paceKind === 'hard') shakeMag = Math.max(shakeMag, 4.0);
+          else if (diff.paceKind === 'normal') shakeMag = Math.max(shakeMag, 2.0);
+        }
       }
       if (mpMode === 'solo' && sec.member !== 'SQUAD' && sec.member !== player.member) {
         player.member = sec.member;
