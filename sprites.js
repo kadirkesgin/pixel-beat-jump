@@ -1203,7 +1203,38 @@
     px(ctx, x + 6, y + 10, 4, 2, c);
   }
 
-  // Draw Giant Pixel Popup Text (NOVA, LUNA, KAI, ZARA, 1, 2, 3, JUMP!, etc.)
+  // Draw Compact Unobtrusive Top-Left Side Toast Pill (keeps playfield clear!)
+  function drawSideToast(ctx, text, x, y, slideT, alpha, accentColor) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.font = 'bold 8px "Press Start 2P", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+
+    const label = String(text || '');
+    const h = 20;
+    const w = Math.max(44, Math.ceil(ctx.measureText(label).width) + 18);
+    const sx = Math.round(x - (1 - Math.max(0, Math.min(1, slideT))) * 28);
+    const sy = Math.round(y);
+    const accent = accentColor || THEME.accent;
+
+    ctx.fillStyle = 'rgba(10, 8, 18, 0.84)';
+    ctx.fillRect(sx, sy, w, h);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(sx + 0.5, sy + 0.5, w - 1, h - 1);
+
+    ctx.fillStyle = accent;
+    ctx.fillRect(sx, sy, 3, h);
+
+    ctx.fillStyle = '#000000';
+    ctx.fillText(label, sx + 10, sy + h / 2 + 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(label, sx + 9, sy + h / 2);
+    ctx.restore();
+  }
+
+  // Draw Giant Pixel Popup Text (Paused overlay)
   function drawBigPopup(ctx, text, x, y, scale, alpha, style) {
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
@@ -1333,6 +1364,7 @@
     drawGroundHazard,
     drawAerialHurdle,
     drawSpringPad,
+    drawSideToast,
     drawBigPopup,
     drawOutroLogo,
   };

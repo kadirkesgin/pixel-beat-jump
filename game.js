@@ -1434,8 +1434,8 @@
     audio.start(loopSec);
     lastFrameMs = performance.now();
     audio.sfxUnlock();
-    activePopups.push({ text: `TUR ${lap} · ${nextDiff.tempoRate.toFixed(2)}x!`, style: 'jump', age: 0, dur: 1.15 });
-    addFloatingText(`+${formatNum(lapBonus)} TUR BONUSU!`, W / 2, 150, '#ffd24c');
+    activePopups.push({ text: `TUR ${lap} · ${nextDiff.tempoRate.toFixed(2)}x`, style: 'corner', color: '#ffd24c', age: 0, dur: 1.5 });
+    activePopups.push({ text: `+${formatNum(lapBonus)} TUR BONUSU`, style: 'corner', color: '#3ce88b', age: 0, dur: 1.5 });
     spawnParticles(player.x, player.y - 20, 22, '#ffd24c');
     announce(`Tur ${lap} başladı! Hız ${nextDiff.tempoRate.toFixed(2)}x!`);
   }
@@ -2331,21 +2331,27 @@
           : (diff.twistKind === 'tilt_shift'
             ? (isEn ? 'TILT WORLD!' : 'EĞİK DÜNYA!')
             : (isEn ? '90° WORLD SPIN!' : 'DÜNYA YAN DÖNDÜ!'));
-        activePopups.push({ text: twistPopupText, style: 'jump', age: 0, dur: 1.05 });
+        activePopups.push({ text: twistPopupText, style: 'corner', color: '#ff3ea8', age: 0, dur: 1.5 });
         audio.sfxSwap();
         shakeMag = Math.max(shakeMag, 6);
       } else if (cameraFxEnabled && prevId !== '' && (diff.twistKind === 'sway' || diff.twistKind === 'sway_fast')) {
-        addFloatingText(isEn ? '🌊 WAVE WORLD!' : '🌊 DALGALI DÜNYA!', W / 2, 118, '#ffd24c');
+        activePopups.push({
+          text: isEn ? 'WAVE WORLD!' : 'DALGALI DÜNYA!',
+          style: 'corner',
+          color: '#ffd24c',
+          age: 0,
+          dur: 1.5,
+        });
       }
 
       if (prevId !== '' && sec.mode !== 'intro' && sec.mode !== 'pan_up' && sec.mode !== 'outro' && diff.stage > 1) {
         activePopups.push({
-          text: isEn ? `STAGE ${diff.stage} · ${diff.tempoRate.toFixed(2)}x!` : `BÖLÜM ${diff.stage} · ${diff.tempoRate.toFixed(2)}x!`,
-          style: 'jump',
+          text: isEn ? `STAGE ${diff.stage} · ${diff.tempoRate.toFixed(2)}x` : `BÖLÜM ${diff.stage} · ${diff.tempoRate.toFixed(2)}x`,
+          style: 'corner',
+          color: '#5ceeff',
           age: 0,
-          dur: 0.95,
+          dur: 1.5,
         });
-        addFloatingText(isEn ? 'FASTER & HARDER!' : 'DAHA HIZLI & ZOR!', W / 2, 138, '#5ceeff');
         if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 4.5);
       }
       if (mpMode === 'solo' && sec.member !== 'SQUAD' && sec.member !== player.member) {
@@ -3110,13 +3116,14 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    for (const pop of activePopups) {
+    const visiblePopups = activePopups.slice(-3);
+    visiblePopups.forEach((pop, idx) => {
       const t = pop.age / pop.dur;
-      const scale = t < 0.18 ? 0.65 + (t / 0.18) * 0.45 : (t > 0.78 ? 1.1 - ((t - 0.78) / 0.22) * 0.2 : 1.05);
-      const alpha = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1;
-      const py = pop.style === 'member' ? 296 : (pop.style === 'jump' || pop.style === 'finale' ? 112 : 165);
-      Sprites.drawBigPopup(ctx, pop.text, W / 2, py, scale, alpha, pop.style);
-    }
+      const slideT = Math.min(1, t / 0.16);
+      const alpha = t > 0.78 ? Math.max(0, 1 - (t - 0.78) / 0.22) : Math.min(1, t / 0.10);
+      const accentCol = pop.color || (pop.style === 'member' ? '#5ceeff' : (pop.style === 'count' ? '#ffd24c' : activeTrack.accent));
+      Sprites.drawSideToast(ctx, pop.text, 10, 52 + idx * 24, slideT, alpha, accentCol);
+    });
 
     if (sec.mode === 'outro') {
       const outroT = Math.min(1, (currentBeat - sec.startBeat) / 6);
