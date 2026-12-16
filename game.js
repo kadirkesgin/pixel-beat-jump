@@ -1352,8 +1352,16 @@
     gold += 5;
     if (gameMode === 'rhythm') hype = Math.min(100, hype + 15);
 
-    const loopBeat = getDefaultPlayBeat();
-    const loopSec = Math.max(0, BEAT_OFFSET + loopBeat * BEAT_SEC);
+    let loopBeat = getDefaultPlayBeat();
+    let loopSec = Math.max(0, BEAT_OFFSET + loopBeat * BEAT_SEC);
+    const outroSec = activeChart.sections.find((s) => s.mode === 'outro');
+    const lapEndSec = outroSec
+      ? Math.min(activeChart.duration - 0.5, BEAT_OFFSET + outroSec.startBeat * BEAT_SEC + 1.5)
+      : (activeChart.duration - 0.5);
+    if (loopSec >= lapEndSec - 1) {
+      loopBeat = 0;
+      loopSec = 0;
+    }
     rebuildChartEntities(loopBeat);
 
     const nextDiff = getDifficultyMetrics(getSectionAt(loopBeat));
@@ -1363,16 +1371,37 @@
 
     songTime = loopSec;
     currentBeat = (songTime - BEAT_OFFSET) / BEAT_SEC;
+    scrollX = Math.max(0, currentBeat * nextDiff.pxPerBeat);
     lastLaserBeat = Math.floor(currentBeat);
     currentSectionId = '';
+    currentTiltDeg = 0;
+    lasers = [];
+    invulnTimer = Math.max(invulnTimer, 0.9);
     player.y = SIDEWALK_Y;
     player.vy = 0;
     player.grounded = true;
+    player.onPlatform = false;
+    player.jumpsLeft = 2;
+    player.coyote = 0;
+    player.jumpBuffer = 0;
     player.squadJumpY = 0;
     player.squadJumpVy = 0;
+    player.squadJumpsLeft = 2;
 
+    if (mpMode === 'local2p') {
+      player2.hitPlatforms.clear();
+      player2.clearedHurdles.clear();
+      player2.hurtHurdles.clear();
+      player2.y = SIDEWALK_Y;
+      player2.vy = 0;
+      player2.grounded = true;
+      player2.jumpsLeft = 2;
+    }
+
+    audio.stop();
     audio.setPlaybackRate(nextDiff.tempoRate);
     audio.start(loopSec);
+    lastFrameMs = performance.now();
     audio.sfxUnlock();
     activePopups.push({ text: `TUR ${lap} · ${nextDiff.tempoRate.toFixed(2)}x!`, style: 'jump', age: 0, dur: 1.15 });
     addFloatingText(`+${formatNum(lapBonus)} TUR BONUSU!`, W / 2, 150, '#ffd24c');
@@ -1552,6 +1581,7 @@
     const startSec = startBeat === 0 ? 0 : Math.max(0, BEAT_OFFSET + startBeat * BEAT_SEC);
     audio.setManualMode(gameMode !== 'autoplay');
     audio.start(startSec);
+    lastFrameMs = performance.now();
     announce(`${activeTrack.title} başladı!`);
     trackEvent('game_start', activeTrack.id);
   }
@@ -3025,12 +3055,17 @@
   }
 
   function loop(nowMs) {
-    const dt = Math.min(0.05, Math.max(0, (nowMs - lastFrameMs) / 1000));
-    lastFrameMs = nowMs;
-    update(dt);
-    render();
-    renderCosmeticPreview();
     requestAnimationFrame(loop);
+    const rawDt = Number.isFinite(lastFrameMs) && lastFrameMs > 0 ? (nowMs - lastFrameMs) / 1000 : 0.016;
+    const dt = Math.min(0.05, Math.max(0, rawDt));
+    lastFrameMs = nowMs;
+    try {
+      update(dt);
+      render();
+      renderCosmeticPreview();
+    } catch (err) {
+      console.error('[PBJ loop error]', err);
+    }
   }
 
   // --- Wire UI Events ---

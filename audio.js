@@ -24,6 +24,9 @@
       this.bufferSource = null;
       this.bufferStartCtxTime = 0;
       this.bufferStartOffset = 0;
+      this.lastAudioCtxTime = -1;
+      this.audioStallSec = 0;
+      this.audioClockSynced = false;
 
       // Fallback HTMLAudioElement
       this.mediaEl = null;
@@ -171,15 +174,19 @@
     _stopBufferSource() {
       if (this.bufferSource) {
         try {
+          this.bufferSource.onended = null;
           this.bufferSource.stop();
           this.bufferSource.disconnect();
         } catch {}
         this.bufferSource = null;
       }
+      this.lastAudioCtxTime = -1;
+      this.audioStallSec = 0;
+      this.audioClockSynced = false;
     }
 
     _startBufferAt(offsetSec) {
-      if (!this.ctx || !this.activeBuffer) return;
+      if (!this.ctx || !this.activeBuffer || !Number.isFinite(this.activeBuffer.duration) || this.activeBuffer.duration <= 0.1) return;
       this._stopBufferSource();
       const safeOffset = Math.max(0, Math.min(this.activeBuffer.duration - 0.05, offsetSec));
       const src = this.ctx.createBufferSource();
@@ -190,9 +197,29 @@
       }
       this.bufferStartCtxTime = this.ctx.currentTime;
       this.bufferStartOffset = safeOffset;
+      this.lastAudioCtxTime = this.ctx.currentTime;
+      this.audioStallSec = 0;
+      this.audioClockSynced = false;
       src.playbackRate.value = this.playbackRate;
-      src.start(0, safeOffset);
-      this.bufferSource = src;
+      src.onended = () => {
+        if (this.bufferSource === src) this.bufferSource = null;
+      };
+      try {
+        src.start(0, safeOffset);
+        this.bufferSource = src;
+        if (this.ctx.state !== 'running') {
+          this.ctx.resume().then(() => {
+            if (this.playing && !this.paused && this.bufferSource === src && this.ctx) {
+              this.bufferStartOffset = this.songTime;
+              this.bufferStartCtxTime = this.ctx.currentTime;
+              this.lastAudioCtxTime = this.ctx.currentTime;
+              this.audioClockSynced = false;
+            }
+          }).catch(() => {});
+        }
+      } catch {
+        this.bufferSource = null;
+      }
       this._applyVolumes();
     }
 
@@ -264,11 +291,17 @@
     setPlaybackRate(rate) {
       const nextRate = Math.max(0.75, Math.min(1.65, Number(rate) || 1.0));
       if (this.playing && !this.paused && this._isUsingBuffer() && this.bufferSource && this.ctx && this.ctx.state === 'running') {
-        this.songTime = this.bufferStartOffset + (this.ctx.currentTime - this.bufferStartCtxTime) * this.playbackRate;
+        const ctxNow = this.ctx.currentTime;
+        if (this.audioClockSynced && Number.isFinite(ctxNow)) {
+          const synced = this.bufferStartOffset + (ctxNow - this.bufferStartCtxTime) * this.playbackRate;
+          if (synced > this.songTime) this.songTime = synced;
+        }
         this.bufferStartOffset = this.songTime;
-        this.bufferStartCtxTime = this.ctx.currentTime;
+        this.bufferStartCtxTime = Number.isFinite(ctxNow) ? ctxNow : 0;
         this.playbackRate = nextRate;
-        this.bufferSource.playbackRate.setValueAtTime(this.playbackRate, this.ctx.currentTime);
+        try {
+          this.bufferSource.playbackRate.setValueAtTime(this.playbackRate, this.ctx.currentTime);
+        } catch {}
         return;
       }
       this.playbackRate = nextRate;
@@ -293,7 +326,27 @@
       this.lastPerfMs = now;
 
       if (this._isUsingBuffer() && this.bufferSource && this.ctx && this.ctx.state === 'running') {
-        this.songTime = this.bufferStartOffset + (this.ctx.currentTime - this.bufferStartCtxTime) * this.playbackRate;
+        const ctxNow = this.ctx.currentTime;
+        if (Number.isFinite(ctxNow) && ctxNow > this.lastAudioCtxTime + 0.0005) {
+          this.lastAudioCtxTime = ctxNow;
+          this.audioStallSec = 0;
+          if (!this.audioClockSynced) {
+            this.songTime += dt * this.playbackRate;
+            this.bufferStartOffset = this.songTime;
+            this.bufferStartCtxTime = ctxNow;
+            this.audioClockSynced = true;
+          } else {
+            const synced = this.bufferStartOffset + (ctxNow - this.bufferStartCtxTime) * this.playbackRate;
+            if (synced > this.songTime) this.songTime = synced;
+          }
+        } else {
+          // Guard against temporary AudioContext.currentTime stalls on Android/iOS resume or lap restart
+          this.songTime += dt * this.playbackRate;
+          this.audioStallSec += dt;
+          if (this.audioStallSec > 0.25) {
+            this.audioClockSynced = false;
+          }
+        }
       } else {
         this.songTime += dt * this.playbackRate;
         const isChiptuneTrack = this.activeTrack && this.activeTrack.audioType === 'chiptune';
