@@ -1,4 +1,4 @@
-// PIXEL BEAT JUMP - Reliable Cloudflare Edge WebSocket Rooms (2-4 Players) + Invite Link Manager
+// PIXEL BEAT JUMP - Dual-Transport Cloudflare Edge Rooms (WebSocket + Automatic HTTPS Fallback)
 (() => {
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const PUBLIC_WEB_ORIGIN = 'https://play.biblox.com.tr';
@@ -88,6 +88,12 @@
   class PBMultiplayer {
     constructor() {
       this.ws = null;
+      this.transport = 'ws'; // 'ws' | 'http'
+      this.httpConnected = false;
+      this.httpPollTimer = null;
+      this.httpInFlight = false;
+      this.pendingHttpState = null;
+
       this.role = null; // 'host' | 'guest' | null
       this.connectMode = null; // 'create' | 'join' | null
       this.roomCode = '';
@@ -96,11 +102,14 @@
       this.selectedTrackId = 'starlight-hop';
       this.lastSendMs = 0;
       this.serverClockOffsetMs = 0;
+      this.lastMatchSeq = 0;
 
       this.manualClose = false;
+      this.wsWelcomed = false;
       this.reconnectAttempt = 0;
       this.reconnectTimer = null;
       this.pingTimer = null;
+      this.wsOpenTimer = null;
 
       this.listeners = {
         lobby: new Set(),
@@ -114,23 +123,20 @@
         skin: 'skin-classic',
       };
 
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && this.role && this.roomCode && !this.manualClose) {
-          if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
-            this.reconnectAttempt = 0;
-            this._connectSocket();
-          }
+      const wakeUp = () => {
+        if (!this.role || !this.roomCode || this.manualClose) return;
+        if (this.transport === 'http') {
+          void this._pollHttpOnce();
+        } else if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+          this.reconnectAttempt = 0;
+          this._connectSocket();
         }
-      });
+      };
 
-      window.addEventListener('online', () => {
-        if (this.role && this.roomCode && !this.manualClose) {
-          if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
-            this.reconnectAttempt = 0;
-            this._connectSocket();
-          }
-        }
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') wakeUp();
       });
+      window.addEventListener('online', wakeUp);
     }
 
     on(event, fn) {
@@ -146,7 +152,9 @@
     }
 
     isConnected() {
-      return Boolean(this.role && this.ws && this.ws.readyState === WebSocket.OPEN);
+      if (!this.role) return false;
+      if (this.transport === 'http') return this.httpConnected;
+      return Boolean(this.ws && this.ws.readyState === WebSocket.OPEN);
     }
 
     isHost() {
@@ -163,6 +171,11 @@
         ? 'wss://play.biblox.com.tr'
         : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
       return `${base}/api/room/${encodeURIComponent(code)}`;
+    }
+
+    getHttpRoomUrl(code) {
+      const base = isBundledAppHost() ? PUBLIC_WEB_ORIGIN : window.location.origin;
+      return `${base}/api/room/${encodeURIComponent(code)}/rpc`;
     }
 
     getInviteUrl() {
@@ -187,7 +200,11 @@
 
       if (this.myId && this.players.has(this.myId)) {
         Object.assign(this.players.get(this.myId), this.myProfile);
-        this._send({ type: 'profile', profile: this.myProfile });
+        if (this.transport === 'http') {
+          void this._rpcCall({ action: 'profile', profile: this.myProfile });
+        } else {
+          this._send({ type: 'profile', profile: this.myProfile });
+        }
         this._emitLobby();
       }
     }
@@ -195,19 +212,16 @@
     setTrack(trackId) {
       this.selectedTrackId = trackId || 'starlight-hop';
       if (this.role === 'host') {
-        this._send({ type: 'track', trackId: this.selectedTrackId });
+        if (this.transport === 'http') void this._rpcCall({ action: 'track', trackId: this.selectedTrackId });
+        else this._send({ type: 'track', trackId: this.selectedTrackId });
       }
     }
 
     _clearTimers() {
-      if (this.reconnectTimer) {
-        clearTimeout(this.reconnectTimer);
-        this.reconnectTimer = null;
-      }
-      if (this.pingTimer) {
-        clearInterval(this.pingTimer);
-        this.pingTimer = null;
-      }
+      if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
+      if (this.pingTimer) { clearInterval(this.pingTimer); this.pingTimer = null; }
+      if (this.wsOpenTimer) { clearTimeout(this.wsOpenTimer); this.wsOpenTimer = null; }
+      if (this.httpPollTimer) { clearTimeout(this.httpPollTimer); this.httpPollTimer = null; }
     }
 
     _send(payload) {
@@ -221,8 +235,14 @@
     }
 
     disconnect() {
+      const prevCode = this.roomCode;
+      const wasHttp = this.transport === 'http' && this.httpConnected;
       this.manualClose = true;
+      this.httpConnected = false;
+      this.wsWelcomed = false;
+      this.pendingHttpState = null;
       this._clearTimers();
+
       if (this.ws) {
         const sock = this.ws;
         this.ws = null;
@@ -230,10 +250,15 @@
           try { sock.send(JSON.stringify({ type: 'leave' })); } catch {}
         }
         try { sock.close(1000, 'leave'); } catch {}
+      } else if (wasHttp && prevCode) {
+        void this._rpcCallFor(prevCode, { action: 'leave', clientId: this.myId });
       }
+
+      this.transport = 'ws';
       this.role = null;
       this.connectMode = null;
       this.roomCode = '';
+      this.lastMatchSeq = 0;
       this.reconnectAttempt = 0;
       this.players.clear();
       this._emitLobby();
@@ -249,6 +274,7 @@
         };
       }
       this.manualClose = false;
+      this.transport = 'ws';
       this.role = 'host';
       this.connectMode = 'create';
       this.roomCode = makeRoomCode();
@@ -272,6 +298,7 @@
         };
       }
       this.manualClose = false;
+      this.transport = 'ws';
       this.role = 'guest';
       this.connectMode = 'join';
       this.roomCode = code;
@@ -282,10 +309,11 @@
 
     _connectSocket() {
       if (typeof window.WebSocket !== 'function') {
-        this._emit('status', 'Tarayıcı WebSocket bağlantısını desteklemiyor.');
+        void this._startHttpFallback();
         return;
       }
       this._clearTimers();
+      this.wsWelcomed = false;
       if (this.ws) {
         const old = this.ws;
         this.ws = null;
@@ -306,10 +334,19 @@
       try {
         sock = new window.WebSocket(wsUrl);
       } catch {
-        this._scheduleReconnect();
+        void this._startHttpFallback();
         return;
       }
       this.ws = sock;
+
+      // If WebSocket cannot complete handshake within 2.5s (e.g. mobile/proxy restriction), seamlessly switch to HTTPS
+      this.wsOpenTimer = setTimeout(() => {
+        if (this.ws === sock && !this.wsWelcomed && !this.manualClose) {
+          this.ws = null;
+          try { sock.close(); } catch {}
+          void this._startHttpFallback();
+        }
+      }, 2500);
 
       sock.addEventListener('open', () => {
         if (this.ws !== sock) return;
@@ -323,11 +360,7 @@
       sock.addEventListener('message', (ev) => {
         if (this.ws !== sock) return;
         let msg;
-        try {
-          msg = JSON.parse(ev.data);
-        } catch {
-          return;
-        }
+        try { msg = JSON.parse(ev.data); } catch { return; }
         this._onMessage(msg);
       });
 
@@ -344,18 +377,20 @@
           }
           return;
         }
+        if (!this.wsWelcomed) {
+          void this._startHttpFallback();
+          return;
+        }
         this._scheduleReconnect();
       });
 
-      sock.addEventListener('error', () => {
-        // close event triggers reconnect cleanly
-      });
+      sock.addEventListener('error', () => {});
     }
 
     _scheduleReconnect() {
       if (this.manualClose || !this.roomCode || !this.role) return;
       if (this.reconnectAttempt >= RECONNECT_DELAYS_MS.length) {
-        this._emit('status', 'Bağlantı koptu. Lütfen odaya tekrar katıl.');
+        void this._startHttpFallback();
         return;
       }
       const delay = RECONNECT_DELAYS_MS[this.reconnectAttempt++];
@@ -365,6 +400,114 @@
           this._connectSocket();
         }
       }, delay);
+    }
+
+    async _rpcCallFor(code, payload) {
+      const resp = await fetch(this.getHttpRoomUrl(code), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId: this.myId, ...payload }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      return { status: resp.status, ok: resp.ok, data };
+    }
+
+    async _rpcCall(payload) {
+      if (!this.roomCode) return null;
+      return this._rpcCallFor(this.roomCode, payload);
+    }
+
+    async _startHttpFallback() {
+      if (this.manualClose || !this.roomCode || !this.role) return;
+      this.transport = 'http';
+      this._clearTimers();
+      const mode = this.connectMode || (this.role === 'host' ? 'create' : 'join');
+      try {
+        const res = await this._rpcCall({
+          action: mode,
+          name: this.myProfile.name,
+          member: this.myProfile.member,
+          skin: this.myProfile.skin,
+        });
+        if (this.manualClose || !res) return;
+        if (!res.ok) {
+          if (res.status === 404 || res.status === 409) {
+            this._emit('status', res.data.message || 'Odaya bağlanılamadı.');
+            this.role = null;
+            this.connectMode = null;
+            this.httpConnected = false;
+            this.players.clear();
+            this._emitLobby();
+            return;
+          }
+          this._scheduleHttpRetry();
+          return;
+        }
+        const d = res.data;
+        this.httpConnected = true;
+        this.connectMode = 'join';
+        this.role = d.role === 'host' ? 'host' : 'guest';
+        this.selectedTrackId = d.trackId || 'starlight-hop';
+        this.lastMatchSeq = Number(d.matchSeq) || 0;
+        if (Number.isFinite(d.serverNow)) {
+          this.serverClockOffsetMs = d.serverNow - Date.now();
+        }
+        this._applyPlayersList(d.players);
+        this._emit('status', this.role === 'host'
+          ? `✓ Oda hazır: ${this.roomCode}! WhatsApp veya link ile arkadaşını davet et.`
+          : `✓ ${this.roomCode} odasına katıldın! Karakterini seçip başlatmayı bekle.`);
+        this._emitLobby();
+        this._scheduleHttpPoll(800);
+      } catch {
+        this._scheduleHttpRetry();
+      }
+    }
+
+    _scheduleHttpRetry() {
+      if (this.manualClose || !this.roomCode || !this.role) return;
+      this._emit('status', `🔄 Bağlantı yenileniyor (${this.roomCode})...`);
+      this.httpPollTimer = setTimeout(() => { void this._startHttpFallback(); }, 2000);
+    }
+
+    _scheduleHttpPoll(delayMs) {
+      if (this.httpPollTimer) clearTimeout(this.httpPollTimer);
+      if (this.manualClose || this.transport !== 'http' || !this.httpConnected) return;
+      this.httpPollTimer = setTimeout(() => { void this._pollHttpOnce(); }, delayMs);
+    }
+
+    async _pollHttpOnce() {
+      if (this.manualClose || this.transport !== 'http' || !this.httpConnected || this.httpInFlight) return;
+      this.httpInFlight = true;
+      const stateToSend = this.pendingHttpState;
+      this.pendingHttpState = null;
+      try {
+        const res = await this._rpcCall(stateToSend ? { action: 'sync', state: stateToSend } : { action: 'sync' });
+        if (this.manualClose || this.transport !== 'http') return;
+        if (res && res.ok) {
+          const d = res.data;
+          if (Number.isFinite(d.serverNow)) {
+            this.serverClockOffsetMs = d.serverNow - Date.now();
+          }
+          this.selectedTrackId = d.trackId || this.selectedTrackId;
+          this.role = d.role === 'host' ? 'host' : 'guest';
+          this._applyPlayersList(d.players);
+          const seq = Number(d.matchSeq) || 0;
+          if (seq > this.lastMatchSeq && Number.isFinite(d.matchStartAt)) {
+            this.lastMatchSeq = seq;
+            const delayMs = Math.max(0, Math.min(3000, Math.round(d.matchStartAt - (Date.now() + this.serverClockOffsetMs))));
+            this._emit('start', { trackId: d.trackId || 'starlight-hop', delayMs });
+          } else {
+            this._emitLobby();
+          }
+        }
+      } catch {
+        // Retry automatically on next poll tick
+      } finally {
+        this.httpInFlight = false;
+        if (!this.manualClose && this.transport === 'http' && this.httpConnected) {
+          this._scheduleHttpPoll(stateToSend ? 180 : 800);
+        }
+      }
     }
 
     _applyPlayersList(rawPlayers) {
@@ -414,11 +557,14 @@
       }
 
       if (msg.type === 'welcome') {
+        this.wsWelcomed = true;
+        if (this.wsOpenTimer) { clearTimeout(this.wsOpenTimer); this.wsOpenTimer = null; }
         if (msg.clientId) this.myId = String(msg.clientId);
         if (msg.roomCode) this.roomCode = String(msg.roomCode);
         this.role = msg.role === 'host' ? 'host' : 'guest';
-        this.connectMode = 'join'; // Subsequent reconnects rejoin existing room instead of resetting host
+        this.connectMode = 'join';
         this.selectedTrackId = typeof msg.trackId === 'string' ? msg.trackId.slice(0, 40) : 'starlight-hop';
+        this.lastMatchSeq = Number(msg.matchSeq) || 0;
         if (Number.isFinite(msg.serverNow)) {
           this.serverClockOffsetMs = msg.serverNow - Date.now();
         }
@@ -440,6 +586,8 @@
       }
 
       if (msg.type === 'start') {
+        const seq = Number(msg.matchSeq) || (this.lastMatchSeq + 1);
+        this.lastMatchSeq = Math.max(this.lastMatchSeq, seq);
         const serverNow = Number(msg.serverNow);
         if (Number.isFinite(serverNow)) {
           this.serverClockOffsetMs = serverNow - Date.now();
@@ -474,15 +622,40 @@
       });
     }
 
-    hostStartMatch(trackId) {
+    async hostStartMatch(trackId) {
       if (this.role !== 'host') return;
       this.selectedTrackId = trackId || 'starlight-hop';
+      if (this.transport === 'http') {
+        const res = await this._rpcCall({ action: 'start', trackId: this.selectedTrackId }).catch(() => null);
+        if (res && res.ok) {
+          const d = res.data;
+          this.lastMatchSeq = Math.max(this.lastMatchSeq, Number(d.matchSeq) || 0);
+          const serverNow = Number(d.serverNow);
+          if (Number.isFinite(serverNow)) this.serverClockOffsetMs = serverNow - Date.now();
+          const delayMs = Number.isFinite(d.startAt)
+            ? Math.max(0, Math.min(3000, Math.round(d.startAt - (Date.now() + this.serverClockOffsetMs))))
+            : 2250;
+          this._emit('start', { trackId: d.trackId || this.selectedTrackId, delayMs });
+        }
+        return;
+      }
       this._send({ type: 'start', trackId: this.selectedTrackId });
     }
 
     sendLocalState(liveState) {
       if (!this.isConnected() || !this.myId) return;
       const now = performance.now();
+      if (this.transport === 'http') {
+        this.pendingHttpState = liveState;
+        const me = this.players.get(this.myId);
+        if (me) Object.assign(me, liveState);
+        if (now - this.lastSendMs >= 160 || !liveState.alive) {
+          this.lastSendMs = now;
+          void this._pollHttpOnce();
+        }
+        return;
+      }
+
       if (now - this.lastSendMs < 50 && liveState.alive) return; // ~20 Hz smooth sync
       this.lastSendMs = now;
 

@@ -340,8 +340,10 @@ export default {
       if (p === '/api/webhook/stripe' && request.method === 'POST') {
         return await handleStripeWebhook(request, env);
       }
-      if (request.method === 'OPTIONS' && (p === '/api/leaderboard' || p === '/api/analytics/event')) {
-        const cors = appCorsHeaders(request);
+      if (request.method === 'OPTIONS' && (p === '/api/leaderboard' || p === '/api/analytics/event' || p.startsWith('/api/room/'))) {
+        const cors = p.startsWith('/api/room/')
+          ? roomCorsHeaders(request, url.origin)
+          : appCorsHeaders(request);
         if (!cors) return new Response(null, { status: 403 });
         return new Response(null, { status: 204, headers: { ...cors, 'cache-control': 'no-store' } });
       }
@@ -660,13 +662,23 @@ function isAllowedRoomOrigin(origin, urlOrigin) {
   return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
 }
 
+function roomCorsHeaders(request, urlOrigin) {
+  const origin = request.headers.get('origin') || '';
+  if (!isAllowedRoomOrigin(origin, urlOrigin)) return null;
+  return {
+    'access-control-allow-origin': origin,
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'Content-Type',
+    vary: 'Origin',
+  };
+}
+
 async function handleRoomWebSocket(request, url, env) {
-  const code = url.pathname.slice('/api/room/'.length).trim().toUpperCase();
+  const rest = url.pathname.slice('/api/room/'.length).trim();
+  const isRpc = rest.toLowerCase().endsWith('/rpc') && request.method === 'POST';
+  const code = (isRpc ? rest.slice(0, -4) : rest).trim().toUpperCase();
   if (!/^[A-Z0-9]{4,8}$/.test(code)) {
     return jsonResponse({ error: 'Invalid room code' }, 400);
-  }
-  if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') {
-    return jsonResponse({ error: 'Expected WebSocket upgrade' }, 426);
   }
   const origin = request.headers.get('origin') || '';
   if (!isAllowedRoomOrigin(origin, url.origin)) {
@@ -676,6 +688,22 @@ async function handleRoomWebSocket(request, url, env) {
     return jsonResponse({ error: 'Room backend unavailable' }, 503);
   }
   const stub = env.ROOMS.getByName(code);
+  if (isRpc) {
+    const cors = roomCorsHeaders(request, url.origin);
+    const bytes = await readBoundedBytes(request, 2048);
+    if (!bytes) return jsonResponse({ error: 'Payload too large' }, 413, cors);
+    let body;
+    try {
+      body = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      return jsonResponse({ error: 'Invalid JSON' }, 400, cors);
+    }
+    const res = await stub.handleRpc(code, body);
+    return jsonResponse(res.body, res.status || 200, cors);
+  }
+  if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') {
+    return jsonResponse({ error: 'Expected WebSocket upgrade' }, 426);
+  }
   return stub.fetch(request);
 }
 
@@ -946,6 +974,8 @@ export class RoomDO extends DurableObject {
         role: activeHostId === clientId ? 'host' : 'guest',
         trackId,
         players,
+        matchSeq: Number(this._getMeta('matchSeq', '0')) || 0,
+        matchStartAt: Number(this._getMeta('matchStartAt', '0')) || 0,
         serverNow: now,
       }));
     } catch {}
@@ -1006,11 +1036,15 @@ export class RoomDO extends DurableObject {
       );
       const serverNow = Date.now();
       const startAt = serverNow + 2400;
+      const matchSeq = (Number(this._getMeta('matchSeq', '0')) || 0) + 1;
+      this._setMeta('matchSeq', String(matchSeq));
+      this._setMeta('matchStartAt', String(startAt));
       this._broadcast({
         type: 'start',
         trackId,
         startAt,
         serverNow,
+        matchSeq,
       });
       return;
     }
@@ -1060,6 +1094,159 @@ export class RoomDO extends DurableObject {
 
   async webSocketError(ws) {
     await this.webSocketClose(ws);
+  }
+
+  _roomSnapshot(roomCode, clientId, now = Date.now()) {
+    const hostId = this._ensureHostAssigned();
+    return {
+      ok: true,
+      clientId,
+      roomCode: this._getMeta('roomCode', roomCode),
+      role: hostId === clientId ? 'host' : 'guest',
+      trackId: this._getMeta('selectedTrackId', 'starlight-hop'),
+      players: this._getPlayersList(),
+      matchSeq: Number(this._getMeta('matchSeq', '0')) || 0,
+      matchStartAt: Number(this._getMeta('matchStartAt', '0')) || 0,
+      serverNow: now,
+    };
+  }
+
+  async handleRpc(roomCode, body) {
+    if (!body || typeof body !== 'object') {
+      return { status: 400, body: { ok: false, error: 'Invalid request' } };
+    }
+    const action = String(body.action || '').trim();
+    const rawCid = String(body.clientId || '').trim();
+    const clientId = /^[a-zA-Z0-9_-]{6,48}$/.test(rawCid)
+      ? rawCid
+      : `c_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+
+    const now = Date.now();
+    this._pruneStale(now);
+
+    if (action === 'create' || action === 'join') {
+      const existingRows = this._getPlayersList();
+      if (action === 'join' && existingRows.length === 0) {
+        return {
+          status: 404,
+          body: { ok: false, code: 'not_found', message: 'Oda bulunamadı veya süresi doldu. Yeni oda kurabilirsin.' },
+        };
+      }
+      const alreadyInRoom = existingRows.some((p) => p.id === clientId);
+      if (!alreadyInRoom && existingRows.length >= 4) {
+        return {
+          status: 409,
+          body: { ok: false, code: 'full', message: 'Bu oda dolu (en fazla 4 oyuncu).' },
+        };
+      }
+      if (existingRows.length === 0) {
+        this._setMeta('roomCode', roomCode);
+        this._setMeta('createdAt', String(now));
+        this._setMeta('selectedTrackId', 'starlight-hop');
+        this._setMeta('matchSeq', '0');
+        this._setMeta('matchStartAt', '0');
+        this._setMeta('hostClientId', clientId);
+      }
+      const currentHostId = this._getMeta('hostClientId', '');
+      const isHost = existingRows.length === 0 || currentHostId === clientId || (action === 'create' && !currentHostId);
+      this.ctx.storage.sql.exec(
+        `INSERT INTO room_players (client_id, name, member, skin, is_host, alive, x, y, grounded, score, gold, lap, hype, connected, disconnected_at, joined_at)
+         VALUES (?, ?, ?, ?, ?, 1, 224, 234, 1, 0, 0, 1, 100, 0, ?, ?)
+         ON CONFLICT(client_id) DO UPDATE SET
+           name = excluded.name,
+           member = excluded.member,
+           skin = excluded.skin,
+           is_host = CASE WHEN room_players.is_host = 1 OR excluded.is_host = 1 THEN 1 ELSE 0 END,
+           disconnected_at = excluded.disconnected_at`,
+        clientId, sanitizeRoomName(body.name), sanitizeRoomMember(body.member), sanitizeRoomSkin(body.skin),
+        isHost ? 1 : 0, now, now
+      );
+      this._ensureHostAssigned();
+      this._broadcastLobby();
+      await this._scheduleCleanupAlarmIfNeeded();
+      return { status: 200, body: this._roomSnapshot(roomCode, clientId, now) };
+    }
+
+    if (action === 'leave') {
+      this.ctx.storage.sql.exec('DELETE FROM room_players WHERE client_id = ?', clientId);
+      this._ensureHostAssigned();
+      this._broadcastLobby();
+      await this._scheduleCleanupAlarmIfNeeded();
+      return { status: 200, body: { ok: true } };
+    }
+
+    const row = this.ctx.storage.sql.exec('SELECT is_host FROM room_players WHERE client_id = ?', clientId).toArray()[0];
+    if (!row) {
+      return { status: 404, body: { ok: false, code: 'not_found', message: 'Oda bağlantısı sona erdi.' } };
+    }
+    const isHost = Boolean(row.is_host);
+
+    if (action === 'profile') {
+      const p = body.profile && typeof body.profile === 'object' ? body.profile : body;
+      this.ctx.storage.sql.exec(
+        'UPDATE room_players SET name = ?, member = ?, skin = ?, disconnected_at = ? WHERE client_id = ?',
+        sanitizeRoomName(p.name), sanitizeRoomMember(p.member), sanitizeRoomSkin(p.skin), now, clientId
+      );
+      this._broadcastLobby();
+      await this._scheduleCleanupAlarmIfNeeded();
+      return { status: 200, body: this._roomSnapshot(roomCode, clientId, now) };
+    }
+
+    if (action === 'track') {
+      if (isHost) {
+        this._setMeta('selectedTrackId', sanitizeRoomTrack(body.trackId));
+        this._broadcastLobby();
+      }
+      return { status: 200, body: this._roomSnapshot(roomCode, clientId, now) };
+    }
+
+    if (action === 'start') {
+      if (!isHost) {
+        return { status: 403, body: { ok: false, error: 'Only host can start' } };
+      }
+      const trackId = sanitizeRoomTrack(body.trackId || this._getMeta('selectedTrackId', 'starlight-hop'));
+      this._setMeta('selectedTrackId', trackId);
+      this.ctx.storage.sql.exec(
+        'UPDATE room_players SET alive = 1, score = 0, gold = 0, lap = 1, hype = 100, x = 224, y = 234, grounded = 1'
+      );
+      const startAt = now + 2400;
+      const matchSeq = (Number(this._getMeta('matchSeq', '0')) || 0) + 1;
+      this._setMeta('matchSeq', String(matchSeq));
+      this._setMeta('matchStartAt', String(startAt));
+      this._broadcast({
+        type: 'start',
+        trackId,
+        startAt,
+        serverNow: now,
+        matchSeq,
+      });
+      return {
+        status: 200,
+        body: { ...this._roomSnapshot(roomCode, clientId, now), trackId, startAt, serverNow: now, matchSeq },
+      };
+    }
+
+    if (action === 'sync') {
+      if (body.state) {
+        const clean = sanitizeRoomLiveState(body.state);
+        if (clean) {
+          this.ctx.storage.sql.exec(
+            `UPDATE room_players
+             SET x = ?, y = ?, grounded = ?, member = ?, skin = ?, score = ?, gold = ?, lap = ?, hype = ?, alive = ?, name = ?, disconnected_at = ?
+             WHERE client_id = ?`,
+            clean.x, clean.y, clean.grounded ? 1 : 0, clean.member, clean.skin,
+            clean.score, clean.gold, clean.lap, clean.hype, clean.alive ? 1 : 0, clean.name, now, clientId
+          );
+          this._broadcast({ type: 'peer_state', id: clientId, state: clean });
+        }
+      } else {
+        this.ctx.storage.sql.exec('UPDATE room_players SET disconnected_at = ? WHERE client_id = ?', now, clientId);
+      }
+      await this._scheduleCleanupAlarmIfNeeded();
+      return { status: 200, body: this._roomSnapshot(roomCode, clientId, now) };
+    }
+
+    return { status: 400, body: { ok: false, error: 'Unknown action' } };
   }
 
   async alarm() {
