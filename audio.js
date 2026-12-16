@@ -289,7 +289,7 @@
     }
 
     setPlaybackRate(rate) {
-      const nextRate = Math.max(0.75, Math.min(1.65, Number(rate) || 1.0));
+      const nextRate = Math.max(0.75, Math.min(1.78, Number(rate) || 1.0));
       if (this.playing && !this.paused && this._isUsingBuffer() && this.bufferSource && this.ctx && this.ctx.state === 'running') {
         const ctxNow = this.ctx.currentTime;
         if (this.audioClockSynced && Number.isFinite(ctxNow)) {

@@ -364,35 +364,36 @@
       const outStart = Math.max(totalBeats - 12, s(0.92));
       sections = [
         { id: 'intro',        label: 'Giriş (4 Üye)',         startBeat: 0,       endBeat: 8,         mode: 'intro',    member: 'SQUAD' },
-        { id: 'v1_nova',      label: 'NOVA (Bölüm 1)',        startBeat: 8,       endBeat: s(0.16),   mode: 'platform', member: 'NOVA' },
-        { id: 'v1_luna',      label: 'LUNA (Bölüm 1)',        startBeat: s(0.16), endBeat: s(0.28),   mode: 'platform', member: 'LUNA', coins: 'arc' },
-        { id: 'v1_kai',       label: 'KAI (Ön Nakarat)',      startBeat: s(0.28), endBeat: s(0.38),   mode: 'platform', member: 'KAI',  coins: 'dense' },
-        { id: 'chorus1',      label: 'NAKARAT 1 (4 Üye)',     startBeat: s(0.38), endBeat: s(0.50),   mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'NOVA' },
-        { id: 'turbo_zara',   label: 'ZARA (Turbo Hız)',      startBeat: s(0.50), endBeat: s(0.62),   mode: 'turbo',    member: 'ZARA', speedMult: 1.45 },
-        { id: 'tilt_luna',    label: 'LUNA (Eğik Kamera)',    startBeat: s(0.62), endBeat: s(0.73),   mode: 'tilt',     member: 'LUNA', tiltDeg: 20, coins: 'stream' },
-        { id: 'chorus2',      label: 'NAKARAT 2 (4 Üye)',     startBeat: s(0.73), endBeat: s(0.84),   mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'ZARA' },
+        { id: 'v1_nova',      label: 'NOVA (Bölüm 1)',        startBeat: 8,       endBeat: s(0.16),   mode: 'platform', member: 'NOVA', twist: 'none' },
+        { id: 'v1_luna',      label: 'LUNA (Bölüm 1)',        startBeat: s(0.16), endBeat: s(0.28),   mode: 'platform', member: 'LUNA', coins: 'arc', twist: 'none' },
+        { id: 'v1_kai',       label: 'KAI (Ön Nakarat)',      startBeat: s(0.28), endBeat: s(0.38),   mode: 'platform', member: 'KAI',  coins: 'dense', twist: 'sway' },
+        { id: 'chorus1',      label: 'NAKARAT 1 (4 Üye)',     startBeat: s(0.38), endBeat: s(0.50),   mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'NOVA', twist: 'none' },
+        { id: 'turbo_zara',   label: 'ZARA (Turbo Hız)',      startBeat: s(0.50), endBeat: s(0.62),   mode: 'turbo',    member: 'ZARA', speedMult: 1.45, twist: 'sideways' },
+        { id: 'tilt_luna',    label: 'LUNA (Eğik Kamera)',    startBeat: s(0.62), endBeat: s(0.73),   mode: 'tilt',     member: 'LUNA', tiltDeg: 20, coins: 'stream', twist: 'tilt_shift' },
+        { id: 'chorus2',      label: 'NAKARAT 2 (4 Üye)',     startBeat: s(0.73), endBeat: s(0.84),   mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'ZARA', twist: 'sway_fast' },
         { id: 'pan_up',       label: 'Çatıya Tırmanış',       startBeat: s(0.84), endBeat: s(0.87),   mode: 'pan_up',   member: 'SQUAD' },
-        { id: 'rooftop',      label: 'ÇATI FİNALİ (BiBLoX)',  startBeat: s(0.87), endBeat: outStart,  mode: 'rooftop',  member: 'SQUAD', lead: 'NOVA' },
+        { id: 'rooftop',      label: 'ÇATI FİNALİ (BiBLoX)',  startBeat: s(0.87), endBeat: outStart,  mode: 'rooftop',  member: 'SQUAD', lead: 'NOVA', twist: 'tilt_slight' },
         { id: 'outro',        label: 'Final',                 startBeat: outStart, endBeat: totalBeats, mode: 'outro',  member: 'SQUAD' },
       ];
     } else {
       sections = [
         { id: 'intro',        label: 'Giriş (4 Üye)',         startBeat: 0,   endBeat: 8,   mode: 'intro',    member: 'SQUAD' },
-        { id: 'v1_nova',      label: 'NOVA (Bölüm 1)',        startBeat: 8,   endBeat: 32,  mode: 'platform', member: 'NOVA' },
-        { id: 'v1_luna',      label: 'LUNA (Bölüm 1)',        startBeat: 32,  endBeat: 56,  mode: 'platform', member: 'LUNA', coins: 'arc' },
-        { id: 'v1_kai',       label: 'KAI (Ön Nakarat)',      startBeat: 56,  endBeat: 80,  mode: 'platform', member: 'KAI',  coins: 'dense' },
-        { id: 'chorus1',      label: 'NAKARAT 1 (4 Üye)',     startBeat: 80,  endBeat: 112, mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'NOVA' },
-        { id: 'turbo_zara',   label: 'ZARA (Turbo Hız)',      startBeat: 112, endBeat: 140, mode: 'turbo',    member: 'ZARA', speedMult: 1.45 },
-        { id: 'tilt_luna',    label: 'LUNA (Eğik Kamera)',    startBeat: 140, endBeat: 168, mode: 'tilt',     member: 'LUNA', tiltDeg: 20, coins: 'stream' },
-        { id: 'chorus2',      label: 'NAKARAT 2 (4 Üye)',     startBeat: 168, endBeat: 196, mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'ZARA' },
+        { id: 'v1_nova',      label: 'NOVA (Bölüm 1)',        startBeat: 8,   endBeat: 32,  mode: 'platform', member: 'NOVA', twist: 'none' },
+        { id: 'v1_luna',      label: 'LUNA (Bölüm 1)',        startBeat: 32,  endBeat: 56,  mode: 'platform', member: 'LUNA', coins: 'arc', twist: 'none' },
+        { id: 'v1_kai',       label: 'KAI (Ön Nakarat)',      startBeat: 56,  endBeat: 80,  mode: 'platform', member: 'KAI',  coins: 'dense', twist: 'sway' },
+        { id: 'chorus1',      label: 'NAKARAT 1 (4 Üye)',     startBeat: 80,  endBeat: 112, mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'NOVA', twist: 'none' },
+        { id: 'turbo_zara',   label: 'ZARA (Turbo Hız)',      startBeat: 112, endBeat: 140, mode: 'turbo',    member: 'ZARA', speedMult: 1.45, twist: 'sideways' },
+        { id: 'tilt_luna',    label: 'LUNA (Eğik Kamera)',    startBeat: 140, endBeat: 168, mode: 'tilt',     member: 'LUNA', tiltDeg: 20, coins: 'stream', twist: 'tilt_shift' },
+        { id: 'chorus2',      label: 'NAKARAT 2 (4 Üye)',     startBeat: 168, endBeat: 196, mode: 'squad',    member: 'SQUAD', lasers: true, lead: 'ZARA', twist: 'sway_fast' },
         { id: 'pan_up',       label: 'Çatıya Tırmanış',       startBeat: 196, endBeat: 206, mode: 'pan_up',   member: 'SQUAD' },
-        { id: 'rooftop',      label: 'ÇATI FİNALİ (BiBLoX)',  startBeat: 206, endBeat: Math.max(226, totalBeats - 12), mode: 'rooftop', member: 'SQUAD', lead: 'NOVA' },
+        { id: 'rooftop',      label: 'ÇATI FİNALİ (BiBLoX)',  startBeat: 206, endBeat: Math.max(226, totalBeats - 12), mode: 'rooftop', member: 'SQUAD', lead: 'NOVA', twist: 'tilt_slight' },
         { id: 'outro',        label: 'Final',                 startBeat: Math.max(226, totalBeats - 12), endBeat: Math.max(238, totalBeats), mode: 'outro', member: 'SQUAD' },
       ];
     }
 
     const platforms = [];
     const coins = [];
+    const groundHazards = [];
     const squadBeats = [];
     const leadA = (track.score && track.score.lead) || [73, 76, 78, 81, 78, 76, 73, 71];
     const leadB = (track.score && track.score.leadB) || leadA;
@@ -409,6 +410,7 @@
       if (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt') {
         let b = sb + 0.5;
         let prevTier = 1;
+        let secPlatIdx = 0;
         while (b < eb - 1.0) {
           const step = Math.round(b * 2);
           let midi = 76;
@@ -447,6 +449,22 @@
           if (sec.mode === 'turbo' && dur < 1.5) dur = 1.5;
           const clampedDur = Math.min(dur, Math.max(0.55, eb - b - 0.45));
 
+          let moveAmp = 0;
+          let moveSpeed = 0;
+          let movePhase = 0;
+          if (sec.id !== 'v1_nova' && sec.id !== 'v1_luna' && tier >= 1 && tier <= 3) {
+            if ((sec.id === 'tilt_luna' || diff >= 4) && secPlatIdx % 2 === 1) {
+              moveAmp = sec.id === 'tilt_luna' ? 18 : 14;
+              moveSpeed = 0.5;
+              movePhase = Number((secPlatIdx * 1.15).toFixed(2));
+            } else if ((sec.id === 'v1_kai' || sec.id === 'turbo_zara') && secPlatIdx % 3 === 1) {
+              moveAmp = 12;
+              moveSpeed = 0.45;
+              movePhase = Number((secPlatIdx * 1.15).toFixed(2));
+            }
+            secPlatIdx++;
+          }
+
           platforms.push({
             beat: Number(b.toFixed(3)),
             dur: Number(clampedDur.toFixed(3)),
@@ -454,6 +472,9 @@
             midi,
             note: midiToName(midi),
             sec: sec.id,
+            moveAmp,
+            moveSpeed,
+            movePhase,
           });
 
           const energyBoost = profile && step < profile.length ? profile[step].energy > 0.6 : false;
@@ -471,15 +492,51 @@
           const gap = sec.mode === 'turbo' ? 0.75 : (diff >= 4 ? 0.5 : 0.75);
           b = Math.ceil((b + clampedDur + gap) * 2) / 2;
         }
+
+        if (sec.id !== 'v1_nova') {
+          const baseGhStep = sec.id === 'v1_luna'
+            ? 6.0
+            : (sec.mode === 'turbo' || sec.mode === 'tilt' ? 4.25 : 5.0);
+          const ghStep = diff >= 4 ? baseGhStep * 0.88 : baseGhStep;
+          for (let gb = sb + 3.5; gb < eb - 2.0; gb += ghStep) {
+            let nearSpring = false;
+            for (let spB = sb + 4; spB < eb - 2; spB += 8) {
+              if (Math.abs(gb - spB) < 1.35) {
+                nearSpring = true;
+                break;
+              }
+            }
+            if (nearSpring) continue;
+            groundHazards.push({
+              beat: Number(gb.toFixed(3)),
+              width: sec.mode === 'turbo' ? 32 : 26,
+              sec: sec.id,
+            });
+          }
+        }
       } else if (sec.mode === 'squad' || sec.mode === 'rooftop') {
-        const spacing = diff >= 4 ? 1.5 : 2.0;
+        const spacing = sec.id === 'chorus1'
+          ? (diff >= 4 ? 1.5 : 1.75)
+          : (diff >= 5 ? 1.25 : 1.5);
         let b = sb + 2;
         let idx = 0;
         while (b < eb - 1) {
           const step = Math.round(b * 2);
           const midi = leadB[((step % 16) + 16) % 16] || leadA[0] || 76;
-          const isBig = profile && step < profile.length ? profile[step].energy > 0.62 : (idx % 2 === 0);
-          squadBeats.push({ beat: Number(b.toFixed(3)), big: isBig, midi, note: midiToName(midi), sec: sec.id });
+          const isAerial = sec.id === 'chorus1'
+            ? (idx >= 2 && idx % 3 === 2)
+            : (idx >= 1 && idx % 3 === 1);
+          const isBig = isAerial
+            ? false
+            : (profile && step < profile.length ? profile[step].energy > 0.62 : (idx % 2 === 0));
+          squadBeats.push({
+            beat: Number(b.toFixed(3)),
+            big: isBig,
+            aerial: isAerial,
+            midi,
+            note: midiToName(midi),
+            sec: sec.id,
+          });
           b += spacing;
           idx++;
         }
@@ -512,6 +569,7 @@
       sections,
       platforms,
       coins,
+      groundHazards,
       squadBeats,
       popups,
     };

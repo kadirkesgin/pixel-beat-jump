@@ -269,8 +269,8 @@
     }
   }
 
-  // Draw Vibrant Musical-Note Platform (with pulsing ♪ beat-head & pitch label!)
-  function drawNotePlatform(ctx, x, y, w, h, hit, hitAge, noteLabel = '', beatPulse = 0, isNextTarget = false) {
+  // Draw Vibrant Musical-Note Platform (with pulsing ♪ beat-head, moving rails & pitch label!)
+  function drawNotePlatform(ctx, x, y, w, h, hit, hitAge, noteLabel = '', beatPulse = 0, isNextTarget = false, isMoving = false) {
     const rx = Math.round(x);
     const ry = Math.round(y);
     const rw = Math.max(22, Math.round(w));
@@ -305,6 +305,18 @@
       // Left-edge beat onset bar
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(rx + 3, py + 3, 3, rh - 9);
+
+      if (isMoving) {
+        ctx.fillStyle = '#5ceeff';
+        ctx.fillRect(rx, py + 2, 2, rh - 6);
+        ctx.fillRect(rx + rw - 2, py + 2, 2, rh - 6);
+        // Up/down diamond indicator on right side
+        const dx = rx + rw - 8;
+        const dy = py + Math.floor(rh / 2) - 2;
+        ctx.fillRect(dx, dy - 3, 4, 2);
+        ctx.fillRect(dx - 1, dy - 1, 6, 2);
+        ctx.fillRect(dx, dy + 1, 4, 2);
+      }
 
       if (noteLabel) {
         ctx.save();
@@ -967,6 +979,16 @@
         ctx.fillText(`B${pw.stage} ${rateTxt}x`, pxOff + 4, 32);
         pxOff += 82;
       }
+      if (pw.twistLabel) {
+        ctx.fillStyle = 'rgba(42, 8, 34, 0.92)';
+        ctx.fillRect(pxOff, 28, 68, 14);
+        ctx.strokeStyle = '#ff3ea8';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pxOff, 28, 68, 14);
+        ctx.fillStyle = '#ffd24c';
+        ctx.fillText(pw.twistLabel, pxOff + 4, 32);
+        pxOff += 72;
+      }
       if (pw.shield > 0) {
         ctx.fillStyle = 'rgba(9, 25, 38, 0.88)';
         ctx.fillRect(pxOff, 28, 56, 14);
@@ -1028,6 +1050,128 @@
 
     ctx.fillStyle = '#000';
     ctx.fillRect(rx - 4, groundY - 2, w + 8, 4);
+
+    ctx.restore();
+  }
+
+  // Draw Synthwave Grid & Margin Equalizers Behind Rotated / Tilted Playfield
+  function drawTwistBackdrop(ctx, W, H, scrollX, animTime, twistKind) {
+    ctx.save();
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#060410');
+    bg.addColorStop(0.5, '#100822');
+    bg.addColorStop(1, '#140a2a');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle scrolling synthwave grid
+    const cell = 32;
+    const gx0 = -((Math.round(scrollX * 0.4) % cell) + cell) % cell;
+    ctx.strokeStyle = THEME.accentDark || '#38184e';
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = gx0; x < W; x += cell) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+    }
+    for (let y = 0; y < H; y += cell) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+    }
+    ctx.stroke();
+
+    // Beat-pulsing vertical equalizer bars on left & right margins
+    const eqCount = 8;
+    const eqStep = Math.floor(H / eqCount);
+    ctx.globalAlpha = 0.55;
+    for (let i = 0; i < eqCount; i++) {
+      const pulse = 10 + Math.abs(Math.sin(animTime * 6 + i * 0.85)) * 26;
+      const col = i % 2 === 0 ? THEME.accent : '#5ceeff';
+      ctx.fillStyle = col;
+      ctx.fillRect(0, i * eqStep + 6, Math.round(pulse), eqStep - 12);
+      ctx.fillRect(W - Math.round(pulse), i * eqStep + 6, Math.round(pulse), eqStep - 12);
+    }
+
+    if (twistKind === 'sideways' || twistKind === 'sideways_rev') {
+      ctx.globalAlpha = 0.72;
+      ctx.fillStyle = '#5ceeff';
+      ctx.fillRect(6, 0, 3, H);
+      ctx.fillStyle = '#ff3ea8';
+      ctx.fillRect(W - 9, 0, 3, H);
+    }
+    ctx.restore();
+  }
+
+  // Draw Sidewalk Electric Spike Trap (Jump Over!)
+  function drawGroundHazard(ctx, x, groundY, w, animTime, hit) {
+    const rw = Math.max(20, Math.round(w));
+    const rx = Math.round(x - rw / 2);
+    const by = Math.round(groundY - 4);
+    ctx.save();
+
+    // Metallic dark base on sidewalk
+    ctx.fillStyle = '#000';
+    ctx.fillRect(rx - 2, by - 1, rw + 4, 6);
+    ctx.fillStyle = '#38364a';
+    ctx.fillRect(rx, by, rw, 4);
+
+    // Jagged electric spikes (14px tall)
+    const spikeW = 6;
+    const count = Math.max(3, Math.floor(rw / spikeW));
+    const startX = Math.round(x - (count * spikeW) / 2);
+    const flicker = Math.floor(animTime * 18) % 2 === 0;
+    for (let i = 0; i < count; i++) {
+      const sx = startX + i * spikeW;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(sx, by - 14, spikeW, 14);
+      ctx.fillStyle = hit ? '#772233' : (flicker !== (i % 2 === 0) ? '#ff2a5f' : '#ff6ec7');
+      ctx.fillRect(sx + 1, by - 13, spikeW - 2, 13);
+      ctx.fillStyle = hit ? '#ff8899' : '#fff08a';
+      ctx.fillRect(sx + 2, by - 13, 2, 4);
+    }
+
+    // Crackling sparks
+    if (!hit) {
+      const sparkY = by - 17 - Math.floor(Math.abs(Math.sin(animTime * 14 + x)) * 5);
+      ctx.fillStyle = flicker ? '#ffd24c' : '#ffffff';
+      ctx.fillRect(Math.round(x - 5), sparkY, 3, 3);
+      ctx.fillRect(Math.round(x + 3), sparkY - 2, 3, 3);
+    }
+    ctx.restore();
+  }
+
+  // Draw Overhead Aerial Laser Drone Bar (Stay Low / Don't Jump Into It!)
+  function drawAerialHurdle(ctx, x, groundY, cleared, hit, animTime) {
+    const w = 28;
+    const h = 16;
+    const rx = Math.round(x - w / 2);
+    const ry = Math.round(groundY - 56);
+    ctx.save();
+    if (cleared) ctx.globalAlpha = 0.35;
+
+    // Vertical laser tether upward
+    ctx.fillStyle = hit ? 'rgba(255, 50, 80, 0.45)' : 'rgba(92, 238, 255, 0.32)';
+    ctx.fillRect(Math.round(x - 2), 0, 4, ry);
+
+    // Drone laser bar body
+    ctx.fillStyle = '#000';
+    ctx.fillRect(rx - 2, ry - 2, w + 4, h + 4);
+    ctx.fillStyle = hit ? '#ff3355' : '#ff9f1c';
+    ctx.fillRect(rx, ry, w, h);
+
+    const pulse = Math.floor(animTime * 16) % 2 === 0;
+    ctx.fillStyle = pulse ? '#ffffff' : '#5ceeff';
+    ctx.fillRect(rx + 4, ry + 5, w - 8, 5);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(rx + 6, ry + 2, w - 12, 2);
+
+    // Pulsing downward chevrons below bar so stay-low cue is unmistakable
+    const cy = ry + h + 4 + (pulse ? 2 : 0);
+    ctx.fillStyle = pulse ? '#ffd24c' : '#5ceeff';
+    ctx.fillRect(Math.round(x - 6), cy, 12, 2);
+    ctx.fillRect(Math.round(x - 4), cy + 2, 8, 2);
+    ctx.fillRect(Math.round(x - 2), cy + 4, 4, 2);
 
     ctx.restore();
   }
@@ -1182,9 +1326,12 @@
     drawCoin,
     drawStreetBackground,
     drawRooftopBackground,
+    drawTwistBackdrop,
     drawPowerupAura,
     drawHud,
     drawSquadHurdle,
+    drawGroundHazard,
+    drawAerialHurdle,
     drawSpringPad,
     drawBigPopup,
     drawOutroLogo,

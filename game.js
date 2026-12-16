@@ -417,7 +417,7 @@
 
   // Pre-run toggled boosters & active run boosters + Endless Lap Counter + Multiplayer State
   const selectedBoosters = { shield: false, magnet: false, double: false };
-  const runBoosters = { shield: 0, magnet: false, double: false, lap: 1, stage: 1, speedRate: 1 };
+  const runBoosters = { shield: 0, magnet: false, double: false, lap: 1, stage: 1, speedRate: 1, twistLabel: '' };
   let lap = 1;
   let stageNum = 1;
 
@@ -477,6 +477,7 @@
 
   let platforms = [];
   let coins = [];
+  let groundHazards = [];
   let squadHurdles = [];
   let springPads = [];
   let activePopups = [];
@@ -488,6 +489,12 @@
 
   let currentSectionId = '';
   let currentTiltDeg = 0;
+  let worldAngle = 0;
+  let worldScale = 1;
+  let worldFocusX = W / 2;
+  let worldFocusY = H / 2;
+  let transitionGraceTimer = 0;
+  let activeTwistKind = 'none';
   let currentTurbo = 0;
   let shakeMag = 0;
   let lastLaserBeat = -1;
@@ -1286,19 +1293,26 @@
   }
 
   function rebuildChartEntities(startBeat) {
-    platforms = activeChart.platforms.map((p, idx) => ({
-      id: idx,
-      beat: p.beat,
-      dur: p.dur,
-      tier: p.tier,
-      midi: p.midi || (69 + p.tier * 3),
-      note: p.note || '',
-      y: TIER_Y[Math.max(0, Math.min(TIER_Y.length - 1, p.tier))],
-      sec: p.sec,
-      hit: false,
-      missed: false,
-      hitTime: 0,
-    }));
+    platforms = activeChart.platforms.map((p, idx) => {
+      const baseY = TIER_Y[Math.max(0, Math.min(TIER_Y.length - 1, p.tier))];
+      return {
+        id: idx,
+        beat: p.beat,
+        dur: p.dur,
+        tier: p.tier,
+        midi: p.midi || (69 + p.tier * 3),
+        note: p.note || '',
+        baseY,
+        y: baseY,
+        moveAmp: p.moveAmp || 0,
+        moveSpeed: p.moveSpeed || 0,
+        movePhase: p.movePhase || 0,
+        sec: p.sec,
+        hit: false,
+        missed: false,
+        hitTime: 0,
+      };
+    });
 
     coins = activeChart.coins.map((c, idx) => ({
       id: idx,
@@ -1307,10 +1321,20 @@
       collected: false,
     }));
 
+    groundHazards = (activeChart.groundHazards || []).map((gh, idx) => ({
+      id: idx,
+      beat: gh.beat,
+      width: gh.width || 26,
+      sec: gh.sec,
+      hit: false,
+      cleared: gh.beat < startBeat + 1,
+    }));
+
     squadHurdles = activeChart.squadBeats.map((sb, idx) => ({
       id: idx,
       beat: sb.beat,
       big: sb.big,
+      aerial: Boolean(sb.aerial),
       midi: sb.midi || 76,
       note: sb.note || '',
       sec: sb.sec,
@@ -1375,6 +1399,13 @@
     lastLaserBeat = Math.floor(currentBeat);
     currentSectionId = '';
     currentTiltDeg = 0;
+    worldAngle = 0;
+    worldScale = 1;
+    worldFocusX = W / 2;
+    worldFocusY = H / 2;
+    transitionGraceTimer = 0;
+    activeTwistKind = 'none';
+    runBoosters.twistLabel = '';
     lasers = [];
     invulnTimer = Math.max(invulnTimer, 0.9);
     player.y = SIDEWALK_Y;
@@ -1428,6 +1459,7 @@
     runBoosters.lap = 1;
     runBoosters.stage = 1;
     runBoosters.speedRate = 1;
+    runBoosters.twistLabel = '';
     audio.setPlaybackRate(1.0);
     lives = 3;
     hype = 100;
@@ -1448,6 +1480,12 @@
     lastLaserBeat = Math.floor(currentBeat);
     currentSectionId = '';
     currentTiltDeg = 0;
+    worldAngle = 0;
+    worldScale = 1;
+    worldFocusX = W / 2;
+    worldFocusY = H / 2;
+    transitionGraceTimer = 0;
+    activeTwistKind = 'none';
     currentTurbo = 0;
     shakeMag = 0;
 
@@ -1522,17 +1560,38 @@
       stage = (lap - 1) * playableCount + secIdx + 1;
     }
     const step = Math.max(0, stage - 1);
-    const tempoRate = Number(Math.min(1.55, 1 + step * 0.035).toFixed(3));
-    const scrollMult = 1 + Math.min(0.30, step * 0.02);
+    const tempoRate = Number(Math.min(1.75, step <= 7 ? (1 + step * 0.072) : (1.504 + (step - 7) * 0.038)).toFixed(3));
+    const scrollMult = 1 + Math.min(0.48, step * 0.048);
     const isTurbo = sec && sec.mode === 'turbo';
-    const pxPerBeat = (isTurbo ? 168 : 124) * scrollMult;
-    const platWidthScale = Math.max(0.65, 1 - step * 0.024);
-    const hurdleSpeed = Math.round(195 * (1 + Math.min(0.55, step * 0.04)));
-    const gravScale = Math.pow(tempoRate, 0.8);
-    const jumpScale = Math.pow(tempoRate, 0.4);
-    const scoreMult = 1 + step * 0.12;
-    const hypeDrainPerMiss = 14 + Math.min(18, Math.floor(step * 1.6));
-    const passiveHypeDrain = stage >= 4 ? Math.min(3.0, 0.55 + (stage - 4) * 0.3) : 0;
+    const pxPerBeat = (isTurbo ? 168 : 128) * scrollMult;
+    const platWidthScale = Math.max(0.56, 1 - step * 0.036);
+    const hurdleSpeed = Math.round(210 * (1 + Math.min(0.75, step * 0.065)));
+    const gravScale = Math.pow(tempoRate, 0.82);
+    const jumpScale = Math.pow(tempoRate, 0.41);
+    const scoreMult = 1 + step * 0.18;
+    const hypeDrainPerMiss = 18 + Math.min(20, Math.floor(step * 2.2));
+    const passiveHypeDrain = stage >= 3 ? Math.min(4.2, 0.85 + (stage - 3) * 0.42) : 0;
+
+    let twistKind = 'none';
+    if (sec && sec.mode !== 'intro' && sec.mode !== 'pan_up' && sec.mode !== 'outro') {
+      if (lap >= 2 && sec.id === 'tilt_luna') twistKind = 'upside_down';
+      else if (lap >= 2 && sec.id === 'turbo_zara') twistKind = 'sideways_rev';
+      else if (lap >= 2 && sec.id === 'v1_luna') twistKind = 'tilt_shift';
+      else twistKind = sec.twist || 'none';
+    }
+
+    const isEn = I18n && I18n.getLang() === 'en';
+    const twistLabels = {
+      none: '',
+      sideways: isEn ? '90° SIDE' : '90° YAN',
+      sideways_rev: isEn ? '90° SIDE' : '90° YAN',
+      upside_down: isEn ? '180° FLIP' : '180° TERS',
+      tilt_shift: isEn ? 'TILT' : 'EĞİK',
+      tilt_slight: isEn ? 'TILT' : 'EĞİK',
+      sway: isEn ? 'WAVE' : 'DALGA',
+      sway_fast: isEn ? 'WAVE' : 'DALGA',
+    };
+
     return {
       stage,
       tempoRate,
@@ -1544,7 +1603,35 @@
       scoreMult,
       hypeDrainPerMiss,
       passiveHypeDrain,
+      twistKind,
+      twistLabel: twistLabels[twistKind] || '',
     };
+  }
+
+  function computeTargetCameraTransform(sec, diff, beat) {
+    if (!cameraFxEnabled || !sec || diff.twistKind === 'none') {
+      return { angle: 0, scale: 1, focusX: W / 2, focusY: H / 2 };
+    }
+    switch (diff.twistKind) {
+      case 'sway':
+        return { angle: Math.sin(beat * Math.PI * 0.25) * (lap > 1 ? 18 : 13), scale: 1.12, focusX: W / 2, focusY: H / 2 };
+      case 'sway_fast':
+        return { angle: Math.sin(beat * Math.PI * 0.35) * (lap > 1 ? 16 : 11), scale: 1.10, focusX: W / 2, focusY: H / 2 };
+      case 'tilt_slight':
+        return { angle: Math.sin(beat * Math.PI * 0.2) * 14, scale: 1.10, focusX: W / 2, focusY: H / 2 };
+      case 'tilt_shift': {
+        const midBeat = (sec.startBeat + sec.endBeat) * 0.5;
+        return { angle: beat < midBeat ? 28 : -28, scale: 1.22, focusX: W / 2, focusY: H / 2 };
+      }
+      case 'sideways':
+        return { angle: -90, scale: 0.76, focusX: 365, focusY: 195 };
+      case 'sideways_rev':
+        return { angle: 90, scale: 0.76, focusX: 365, focusY: 165 };
+      case 'upside_down':
+        return { angle: 180, scale: 1.0, focusX: W / 2, focusY: H / 2 };
+      default:
+        return { angle: 0, scale: 1, focusX: W / 2, focusY: H / 2 };
+    }
   }
 
   function startGame(startBeat = getDefaultPlayBeat()) {
@@ -1602,7 +1689,7 @@
   }
 
   function takeDamage(reasonText) {
-    if (invulnTimer > 0) return;
+    if (invulnTimer > 0 || transitionGraceTimer > 0) return;
 
     // Active Shield Booster blocks up to 3 misses / laser hits without losing combo or lives!
     if (runBoosters.shield > 0) {
@@ -1617,7 +1704,7 @@
     missesTotal++;
     combo = 0;
     hurtFlash = 0.35;
-    invulnTimer = gameMode === 'arcade' ? 1.4 : 0.65;
+    invulnTimer = gameMode === 'arcade' ? 1.2 : 0.38;
     audio.sfxMiss();
     if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 8);
     addFloatingText(reasonText, player.x, Math.min(player.y - 36, 220), '#ff4466');
@@ -1675,7 +1762,7 @@
     else if (acc >= 55) grade = 'B';
 
     let titleTxt = isGameOver
-      ? `TUR ${lap} · ${gameMode === 'arcade' ? 'CANLAR BİTTİ!' : 'HYPE TÜKENDİ!'}`
+      ? `TUR ${lap} · BÖLÜM ${stageNum} (${Number(runBoosters.speedRate || 1).toFixed(2)}x) · ${gameMode === 'arcade' ? 'CANLAR BİTTİ!' : 'HYPE TÜKENDİ!'}`
       : `${activeTrack.title.split(' (')[0]} (TUR ${lap})`;
     if (mpMode === 'local2p') {
       const winner = score >= player2.score ? `${local2pCfg.p1Name} (${formatNum(score)})` : `${local2pCfg.p2Name} (${formatNum(player2.score)})`;
@@ -2152,15 +2239,32 @@
       for (const sh of squadHurdles) {
         if (sh.cleared || sh.hit) continue;
         const hx = squadLeadX + (sh.beat - currentBeat) * diff.hurdleSpeed;
-        if (hx > squadLeadX + 12 && hx < squadLeadX + 68 && player.squadJumpY >= -2) {
-          executeSquadJump();
-          break;
+        if (hx > squadLeadX + 12 && hx < squadLeadX + 68) {
+          if (sh.aerial) {
+            if (player.squadJumpY < -14) player.squadJumpVy = Math.max(player.squadJumpVy, 720);
+            break;
+          }
+          if (player.squadJumpY >= -2) {
+            executeSquadJump();
+            break;
+          }
         }
       }
       return;
     }
 
     if (sec.mode !== 'platform' && sec.mode !== 'turbo' && sec.mode !== 'tilt') return;
+    if (player.grounded && !player.onPlatform) {
+      for (const gh of groundHazards) {
+        if (gh.cleared || gh.hit) continue;
+        const gx = REF_X + (gh.beat - currentBeat) * diff.pxPerBeat;
+        const distGh = gx - player.x;
+        if (distGh > 8 && distGh < 62) {
+          executeJump(false);
+          return;
+        }
+      }
+    }
     const nextPlat = platforms.find((p) => !p.hit && p.beat + p.dur > currentBeat - 0.1);
     if (!nextPlat) return;
 
@@ -2216,8 +2320,25 @@
       const prevId = currentSectionId;
       currentSectionId = sec.id;
       audio.setPlaybackRate(diff.tempoRate);
+      activeTwistKind = diff.twistKind;
+      runBoosters.twistLabel = cameraFxEnabled ? diff.twistLabel : '';
+
+      const isEn = I18n && I18n.getLang() === 'en';
+      if (cameraFxEnabled && ['sideways', 'sideways_rev', 'upside_down', 'tilt_shift'].includes(diff.twistKind)) {
+        transitionGraceTimer = 0.95;
+        const twistPopupText = diff.twistKind === 'upside_down'
+          ? (isEn ? '180° UPSIDE DOWN!' : '180° TERS DÜNYA!')
+          : (diff.twistKind === 'tilt_shift'
+            ? (isEn ? 'TILT WORLD!' : 'EĞİK DÜNYA!')
+            : (isEn ? '90° WORLD SPIN!' : 'DÜNYA YAN DÖNDÜ!'));
+        activePopups.push({ text: twistPopupText, style: 'jump', age: 0, dur: 1.05 });
+        audio.sfxSwap();
+        shakeMag = Math.max(shakeMag, 6);
+      } else if (cameraFxEnabled && prevId !== '' && (diff.twistKind === 'sway' || diff.twistKind === 'sway_fast')) {
+        addFloatingText(isEn ? '🌊 WAVE WORLD!' : '🌊 DALGALI DÜNYA!', W / 2, 118, '#ffd24c');
+      }
+
       if (prevId !== '' && sec.mode !== 'intro' && sec.mode !== 'pan_up' && sec.mode !== 'outro' && diff.stage > 1) {
-        const isEn = window.I18n && I18n.getLang() === 'en';
         activePopups.push({
           text: isEn ? `STAGE ${diff.stage} · ${diff.tempoRate.toFixed(2)}x!` : `BÖLÜM ${diff.stage} · ${diff.tempoRate.toFixed(2)}x!`,
           style: 'jump',
@@ -2267,14 +2388,20 @@
       }
     }
 
-    const targetTilt = (cameraFxEnabled && sec.mode === 'tilt') ? (sec.tiltDeg || 19) : 0;
-    currentTiltDeg += (targetTilt - currentTiltDeg) * Math.min(1, dt * 7);
+    const camTarget = computeTargetCameraTransform(sec, diff, currentBeat);
+    const camRate = Math.min(1, dt * 5.2);
+    worldAngle += (camTarget.angle - worldAngle) * camRate;
+    worldScale += (camTarget.scale - worldScale) * camRate;
+    worldFocusX += (camTarget.focusX - worldFocusX) * camRate;
+    worldFocusY += (camTarget.focusY - worldFocusY) * camRate;
+    currentTiltDeg = worldAngle;
     const targetTurbo = sec.mode === 'turbo' ? 1 : 0;
     currentTurbo += (targetTurbo - currentTurbo) * Math.min(1, dt * 8);
     shakeMag = Math.max(0, shakeMag - dt * 24);
     player.swapFlash = Math.max(0, player.swapFlash - dt * 3.5);
     player.squash *= Math.pow(0.001, dt);
     invulnTimer = Math.max(0, invulnTimer - dt);
+    transitionGraceTimer = Math.max(0, transitionGraceTimer - dt);
     hurtFlash = Math.max(0, hurtFlash - dt);
 
     scrollX += (pxPerBeat / BEAT_SEC) * dt * (sec.mode === 'intro' ? 0.55 : 1.0);
@@ -2329,9 +2456,16 @@
     if (gameMode === 'autoplay') {
       runAutoPlayAI(sec, diff);
     } else {
-      const moveDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const rawDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const moveDir = Math.abs(worldAngle) > 120 ? -rawDir : rawDir;
       if (moveDir !== 0) {
         player.x = Math.max(MIN_PLAYER_X, Math.min(MAX_PLAYER_X, player.x + moveDir * MOVE_SPEED * dt));
+      }
+    }
+
+    for (const p of platforms) {
+      if (p.moveAmp > 0) {
+        p.y = Math.max(76, Math.min(SIDEWALK_Y - 22, p.baseY + Math.sin(currentBeat * Math.PI * p.moveSpeed + p.movePhase) * p.moveAmp));
       }
     }
 
@@ -2453,10 +2587,10 @@
 
     for (const p of platforms) {
       const x1 = REF_X + (p.beat - currentBeat) * pxPerBeat;
-      const x2 = x1 + Math.max(24, p.dur * pxPerBeat * diff.platWidthScale);
+      const x2 = x1 + Math.max(28, p.dur * pxPerBeat * diff.platWidthScale);
 
       if (player.x + 11 >= x1 && player.x - 11 <= x2) {
-        if (player.vy >= 0 && prevY <= p.y + 14 && player.y >= p.y) {
+        if (player.vy >= 0 && prevY <= p.y + 18 && player.y >= p.y - 4) {
           player.y = p.y;
           player.vy = 0;
           player.grounded = true;
@@ -2473,7 +2607,8 @@
 
             const playerBeat = currentBeat + (player.x - REF_X) / pxPerBeat;
             const isPerfect = Math.abs(playerBeat - p.beat) <= 0.34;
-            hype = Math.min(100, hype + (isPerfect ? 5.5 : 4));
+            const isComboMilestone = combo % 10 === 0;
+            hype = Math.min(100, hype + (isPerfect ? 3.5 : 2.5) + (isComboMilestone ? 10 : 0));
             const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1);
             const pts = Math.round(((isPerfect ? 210 : 150) + p.tier * 25) * mult);
             score += pts;
@@ -2482,8 +2617,8 @@
             spawnParticles(player.x, p.y, isPerfect ? 12 : 7, activeTrack.accent);
             spawnNoteBurst(player.x, p.y, isPerfect);
 
-            if (combo % 10 === 0) {
-              addFloatingText(`${combo}x COMBO ♪`, player.x, p.y - 38, '#ffffff');
+            if (isComboMilestone) {
+              addFloatingText(`${combo}x COMBO! +10 HYPE`, player.x, p.y - 38, '#ffffff');
             } else if (isPerfect && p.note) {
               addFloatingText(`PERFECT ${p.note} ♪`, player.x, p.y - 28, '#ffffff');
             } else {
@@ -2527,6 +2662,21 @@
       player.jumpsLeft = 2;
     }
 
+    for (const gh of groundHazards) {
+      if (gh.hit || gh.cleared) continue;
+      const gx = REF_X + (gh.beat - currentBeat) * pxPerBeat;
+      if (Math.abs(gx - player.x) < gh.width * 0.38 && player.y > SIDEWALK_Y - 11) {
+        if (transitionGraceTimer <= 0) {
+          gh.hit = true;
+          takeDamage('ELEKTRİK TUZAĞI!');
+          if (state !== 'playing') return;
+        }
+      } else if (gx < player.x - 16) {
+        gh.cleared = true;
+        score += Math.round(75 * diff.scoreMult);
+      }
+    }
+
     for (const c of coins) {
       if (c.collected) continue;
       let cx = REF_X + (c.beat - currentBeat) * pxPerBeat;
@@ -2546,7 +2696,7 @@
         c.collected = true;
         gold++;
         score += runBoosters.double ? 500 : 250;
-        hype = Math.min(100, hype + 6);
+        hype = Math.min(100, hype + 3);
         audio.sfxCoin();
         spawnParticles(cx, c.y, 10, activeTrack.accentBright);
         addFloatingText(runBoosters.double ? '+GOLD x2' : '+GOLD', cx, c.y - 12, activeTrack.accent);
@@ -2577,7 +2727,13 @@
 
       if (Math.abs(hx - hitCenterX) < 16) {
         const feetHeight = -player.squadJumpY;
-        if (feetHeight < hurdleH - 4) {
+        if (sh.aerial) {
+          if (feetHeight >= 22) {
+            sh.hit = true;
+            takeDamage('HAVA LAZERİ!');
+            if (state !== 'playing') return;
+          }
+        } else if (feetHeight < hurdleH - 4) {
           sh.hit = true;
           takeDamage('ÇARPTIN!');
           if (state !== 'playing') return;
@@ -2589,13 +2745,18 @@
         hitsTotal++;
         combo++;
         if (combo > maxCombo) maxCombo = combo;
-        hype = Math.min(100, hype + 7);
+        const isComboMilestone = combo % 10 === 0;
+        hype = Math.min(100, hype + 4 + (isComboMilestone ? 10 : 0));
         const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1);
-        const pts = Math.round((sh.big ? 400 : 250) * mult);
+        const pts = Math.round((sh.big ? 400 : (sh.aerial ? 300 : 250)) * mult);
         score += pts;
-        audio.playMusicalNote(sh.midi || 76, 0.26, sh.big);
-        spawnNoteBurst(hitCenterX, baseY - 26, sh.big);
-        addFloatingText(sh.big ? 'PERFECT JUMP ♪' : 'NICE JUMP ♪', hitCenterX, baseY - 62, activeTrack.accent);
+        audio.playMusicalNote(sh.midi || 76, 0.26, sh.big || sh.aerial);
+        spawnNoteBurst(hitCenterX, baseY - 26, sh.big || sh.aerial);
+        const isEn = I18n && I18n.getLang() === 'en';
+        const lbl = isComboMilestone
+          ? `${combo}x COMBO! +10 HYPE`
+          : (sh.aerial ? (isEn ? 'DUCK NICE ♪' : 'ALÇAK GEÇİŞ ♪') : (sh.big ? 'PERFECT JUMP ♪' : 'NICE JUMP ♪'));
+        addFloatingText(lbl, hitCenterX, baseY - 62, activeTrack.accent);
         spawnParticles(hitCenterX, baseY - 12, sh.big ? 16 : 10, activeTrack.accent);
         if (cameraFxEnabled && sh.big) shakeMag = Math.max(shakeMag, 4);
       }
@@ -2647,7 +2808,8 @@
         if (player2.clearedHurdles.has(sh.id) || player2.hurtHurdles.has(sh.id)) continue;
         const hx = 300 + (sh.beat - currentBeat) * diff.hurdleSpeed;
         const hh = sh.big ? 36 : 24;
-        if (Math.abs(hx - hitX) < 16 && -player2.squadJumpY < hh - 4 && player2.invulnTimer <= 0) {
+        const p2Hit = sh.aerial ? (-player2.squadJumpY >= 22) : (-player2.squadJumpY < hh - 4);
+        if (Math.abs(hx - hitX) < 16 && p2Hit && player2.invulnTimer <= 0) {
           player2.hurtHurdles.add(sh.id);
           player2.invulnTimer = 0.7;
           player2.combo = 0;
@@ -2693,8 +2855,8 @@
 
     for (const p of platforms) {
       const x1 = REF_X + (p.beat - currentBeat) * pxPerBeat;
-      const x2 = x1 + Math.max(24, p.dur * pxPerBeat * diff.platWidthScale);
-      if (player2.x + 11 >= x1 && player2.x - 11 <= x2 && player2.vy >= 0 && prevY <= p.y + 14 && player2.y >= p.y) {
+      const x2 = x1 + Math.max(28, p.dur * pxPerBeat * diff.platWidthScale);
+      if (player2.x + 11 >= x1 && player2.x - 11 <= x2 && player2.vy >= 0 && prevY <= p.y + 18 && player2.y >= p.y - 4) {
         player2.y = p.y; player2.vy = 0; player2.grounded = true; player2.onPlatform = true; player2.jumpsLeft = 2;
         if (!player2.hitPlatforms.has(p.id)) {
           player2.hitPlatforms.add(p.id);
@@ -2746,17 +2908,21 @@
       return;
     }
 
+    if (Math.abs(worldAngle) > 0.4 || Math.abs(worldScale - 1) > 0.01) {
+      Sprites.drawTwistBackdrop(ctx, W, H, scrollX, animClock, activeTwistKind);
+    }
+
     ctx.save();
 
     if (shakeMag > 0.2) {
       ctx.translate(Math.round((Math.random() * 2 - 1) * shakeMag), Math.round((Math.random() * 2 - 1) * shakeMag));
     }
 
-    if (Math.abs(currentTiltDeg) > 0.15) {
+    if (Math.abs(worldAngle) > 0.15 || Math.abs(worldScale - 1) > 0.005) {
       ctx.translate(W / 2, H / 2);
-      ctx.rotate((currentTiltDeg * Math.PI) / 180);
-      ctx.scale(1.16, 1.16);
-      ctx.translate(-W / 2, -H / 2);
+      ctx.rotate((worldAngle * Math.PI) / 180);
+      ctx.scale(worldScale, worldScale);
+      ctx.translate(-worldFocusX, -worldFocusY);
     }
 
     if (sec.mode === 'pan_up' || sec.mode === 'rooftop' || sec.mode === 'outro') {
@@ -2798,11 +2964,18 @@
         Sprites.drawJumpArcGuide(ctx, player.x, player.y - 6, tx, nextTarget.y, animClock);
       }
 
+      for (const gh of groundHazards) {
+        const gx = REF_X + (gh.beat - currentBeat) * pxPerBeat;
+        if (gx + gh.width >= -30 && gx - gh.width <= W + 30) {
+          Sprites.drawGroundHazard(ctx, gx, SIDEWALK_Y, gh.width, animClock, gh.hit);
+        }
+      }
+
       for (const p of platforms) {
         const x1 = REF_X + (p.beat - currentBeat) * pxPerBeat;
-        const w = Math.max(24, p.dur * pxPerBeat * diff.platWidthScale);
+        const w = Math.max(28, p.dur * pxPerBeat * diff.platWidthScale);
         if (x1 + w < -40 || x1 > W + 40) continue;
-        Sprites.drawNotePlatform(ctx, x1, p.y, w, 16, p.hit, animClock - p.hitTime, p.note, beatPulse, p === nextTarget);
+        Sprites.drawNotePlatform(ctx, x1, p.y, w, 16, p.hit, animClock - p.hitTime, p.note, beatPulse, p === nextTarget, p.moveAmp > 0);
       }
       for (const c of coins) {
         if (c.collected) continue;
@@ -2816,7 +2989,8 @@
       for (const sh of squadHurdles) {
         const hx = 300 + (sh.beat - currentBeat) * diff.hurdleSpeed;
         if (hx >= -30 && hx <= W + 40) {
-          Sprites.drawSquadHurdle(ctx, hx, baseY, sh.big, sh.cleared, sh.hit, animClock);
+          if (sh.aerial) Sprites.drawAerialHurdle(ctx, hx, baseY, sh.cleared, sh.hit, animClock);
+          else Sprites.drawSquadHurdle(ctx, hx, baseY, sh.big, sh.cleared, sh.hit, animClock);
         }
       }
     }
@@ -2967,7 +3141,7 @@
       if (runElapsed < 3.5 && (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt')) {
         drawBottomBanner('← → HAREKET · SPACE / TIKLA: ZIPLA (x2) · NOTALARA BAS VE PUAN TOPLA!');
       } else if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
-        drawBottomBanner('▲ SPACE / TIKLA İLE GELEN LAZER ENGELLERİNDEN ATLA!');
+        drawBottomBanner('▲ ZEMİN ENGELİNDEN ATLA · ▼ HAVA LAZERİNDE YERDE KAL!');
       }
     }
 
