@@ -33,7 +33,7 @@
 
   const MEMBERS = {
     NOVA: {
-      label: 'NOVA',
+      label: 'NİL',
       hair: '#f2d9b8',
       hairDark: '#c9a678',
       hairHi: '#fff3de',
@@ -45,7 +45,7 @@
       style: 'nova',
     },
     LUNA: {
-      label: 'LUNA',
+      label: 'MASAL',
       hair: '#1a1a22',
       hairDark: '#0b0b10',
       hairHi: '#5ceeff',
@@ -69,7 +69,7 @@
       style: 'kai',
     },
     ZARA: {
-      label: 'ZARA',
+      label: 'NİLÜFER',
       hair: '#d996ff',
       hairDark: '#8a3ec4',
       hairHi: '#f3dbff',
@@ -908,16 +908,16 @@
     // Active Singer Spotlight Pill (centered underneath or right of HYPE)
     const mInfo = MEMBERS[activeMember] || MEMBERS.NOVA;
     const pillText = isSquad ? '♪ SQUAD' : `♪ ${mInfo.label}`;
+    ctx.font = 'bold 8px "Press Start 2P", monospace';
     const pillX = 382;
     const pillY = 8;
-    const pillW = 94;
+    const pillW = Math.max(94, Math.ceil(ctx.measureText(pillText).width) + 16);
     ctx.fillStyle = '#0f0d14';
     ctx.fillRect(pillX, pillY, pillW, 18);
     ctx.strokeStyle = isSquad ? THEME.accent : mInfo.signature;
     ctx.lineWidth = 2;
     ctx.strokeRect(pillX, pillY, pillW, 18);
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 8px "Press Start 2P", monospace';
     ctx.textAlign = 'center';
     ctx.fillText(pillText, pillX + pillW / 2, pillY + 5);
 

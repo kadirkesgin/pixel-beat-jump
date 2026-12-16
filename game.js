@@ -3635,7 +3635,7 @@
         const skinBadge = p.skin === 'skin-gold' ? ' 👑' : (p.skin === 'skin-cyber' ? ' ⚡' : '');
         left.textContent = `${p.isHost ? '★ ' : ''}${p.name}${skinBadge}`;
         const right = document.createElement('span');
-        right.textContent = p.member;
+        right.textContent = (Sprites.MEMBERS[p.member] && Sprites.MEMBERS[p.member].label) || p.member;
         row.append(left, right);
         mpLobbyRoster.appendChild(row);
       }
