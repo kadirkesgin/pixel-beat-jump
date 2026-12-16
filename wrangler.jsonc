@@ -30,11 +30,13 @@
     "bindings": [
       { "name": "LEADERBOARD", "class_name": "LeaderboardDO" },
       { "name": "ANALYTICS", "class_name": "AnalyticsDO" },
-      { "name": "ROOMS", "class_name": "RoomDO" }
+      { "name": "ROOMS", "class_name": "RoomDO" },
+      { "name": "ACCOUNTS", "class_name": "AccountsDO" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["LeaderboardDO", "AnalyticsDO"] },
-    { "tag": "v2", "new_sqlite_classes": ["RoomDO"] }
+    { "tag": "v2", "new_sqlite_classes": ["RoomDO"] },
+    { "tag": "v3", "new_sqlite_classes": ["AccountsDO"] }
   ]
 }

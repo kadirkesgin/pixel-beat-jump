@@ -3,7 +3,33 @@
   const GUEST_KEY = 'pb_jump_store_v1';
   const ACCOUNTS_KEY = 'pb_jump_accounts_v1';
   const ACTIVE_USER_KEY = 'pb_jump_active_user_v1';
+  const CLOUD_TOKEN_KEY = 'pb_jump_cloud_token_v1';
   const FREE_DAILY_MP3_LIMIT = 2;
+
+  function normalizeUsername(raw) {
+    return String(raw || '')
+      .replace(/[çÇ]/g, 'c')
+      .replace(/[ğĞ]/g, 'g')
+      .replace(/[ıİ]/g, 'i')
+      .replace(/[öÖ]/g, 'o')
+      .replace(/[şŞ]/g, 's')
+      .replace(/[üÜ]/g, 'u')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_.-]/g, '')
+      .slice(0, 20);
+  }
+
+  function getAccountApiBase() {
+    if (
+      window.PB_ANDROID_PLAY ||
+      window.location.hostname === 'app.play.biblox.com.tr' ||
+      !/^https?:/i.test(window.location.protocol)
+    ) {
+      return 'https://play.biblox.com.tr';
+    }
+    return '';
+  }
 
   function todayKey() {
     const d = new Date();
@@ -168,7 +194,82 @@
       this._listeners = new Set();
       this.accounts = this._loadAccounts();
       this.activeUsername = this._loadActiveUsername();
+      this.cloudToken = this._loadCloudToken();
+      this._cloudSyncTimer = null;
       this.state = this._loadCurrentState();
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') this._flushCloudSync();
+      });
+      window.addEventListener('pagehide', () => this._flushCloudSync());
+    }
+
+    _loadCloudToken() {
+      try {
+        const tok = localStorage.getItem(CLOUD_TOKEN_KEY);
+        return tok && /^[0-9a-f]{32,96}$/i.test(tok) ? tok : null;
+      } catch {
+        return null;
+      }
+    }
+
+    _saveCloudToken(tok) {
+      this.cloudToken = tok || null;
+      try {
+        if (this.cloudToken) localStorage.setItem(CLOUD_TOKEN_KEY, this.cloudToken);
+        else localStorage.removeItem(CLOUD_TOKEN_KEY);
+      } catch {}
+    }
+
+    async _cloudFetch(path, { method = 'GET', body = null, keepalive = false } = {}) {
+      const url = `${getAccountApiBase()}/api/account${path}`;
+      const headers = {};
+      if (body !== null) headers['Content-Type'] = 'application/json';
+      if (this.cloudToken) headers.Authorization = `Bearer ${this.cloudToken}`;
+      try {
+        const resp = await fetch(url, {
+          method,
+          headers,
+          body: body !== null ? JSON.stringify(body) : undefined,
+          cache: 'no-store',
+          keepalive,
+        });
+        const data = await resp.json().catch(() => ({}));
+        return { ok: resp.ok, status: resp.status, networkError: false, data };
+      } catch {
+        return { ok: false, status: 0, networkError: true, data: {} };
+      }
+    }
+
+    _scheduleCloudSync(immediate = false) {
+      if (!this.activeUsername || !this.cloudToken) return;
+      if (immediate) {
+        this._flushCloudSync();
+        return;
+      }
+      if (this._cloudSyncTimer) clearTimeout(this._cloudSyncTimer);
+      this._cloudSyncTimer = setTimeout(() => {
+        this._cloudSyncTimer = null;
+        this._flushCloudSync();
+      }, 1500);
+    }
+
+    _flushCloudSync() {
+      if (this._cloudSyncTimer) {
+        clearTimeout(this._cloudSyncTimer);
+        this._cloudSyncTimer = null;
+      }
+      if (!this.activeUsername || !this.cloudToken) return;
+      void this._cloudFetch('/sync', {
+        method: 'POST',
+        body: { data: this.state },
+        keepalive: true,
+      }).then((res) => {
+        if (res && res.ok && this.activeUsername && this.accounts[this.activeUsername]) {
+          this.accounts[this.activeUsername].updatedAt = res.data.updatedAt || Date.now();
+          this._saveAccounts();
+        }
+      });
     }
 
     _loadAccounts() {
@@ -217,7 +318,7 @@
       }
     }
 
-    _save() {
+    _save({ syncCloud = true } = {}) {
       try {
         if (this.activeUsername && this.accounts[this.activeUsername]) {
           this.accounts[this.activeUsername].data = this.state;
@@ -228,6 +329,7 @@
         }
       } catch {}
       this._emit();
+      if (syncCloud) this._scheduleCloudSync(false);
     }
 
     onChange(fn) {
@@ -252,71 +354,10 @@
       };
     }
 
-    registerAccount({ username, email = '', pin }) {
-      const cleanUser = String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
-      const cleanEmail = String(email || '').trim().toLowerCase();
-      const cleanPin = String(pin || '').trim();
-
-      if (cleanUser.length < 3 || cleanUser.length > 20) {
-        return { ok: false, reason: 'Kullanıcı adı 3-20 karakter (harf/rakam) olmalı.' };
-      }
-      if (cleanPin.length < 4) {
-        return { ok: false, reason: 'Şifre / PIN en az 4 karakter olmalı.' };
-      }
-      if (this.accounts[cleanUser]) {
-        return { ok: false, reason: 'Bu kullanıcı adı zaten kayıtlı — "Giriş Yap" sekmesini kullan.' };
-      }
-
-      // Preserve & merge any guest wallet/purchases into the brand-new account!
-      const guestData = this.activeUsername ? defaultState() : normalizeState(this.state);
-      const pinSalt = randomSaltHex();
-      this.accounts[cleanUser] = {
-        username: cleanUser,
-        email: cleanEmail,
-        pinSalt,
-        pinHash: hashPin(cleanPin, pinSalt),
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        data: guestData,
-      };
-      this.activeUsername = cleanUser;
-      this.state = normalizeState(guestData);
-
-      try {
-        localStorage.setItem(ACTIVE_USER_KEY, cleanUser);
-        // Clear guest bucket once merged so items don't duplicate later
-        localStorage.removeItem(GUEST_KEY);
-      } catch {}
-      this._saveAccounts();
-      this._emit();
-
-      return { ok: true, user: this.getCurrentUser(), message: `Hoş geldin @${cleanUser}! Mevcut puanların ve ürünlerin hesabına kaydedildi.` };
-    }
-
-    loginAccount({ identifier, pin }) {
-      const id = String(identifier || '').trim().toLowerCase();
-      const cleanPin = String(pin || '').trim();
-      if (!id || !cleanPin) {
-        return { ok: false, reason: 'Kullanıcı adı (veya e-posta) ve şifre gir.' };
-      }
-
-      let foundKey = this.accounts[id] ? id : null;
-      if (!foundKey) {
-        for (const k of Object.keys(this.accounts)) {
-          if (this.accounts[k].email && this.accounts[k].email === id) {
-            foundKey = k;
-            break;
-          }
-        }
-      }
-      if (!foundKey) {
-        return { ok: false, reason: 'Hesap bulunamadı. Yeni hesap oluşturabilir ya da yedek kodunu yükleyebilirsin.' };
-      }
+    _verifyLocalAccount(foundKey, cleanPin) {
+      if (!foundKey || !this.accounts[foundKey]) return false;
       const acctSalt = this.accounts[foundKey].pinSalt || '';
-      const expectedHash = acctSalt
-        ? hashPin(cleanPin, acctSalt)
-        : hashPin(cleanPin, '');
-      // Backward compatibility for any v7 accounts created before per-user random salt
+      const expectedHash = hashPin(cleanPin, acctSalt);
       const legacyHash = (() => {
         const s = 'pbj_v7::' + String(cleanPin || '');
         let h1 = 0x811c9dc5, h2 = 0x9e3779b9;
@@ -327,34 +368,238 @@
         }
         return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
       })();
-      if (this.accounts[foundKey].pinHash !== expectedHash && (!acctSalt && this.accounts[foundKey].pinHash !== legacyHash)) {
-        return { ok: false, reason: 'Şifre / PIN hatalı.' };
+      return this.accounts[foundKey].pinHash === expectedHash || (!acctSalt && this.accounts[foundKey].pinHash === legacyHash);
+    }
+
+    _findLocalAccountKey(identifier) {
+      const id = String(identifier || '').trim().toLowerCase();
+      const norm = normalizeUsername(identifier);
+      if (this.accounts[id]) return id;
+      if (norm && this.accounts[norm]) return norm;
+      for (const k of Object.keys(this.accounts)) {
+        if (this.accounts[k].email && this.accounts[k].email === id) return k;
+      }
+      return null;
+    }
+
+    _commitSignedInAccount({ username, email = '', data, pin = '', updatedAt = Date.now(), token = null }) {
+      const normData = normalizeState(data);
+      const pinSalt = this.accounts[username]?.pinSalt || randomSaltHex();
+      const pinHash = pin ? hashPin(pin, pinSalt) : (this.accounts[username]?.pinHash || '');
+      this.accounts[username] = {
+        username,
+        email,
+        pinSalt,
+        pinHash,
+        createdAt: this.accounts[username]?.createdAt || Date.now(),
+        updatedAt,
+        data: normData,
+      };
+      this.activeUsername = username;
+      this.state = normData;
+      if (token) this._saveCloudToken(token);
+      try {
+        localStorage.setItem(ACTIVE_USER_KEY, username);
+        localStorage.removeItem(GUEST_KEY);
+      } catch {}
+      this._saveAccounts();
+      this._emit();
+    }
+
+    async registerAccount({ username, email = '', pin }) {
+      const cleanUser = normalizeUsername(username);
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      const cleanPin = String(pin || '').trim();
+
+      if (cleanUser.length < 3 || cleanUser.length > 20) {
+        return { ok: false, reason: 'Kullanıcı adı 3-20 karakter (harf/rakam) olmalı.' };
+      }
+      if (cleanPin.length < 4) {
+        return { ok: false, reason: 'Şifre / PIN en az 4 karakter olmalı.' };
       }
 
-      // If user made any Stripe purchase as guest before logging in, merge it safely into their account!
+      // Preserve & merge any guest wallet/purchases into the brand-new account!
+      const guestData = this.activeUsername ? defaultState() : normalizeState(this.state);
+      const cloudRes = await this._cloudFetch('/register', {
+        method: 'POST',
+        body: { username: cleanUser, email: cleanEmail, pin: cleanPin, initialData: guestData },
+      });
+
+      if (!cloudRes.networkError) {
+        if (!cloudRes.ok) {
+          return { ok: false, reason: cloudRes.data.reason || 'Hesap oluşturulamadı.' };
+        }
+        const u = cloudRes.data.user || { username: cleanUser, email: cleanEmail };
+        this._commitSignedInAccount({
+          username: u.username,
+          email: u.email || '',
+          data: cloudRes.data.data || guestData,
+          pin: cleanPin,
+          updatedAt: cloudRes.data.updatedAt || Date.now(),
+          token: cloudRes.data.token,
+        });
+        return { ok: true, user: this.getCurrentUser(), message: `Hoş geldin @${u.username}! Hesabın buluta kaydedildi, tüm cihazlardan girebilirsin.` };
+      }
+
+      // Offline fallback
+      if (this.accounts[cleanUser]) {
+        return { ok: false, reason: 'Bu kullanıcı adı zaten kayıtlı — "Giriş Yap" sekmesini kullan.' };
+      }
+      this._commitSignedInAccount({ username: cleanUser, email: cleanEmail, data: guestData, pin: cleanPin });
+      return { ok: true, user: this.getCurrentUser(), message: `Hoş geldin @${cleanUser}! Mevcut puanların ve ürünlerin bu cihaza kaydedildi.` };
+    }
+
+    async loginAccount({ identifier, pin }) {
+      const id = String(identifier || '').trim().toLowerCase();
+      const cleanPin = String(pin || '').trim();
+      if (!id || !cleanPin) {
+        return { ok: false, reason: 'Kullanıcı adı (veya e-posta) ve şifre gir.' };
+      }
+
+      const cloudRes = await this._cloudFetch('/login', {
+        method: 'POST',
+        body: { identifier: id, pin: cleanPin },
+      });
+
+      if (!cloudRes.networkError) {
+        if (cloudRes.ok) {
+          const u = cloudRes.data.user;
+          let targetData = normalizeState(cloudRes.data.data);
+          let needsPush = false;
+          if (!this.activeUsername && this.state.purchases && this.state.purchases.length > 0) {
+            targetData = mergeStates(targetData, this.state);
+            needsPush = true;
+          }
+          this._commitSignedInAccount({
+            username: u.username,
+            email: u.email || '',
+            data: targetData,
+            pin: cleanPin,
+            updatedAt: cloudRes.data.updatedAt || Date.now(),
+            token: cloudRes.data.token,
+          });
+          if (needsPush) this._scheduleCloudSync(true);
+          return { ok: true, user: this.getCurrentUser(), message: `Tekrar hoş geldin @${u.username}! Bulut hesabındaki tüm ürünlerin ve puanların yüklendi.` };
+        }
+
+        // Seamless one-time migration of pre-cloud localStorage accounts
+        if (cloudRes.status === 404) {
+          const localKey = this._findLocalAccountKey(id);
+          if (localKey && this._verifyLocalAccount(localKey, cleanPin)) {
+            const localAcct = this.accounts[localKey];
+            let localData = normalizeState(localAcct.data);
+            if (!this.activeUsername && this.state.purchases && this.state.purchases.length > 0) {
+              localData = mergeStates(localData, this.state);
+            }
+            const cleanMigratedUser = normalizeUsername(localAcct.username || localKey);
+            const migRes = await this._cloudFetch('/register', {
+              method: 'POST',
+              body: { username: cleanMigratedUser, email: localAcct.email || '', pin: cleanPin, initialData: localData },
+            });
+            if (migRes.ok && migRes.data && migRes.data.user) {
+              this._commitSignedInAccount({
+                username: migRes.data.user.username,
+                email: migRes.data.user.email || '',
+                data: migRes.data.data || localData,
+                pin: cleanPin,
+                updatedAt: migRes.data.updatedAt || Date.now(),
+                token: migRes.data.token,
+              });
+              return { ok: true, user: this.getCurrentUser(), message: `Hoş geldin @${migRes.data.user.username}! Mevcut hesabın buluta taşındı, artık her cihazdan girebilirsin.` };
+            }
+          }
+        }
+        return { ok: false, reason: cloudRes.data.reason || 'Giriş yapılamadı.' };
+      }
+
+      // Offline fallback
+      const foundKey = this._findLocalAccountKey(id);
+      if (!foundKey) {
+        return { ok: false, reason: 'Hesap bulunamadı. Yeni hesap oluşturabilir ya da yedek kodunu yükleyebilirsin.' };
+      }
+      if (!this._verifyLocalAccount(foundKey, cleanPin)) {
+        return { ok: false, reason: 'Şifre / PIN hatalı.' };
+      }
       let targetData = normalizeState(this.accounts[foundKey].data);
       if (!this.activeUsername && this.state.purchases && this.state.purchases.length > 0) {
         targetData = mergeStates(targetData, this.state);
-        try { localStorage.removeItem(GUEST_KEY); } catch {}
       }
-
-      this.activeUsername = foundKey;
-      this.state = targetData;
-      this.accounts[foundKey].data = targetData;
-      try { localStorage.setItem(ACTIVE_USER_KEY, foundKey); } catch {}
-      this._saveAccounts();
-      this._emit();
-
+      this._commitSignedInAccount({
+        username: foundKey,
+        email: this.accounts[foundKey].email || '',
+        data: targetData,
+        pin: cleanPin,
+      });
       return { ok: true, user: this.getCurrentUser(), message: `Tekrar hoş geldin @${foundKey}! Tüm ürünlerin ve puanların geri yüklendi.` };
     }
 
-    logoutAccount() {
-      this._save();
+    async syncFromCloud() {
+      if (!this.activeUsername || !this.cloudToken) return { ok: false };
+      const res = await this._cloudFetch('/me', { method: 'GET' });
+      if (res.status === 401) {
+        this._saveCloudToken(null);
+        return { ok: false };
+      }
+      if (!res.ok || !res.data || !res.data.user) return { ok: false };
+
+      const cloudData = normalizeState(res.data.data);
+      const localData = normalizeState(this.state);
+      const cloudUpdatedAt = Number(res.data.updatedAt) || 0;
+      const localUpdatedAt = Number(this.accounts[this.activeUsername]?.updatedAt) || 0;
+      const preferCloud = cloudUpdatedAt >= localUpdatedAt;
+
+      const primary = preferCloud ? cloudData : localData;
+      const secondary = preferCloud ? localData : cloudData;
+      const mergedBest = { ...secondary.bestScores };
+      for (const k of Object.keys(primary.bestScores || {})) {
+        mergedBest[k] = Math.max(Number(primary.bestScores[k] || 0), Number(mergedBest[k] || 0));
+      }
+      const seenPurchases = new Set();
+      const mergedPurchases = [];
+      for (const p of [...(secondary.purchases || []), ...(primary.purchases || [])]) {
+        const key = `${p.itemId}:${p.sessionId}:${p.at}`;
+        if (!seenPurchases.has(key)) {
+          seenPurchases.add(key);
+          mergedPurchases.push(p);
+        }
+      }
+
+      const merged = normalizeState({
+        ...primary,
+        unlocked: Array.from(new Set([...(secondary.unlocked || []), ...(primary.unlocked || [])])),
+        unlockedCosmetics: Array.from(new Set([...(secondary.unlockedCosmetics || []), ...(primary.unlockedCosmetics || [])])),
+        vip: Boolean(primary.vip || secondary.vip),
+        djUnlimited: Boolean(primary.djUnlimited || secondary.djUnlimited),
+        noAds: Boolean(primary.noAds || secondary.noAds),
+        bestLap: Math.max(primary.bestLap || 1, secondary.bestLap || 1),
+        bestScores: mergedBest,
+        processedSessions: Array.from(new Set([...(secondary.processedSessions || []), ...(primary.processedSessions || [])])).slice(-50),
+        purchases: mergedPurchases.slice(-80),
+      });
+
+      this.state = merged;
+      if (this.accounts[this.activeUsername]) {
+        this.accounts[this.activeUsername].email = res.data.user.email || this.accounts[this.activeUsername].email || '';
+        this.accounts[this.activeUsername].data = merged;
+        this.accounts[this.activeUsername].updatedAt = Math.max(cloudUpdatedAt, localUpdatedAt);
+        this._saveAccounts();
+      }
+      this._emit();
+      if (!preferCloud) this._scheduleCloudSync(false);
+      return { ok: true, user: this.getCurrentUser() };
+    }
+
+    async logoutAccount() {
+      this._save({ syncCloud: false });
+      if (this.cloudToken) {
+        await this._cloudFetch('/logout', { method: 'POST', body: {} }).catch(() => {});
+      }
+      this._saveCloudToken(null);
       this.activeUsername = null;
       try { localStorage.removeItem(ACTIVE_USER_KEY); } catch {}
       this.state = this._loadCurrentState();
       this._emit();
-      return { ok: true, message: 'Hesaptan çıkış yapıldı (ürünlerin hesabında güvenle saklı).' };
+      return { ok: true, message: 'Hesaptan çıkış yapıldı (ürünlerin bulut hesabında güvenle saklı).' };
     }
 
     // Portable Cross-Device Restore Code (excludes email & PIN for privacy!)
@@ -558,6 +803,7 @@
       this.state.points -= b.pricePoints;
       this.state.boosters[kind] = (this.state.boosters[kind] || 0) + 1;
       this._save();
+      this._scheduleCloudSync(true);
       return { ok: true, message: `+1 ${b.title} çantana eklendi!` };
     }
 
@@ -587,6 +833,7 @@
       }
 
       this._save();
+      this._scheduleCloudSync(true);
       return {
         earnedPoints,
         vipBonus,
@@ -607,6 +854,7 @@
       if (!this.state.unlocked.includes(trackId)) this.state.unlocked.push(trackId);
       this.state.selectedTrackId = trackId;
       this._save();
+      this._scheduleCloudSync(true);
       return { ok: true, message: `${track.title} puanla açıldı ve seçildi!` };
     }
 
@@ -712,6 +960,7 @@
           return { ok: false, reason: 'Satın alma cihazda kaydedilemedi.' };
         }
       }
+      this._scheduleCloudSync(true);
       const user = this.getCurrentUser();
       const suffix = user ? ` (@${user.username} hesabına kaydedildi)` : '';
       return { ok: true, item, message: message + suffix };
@@ -801,6 +1050,7 @@
       }
 
       this._save();
+      this._scheduleCloudSync(true);
       return { ok: true, day: nextDay, reward };
     }
 

@@ -3484,40 +3484,54 @@
   });
 
   if (loginForm) {
-    loginForm.addEventListener('submit', (e) => {
+    loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const res = store.loginAccount({ identifier: loginIdentifier.value, pin: loginPin.value });
-      if (res.ok) {
-        audio.sfxUnlock();
-        loginPin.value = '';
-        loadTrack(Tracks.getTrackById(store.getSelectedTrackId()));
-        renderWalletUI();
-        renderAccountDialog();
-        showPaymentBanner(res.message);
-      } else {
-        audio.sfxMiss();
-        accountAuthMsg.textContent = res.reason;
+      const btn = loginForm.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      if (accountAuthMsg) accountAuthMsg.textContent = '⏳ Giriş yapılıyor...';
+      try {
+        const res = await store.loginAccount({ identifier: loginIdentifier.value, pin: loginPin.value });
+        if (res.ok) {
+          audio.sfxUnlock();
+          loginPin.value = '';
+          loadTrack(Tracks.getTrackById(store.getSelectedTrackId()));
+          renderWalletUI();
+          renderAccountDialog();
+          showPaymentBanner(res.message);
+        } else {
+          audio.sfxMiss();
+          if (accountAuthMsg) accountAuthMsg.textContent = res.reason;
+        }
+      } finally {
+        if (btn) btn.disabled = false;
       }
     });
   }
 
   if (registerForm) {
-    registerForm.addEventListener('submit', (e) => {
+    registerForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const res = store.registerAccount({
-        username: regUsername.value,
-        email: regEmail.value,
-        pin: regPin.value,
-      });
-      if (res.ok) {
-        audio.sfxUnlock();
-        regPin.value = '';
-        renderWalletUI();
-        renderAccountDialog();
-        showPaymentBanner(res.message);
-      } else {
-        audio.sfxMiss();
-        accountAuthMsg.textContent = res.reason;
+      const btn = registerForm.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      if (accountAuthMsg) accountAuthMsg.textContent = '⏳ Hesap oluşturuluyor...';
+      try {
+        const res = await store.registerAccount({
+          username: regUsername.value,
+          email: regEmail.value,
+          pin: regPin.value,
+        });
+        if (res.ok) {
+          audio.sfxUnlock();
+          regPin.value = '';
+          renderWalletUI();
+          renderAccountDialog();
+          showPaymentBanner(res.message);
+        } else {
+          audio.sfxMiss();
+          if (accountAuthMsg) accountAuthMsg.textContent = res.reason;
+        }
+      } finally {
+        if (btn) btn.disabled = false;
       }
     });
   }
@@ -3553,8 +3567,8 @@
   }
 
   if (btnLogout) {
-    btnLogout.addEventListener('click', () => {
-      const res = store.logoutAccount();
+    btnLogout.addEventListener('click', async () => {
+      const res = await store.logoutAccount();
       loadTrack(Tracks.getTrackById(store.getSelectedTrackId()));
       renderWalletUI();
       renderAccountDialog();
@@ -3817,7 +3831,15 @@
     triggerFastDrop();
   });
 
-  // Boot Sequence: Anti-Cheat Server Verification on Payment Return + ?room= Invite Link!
+  // Boot Sequence: Cloud Account Sync + Anti-Cheat Payment Return + ?room= Invite Link!
+  store.syncFromCloud().then((syncResult) => {
+    if (syncResult && syncResult.ok) {
+      activeTrack = Tracks.getTrackById(store.getSelectedTrackId());
+      loadTrack(activeTrack);
+      renderWalletUI();
+    }
+  });
+
   store.verifyAndConsumePaymentReturnFromUrl().then((paymentResult) => {
     if (paymentResult && paymentResult.message) {
       showPaymentBanner(paymentResult.message);

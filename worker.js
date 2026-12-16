@@ -328,8 +328,8 @@ export default {
       if (p === '/api/health' && request.method === 'GET') {
         return jsonResponse({ ok: true, service: 'pixel-beat-jump-worker' });
       }
-      if (request.method === 'OPTIONS' && (p === '/api/leaderboard' || p === '/api/analytics/event' || p.startsWith('/api/room/'))) {
-        const cors = p.startsWith('/api/room/')
+      if (request.method === 'OPTIONS' && (p === '/api/leaderboard' || p === '/api/analytics/event' || p.startsWith('/api/room/') || p.startsWith('/api/account/'))) {
+        const cors = (p.startsWith('/api/room/') || p.startsWith('/api/account/'))
           ? roomCorsHeaders(request, url.origin)
           : appCorsHeaders(request);
         if (!cors) return new Response(null, { status: 403 });
@@ -337,6 +337,9 @@ export default {
       }
       if (p.startsWith('/api/room/')) {
         return await handleRoomWebSocket(request, url, env);
+      }
+      if (p.startsWith('/api/account/')) {
+        return await handleAccountRequest(request, url, env);
       }
       if (p === '/api/verify-session' && request.method === 'GET') {
         return await handleVerifySession(url, env);
@@ -668,7 +671,7 @@ function roomCorsHeaders(request, urlOrigin) {
   return {
     'access-control-allow-origin': origin,
     'access-control-allow-methods': 'GET, POST, OPTIONS',
-    'access-control-allow-headers': 'Content-Type',
+    'access-control-allow-headers': 'Content-Type, Authorization',
     vary: 'Origin',
   };
 }
@@ -1259,5 +1262,418 @@ export class RoomDO extends DurableObject {
     }
     if (changed) this._broadcastLobby();
     await this._scheduleCleanupAlarmIfNeeded();
+  }
+}
+
+// === Global Cloud Player Accounts (PBKDF2-SHA256 + Bearer Sessions + SQLite Durable Object) ===
+const ALLOWED_COSMETIC_IDS = new Set(['skin-classic', 'skin-cyber', 'skin-gold', 'stage-classic', 'stage-tokyo']);
+const ACCOUNT_SESSION_TTL_MS = 90 * 86400 * 1000;
+
+function normalizeAccountUsername(raw) {
+  return String(raw || '')
+    .replace(/[çÇ]/g, 'c')
+    .replace(/[ğĞ]/g, 'g')
+    .replace(/[ıİ]/g, 'i')
+    .replace(/[öÖ]/g, 'o')
+    .replace(/[şŞ]/g, 's')
+    .replace(/[üÜ]/g, 'u')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]/g, '')
+    .slice(0, 20);
+}
+
+function bytesToHex(bytes) {
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function randomHex(byteLen = 16) {
+  const buf = new Uint8Array(byteLen);
+  crypto.getRandomValues(buf);
+  return bytesToHex(buf);
+}
+
+async function sha256Hex(str) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str || '')));
+  return bytesToHex(digest);
+}
+
+async function pbkdf2HashHex(pin, saltHex) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(String(pin || '')),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      hash: 'SHA-256',
+      salt: new TextEncoder().encode(String(saltHex || '')),
+      iterations: 100000,
+    },
+    key,
+    256
+  );
+  return bytesToHex(bits);
+}
+
+function sanitizeCloudAccountData(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const unlocked = Array.from(new Set(
+    ['starlight-hop', ...(Array.isArray(src.unlocked) ? src.unlocked : [])]
+      .filter((id) => typeof id === 'string' && OFFICIAL_TRACK_IDS.has(id))
+  ));
+  const unlockedCosmetics = Array.from(new Set(
+    ['skin-classic', 'stage-classic', ...(Array.isArray(src.unlockedCosmetics) ? src.unlockedCosmetics : [])]
+      .filter((id) => typeof id === 'string' && ALLOWED_COSMETIC_IDS.has(id))
+  ));
+  const boostersRaw = src.boosters && typeof src.boosters === 'object' ? src.boosters : {};
+  const bestScoresRaw = src.bestScores && typeof src.bestScores === 'object' ? src.bestScores : {};
+  const bestScores = {};
+  for (const tid of OFFICIAL_TRACK_IDS) {
+    const val = Math.floor(clampRoomNum(bestScoresRaw[tid], 0, 50000000, 0));
+    if (val > 0) bestScores[tid] = val;
+  }
+  const streakRaw = src.dailyStreak && typeof src.dailyStreak === 'object' ? src.dailyStreak : {};
+  const lastClaimDate = typeof streakRaw.lastClaimDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(streakRaw.lastClaimDate)
+    ? streakRaw.lastClaimDate
+    : null;
+  const dailyMp3Date = typeof src.dailyMp3Date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.dailyMp3Date)
+    ? src.dailyMp3Date
+    : utcDayKey(0);
+  const processedSessions = (Array.isArray(src.processedSessions) ? src.processedSessions : [])
+    .filter((s) => typeof s === 'string' && s.length > 0 && s.length <= 120)
+    .slice(-50);
+  const purchases = (Array.isArray(src.purchases) ? src.purchases : [])
+    .filter((p) => p && typeof p === 'object' && typeof p.itemId === 'string')
+    .slice(-80)
+    .map((p) => ({
+      itemId: String(p.itemId).slice(0, 40),
+      title: String(p.title || '').slice(0, 80),
+      priceTRY: clampRoomNum(p.priceTRY, 0, 99999, 0),
+      sessionId: String(p.sessionId || 'manual').slice(0, 120),
+      at: Math.floor(clampRoomNum(p.at, 0, 9999999999999, Date.now())),
+    }));
+
+  const equippedSkin = ALLOWED_SKINS.has(src.equippedSkin) ? src.equippedSkin : 'skin-classic';
+  const equippedStage = (src.equippedStage === 'stage-tokyo') ? 'stage-tokyo' : 'stage-classic';
+  const selectedTrackId = OFFICIAL_TRACK_IDS.has(src.selectedTrackId) ? src.selectedTrackId : 'starlight-hop';
+
+  return {
+    points: Math.floor(clampRoomNum(src.points, 0, 999999999, 0)),
+    totalGold: Math.floor(clampRoomNum(src.totalGold, 0, 99999999, 0)),
+    unlocked,
+    unlockedCosmetics,
+    equippedSkin,
+    equippedStage,
+    vip: Boolean(src.vip),
+    djUnlimited: Boolean(src.djUnlimited),
+    noAds: Boolean(src.noAds),
+    dailyMp3Date,
+    dailyMp3Used: Math.floor(clampRoomNum(src.dailyMp3Used, 0, 50, 0)),
+    dailyMp3Bonus: Math.floor(clampRoomNum(src.dailyMp3Bonus, 0, 50, 0)),
+    boosters: {
+      shield: Math.floor(clampRoomNum(boostersRaw.shield, 0, 999, 0)),
+      magnet: Math.floor(clampRoomNum(boostersRaw.magnet, 0, 999, 0)),
+      double: Math.floor(clampRoomNum(boostersRaw.double, 0, 999, 0)),
+    },
+    boostersMigratedV6: true,
+    selectedTrackId,
+    bestScores,
+    bestLap: Math.floor(clampRoomNum(src.bestLap, 1, 999, 1)),
+    clientId: typeof src.clientId === 'string' && /^[0-9a-f]{16,64}$/i.test(src.clientId)
+      ? src.clientId
+      : randomHex(16),
+    dailyStreak: {
+      count: Math.floor(clampRoomNum(streakRaw.count, 0, 7, 0)),
+      lastClaimDate,
+    },
+    processedSessions,
+    purchases,
+  };
+}
+
+async function handleAccountRequest(request, url, env) {
+  const origin = request.headers.get('origin') || '';
+  if (!isAllowedRoomOrigin(origin, url.origin)) {
+    return jsonResponse({ ok: false, reason: 'Invalid origin' }, 403);
+  }
+  const cors = roomCorsHeaders(request, url.origin);
+  if (!env.ACCOUNTS) {
+    return jsonResponse({ ok: false, reason: 'Hesap sunucusu şu anda kullanılamıyor.' }, 503, cors);
+  }
+
+  const action = url.pathname.slice('/api/account/'.length).trim().toLowerCase();
+  const stub = env.ACCOUNTS.getByName('global-v1');
+  const authHeader = request.headers.get('authorization') || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+
+  if (action === 'me' && request.method === 'GET') {
+    const res = await stub.getMe(token);
+    return jsonResponse(res.body, res.status || 200, cors);
+  }
+
+  if (request.method !== 'POST') {
+    return jsonResponse({ ok: false, reason: 'Method not allowed' }, 405, cors);
+  }
+
+  if (action === 'logout') {
+    const res = await stub.logout(token);
+    return jsonResponse(res.body, res.status || 200, cors);
+  }
+
+  const bytes = await readBoundedBytes(request, 32768);
+  if (!bytes) return jsonResponse({ ok: false, reason: 'Payload too large' }, 413, cors);
+  let body;
+  try {
+    body = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return jsonResponse({ ok: false, reason: 'Invalid JSON' }, 400, cors);
+  }
+
+  if (action === 'register') {
+    const res = await stub.register(body);
+    return jsonResponse(res.body, res.status || 200, cors);
+  }
+  if (action === 'login') {
+    const res = await stub.login(body);
+    return jsonResponse(res.body, res.status || 200, cors);
+  }
+  if (action === 'sync') {
+    const res = await stub.syncState(token, body);
+    return jsonResponse(res.body, res.status || 200, cors);
+  }
+
+  return jsonResponse({ ok: false, reason: 'Not found' }, 404, cors);
+}
+
+export class AccountsDO extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.ctx.blockConcurrencyWhile(async () => {
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS accounts (
+          username TEXT PRIMARY KEY,
+          email TEXT NOT NULL DEFAULT '',
+          pin_salt TEXT NOT NULL,
+          pin_hash TEXT NOT NULL,
+          data_json TEXT NOT NULL,
+          failed_attempts INTEGER NOT NULL DEFAULT 0,
+          locked_until INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_accounts_email ON accounts (email);
+        CREATE TABLE IF NOT EXISTS account_sessions (
+          token_hash TEXT PRIMARY KEY,
+          username TEXT NOT NULL,
+          expires_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_sessions_user ON account_sessions (username);
+      `);
+    });
+  }
+
+  async _createSession(username, now = Date.now()) {
+    this.ctx.storage.sql.exec('DELETE FROM account_sessions WHERE expires_at <= ?', now);
+    const token = randomHex(24);
+    const tokenHash = await sha256Hex(token);
+    this.ctx.storage.sql.exec(
+      'INSERT INTO account_sessions (token_hash, username, expires_at, created_at) VALUES (?, ?, ?, ?)',
+      tokenHash, username, now + ACCOUNT_SESSION_TTL_MS, now
+    );
+    return token;
+  }
+
+  async _verifySession(token, now = Date.now()) {
+    const cleanToken = String(token || '').trim();
+    if (!/^[0-9a-f]{32,96}$/i.test(cleanToken)) return null;
+    const tokenHash = await sha256Hex(cleanToken);
+    const row = this.ctx.storage.sql.exec(
+      'SELECT username, expires_at FROM account_sessions WHERE token_hash = ?',
+      tokenHash
+    ).toArray()[0];
+    if (!row || Number(row.expires_at) <= now) {
+      if (row) this.ctx.storage.sql.exec('DELETE FROM account_sessions WHERE token_hash = ?', tokenHash);
+      return null;
+    }
+    return String(row.username);
+  }
+
+  async register(body) {
+    if (!body || typeof body !== 'object') {
+      return { status: 400, body: { ok: false, reason: 'Geçersiz kayıt isteği.' } };
+    }
+    const cleanUser = normalizeAccountUsername(body.username);
+    const cleanEmail = String(body.email || '').trim().toLowerCase().slice(0, 100);
+    const cleanPin = String(body.pin || '').trim();
+
+    if (cleanUser.length < 3 || cleanUser.length > 20) {
+      return { status: 400, body: { ok: false, reason: 'Kullanıcı adı 3-20 karakter (harf/rakam) olmalı.' } };
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { status: 400, body: { ok: false, reason: 'Geçerli bir e-posta adresi gir (veya boş bırak).' } };
+    }
+    if (cleanPin.length < 4 || cleanPin.length > 64) {
+      return { status: 400, body: { ok: false, reason: 'Şifre / PIN 4-64 karakter arası olmalı.' } };
+    }
+
+    const existsUser = this.ctx.storage.sql.exec(
+      'SELECT username FROM accounts WHERE username = ?',
+      cleanUser
+    ).toArray()[0];
+    if (existsUser) {
+      return { status: 409, body: { ok: false, reason: 'Bu kullanıcı adı zaten kayıtlı — "Giriş Yap" sekmesini kullan.' } };
+    }
+    if (cleanEmail) {
+      const existsEmail = this.ctx.storage.sql.exec(
+        'SELECT username FROM accounts WHERE email = ?',
+        cleanEmail
+      ).toArray()[0];
+      if (existsEmail) {
+        return { status: 409, body: { ok: false, reason: 'Bu e-posta adresi zaten başka bir hesapla kayıtlı.' } };
+      }
+    }
+
+    const now = Date.now();
+    const salt = randomHex(16);
+    const pinHash = await pbkdf2HashHex(cleanPin, salt);
+    const data = sanitizeCloudAccountData(body.initialData);
+
+    this.ctx.storage.sql.exec(
+      `INSERT INTO accounts (username, email, pin_salt, pin_hash, data_json, failed_attempts, locked_until, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)`,
+      cleanUser, cleanEmail, salt, pinHash, JSON.stringify(data), now, now
+    );
+    const token = await this._createSession(cleanUser, now);
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        token,
+        user: { username: cleanUser, email: cleanEmail, createdAt: now },
+        data,
+        updatedAt: now,
+      },
+    };
+  }
+
+  async login(body) {
+    if (!body || typeof body !== 'object') {
+      return { status: 400, body: { ok: false, reason: 'Geçersiz giriş isteği.' } };
+    }
+    const rawId = String(body.identifier || '').trim().toLowerCase();
+    const cleanPin = String(body.pin || '').trim();
+    if (!rawId || !cleanPin) {
+      return { status: 400, body: { ok: false, reason: 'Kullanıcı adı (veya e-posta) ve şifre gir.' } };
+    }
+
+    const normalizedUser = normalizeAccountUsername(rawId);
+    let row = null;
+    if (rawId.includes('@')) {
+      row = this.ctx.storage.sql.exec(
+        'SELECT * FROM accounts WHERE email = ?',
+        rawId.slice(0, 100)
+      ).toArray()[0];
+    }
+    if (!row && normalizedUser) {
+      row = this.ctx.storage.sql.exec(
+        'SELECT * FROM accounts WHERE username = ?',
+        normalizedUser
+      ).toArray()[0];
+    }
+    if (!row) {
+      return {
+        status: 404,
+        body: { ok: false, code: 'not_found', reason: 'Hesap bulunamadı. Yeni hesap oluşturabilir ya da yedek kodunu yükleyebilirsin.' },
+      };
+    }
+
+    const now = Date.now();
+    if (Number(row.locked_until) > now) {
+      return { status: 429, body: { ok: false, reason: 'Çok fazla hatalı deneme. Lütfen 2 dakika sonra tekrar dene.' } };
+    }
+
+    const computedHash = await pbkdf2HashHex(cleanPin, row.pin_salt);
+    const valid = await constantTimeEqual(computedHash, String(row.pin_hash));
+    if (!valid) {
+      const nextFails = Number(row.failed_attempts || 0) + 1;
+      const lockedUntil = nextFails >= 8 ? now + 120000 : 0;
+      this.ctx.storage.sql.exec(
+        'UPDATE accounts SET failed_attempts = ?, locked_until = ? WHERE username = ?',
+        nextFails >= 8 ? 0 : nextFails, lockedUntil, row.username
+      );
+      return { status: 401, body: { ok: false, reason: 'Şifre / PIN hatalı.' } };
+    }
+
+    this.ctx.storage.sql.exec(
+      'UPDATE accounts SET failed_attempts = 0, locked_until = 0 WHERE username = ?',
+      row.username
+    );
+    const token = await this._createSession(row.username, now);
+    let parsedData = {};
+    try { parsedData = JSON.parse(row.data_json); } catch {}
+    const data = sanitizeCloudAccountData(parsedData);
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        token,
+        user: { username: row.username, email: row.email || '', createdAt: Number(row.created_at) },
+        data,
+        updatedAt: Number(row.updated_at),
+      },
+    };
+  }
+
+  async getMe(token) {
+    const now = Date.now();
+    const username = await this._verifySession(token, now);
+    if (!username) {
+      return { status: 401, body: { ok: false, code: 'unauthorized', reason: 'Oturum süresi doldu.' } };
+    }
+    const row = this.ctx.storage.sql.exec('SELECT * FROM accounts WHERE username = ?', username).toArray()[0];
+    if (!row) {
+      return { status: 401, body: { ok: false, code: 'unauthorized', reason: 'Hesap bulunamadı.' } };
+    }
+    let parsedData = {};
+    try { parsedData = JSON.parse(row.data_json); } catch {}
+    const data = sanitizeCloudAccountData(parsedData);
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        user: { username: row.username, email: row.email || '', createdAt: Number(row.created_at) },
+        data,
+        updatedAt: Number(row.updated_at),
+      },
+    };
+  }
+
+  async syncState(token, body) {
+    const now = Date.now();
+    const username = await this._verifySession(token, now);
+    if (!username) {
+      return { status: 401, body: { ok: false, code: 'unauthorized', reason: 'Oturum süresi doldu.' } };
+    }
+    const data = sanitizeCloudAccountData(body && body.data ? body.data : body);
+    this.ctx.storage.sql.exec(
+      'UPDATE accounts SET data_json = ?, updated_at = ? WHERE username = ?',
+      JSON.stringify(data), now, username
+    );
+    return { status: 200, body: { ok: true, updatedAt: now } };
+  }
+
+  async logout(token) {
+    const cleanToken = String(token || '').trim();
+    if (/^[0-9a-f]{32,96}$/i.test(cleanToken)) {
+      const tokenHash = await sha256Hex(cleanToken);
+      this.ctx.storage.sql.exec('DELETE FROM account_sessions WHERE token_hash = ?', tokenHash);
+    }
+    return { status: 200, body: { ok: true } };
   }
 }
