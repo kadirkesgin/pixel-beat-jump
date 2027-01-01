@@ -1988,3 +1988,179 @@ body.pb-pwa-standalone #inviteToastBanner {
     padding: 0.55rem 0.9rem;
   }
 }
+
+/* --- Smart Floating Install Bar ("OYUNU EKLE") & iOS Visual Arrow Sheet --- */
+.install-play-row {
+  display: flex;
+  justify-content: center;
+}
+
+.install-play-row[hidden] {
+  display: none !important;
+}
+
+.smart-install-bar {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 60;
+  max-inline-size: 520px;
+  margin-inline: auto;
+  padding: 0.55rem 0.7rem;
+  background: rgb(19 16 28 / 0.96);
+  border: 2.5px solid var(--pb-accent);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.7), 4px 4px 0 #000;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  backdrop-filter: blur(8px);
+}
+
+.smart-install-bar[hidden],
+body.pb-pwa-standalone .smart-install-bar,
+body.pb-playing .smart-install-bar {
+  display: none !important;
+}
+
+.smart-install-icon {
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 9px;
+  border: 2px solid #000;
+  flex-shrink: 0;
+}
+
+.smart-install-meta {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: grid;
+  gap: 0.14rem;
+}
+
+.smart-install-meta strong {
+  font-family: var(--font-pixel);
+  font-size: 0.58rem;
+  color: var(--ink-white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.smart-install-meta span {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.smart-install-close {
+  min-inline-size: 32px;
+  min-block-size: 32px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.ios-install-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 1rem 1rem max(14px, env(safe-area-inset-bottom));
+  background: rgb(6 4 12 / 0.76);
+  backdrop-filter: blur(4px);
+}
+
+.ios-install-sheet[hidden] {
+  display: none !important;
+}
+
+.ios-install-card {
+  inline-size: min(94vw, 390px);
+  padding: 1rem 1.1rem;
+  background: #141022;
+  border: 3px solid var(--pb-accent);
+  box-shadow: 6px 6px 0 #000;
+  display: grid;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.ios-sheet-title {
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  color: var(--pb-accent);
+}
+
+.ios-sheet-warn {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #ffe399;
+  background: rgb(255 210 76 / 0.12);
+  border: 1px solid #ffd24c;
+}
+
+.ios-sheet-warn[hidden] {
+  display: none !important;
+}
+
+.ios-steps {
+  display: grid;
+  gap: 0.55rem;
+  text-align: left;
+}
+
+.ios-step {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.65rem;
+  background: #0d0a16;
+  border: 1.5px solid var(--border-pixel);
+  font-size: 0.84rem;
+  line-height: 1.35;
+}
+
+.ios-step-num {
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 50%;
+  background: var(--pb-accent);
+  color: #100814;
+  font-family: var(--font-pixel);
+  font-size: 0.62rem;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ios-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.55rem;
+}
+
+@keyframes pbBounceDown {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(10px); }
+}
+
+.ios-share-arrow {
+  font-size: 2.35rem;
+  line-height: 1;
+  color: #ff6ec7;
+  text-shadow: 0 0 14px rgb(255 110 199 / 0.8), 2px 2px 0 #000;
+  margin-block-start: 0.45rem;
+  animation: pbBounceDown 0.9s ease-in-out infinite;
+}
+
+.ios-share-arrow[hidden] {
+  display: none !important;
+}
