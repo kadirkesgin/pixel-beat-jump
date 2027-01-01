@@ -4,6 +4,7 @@
   const ACCOUNTS_KEY = 'pb_jump_accounts_v1';
   const ACTIVE_USER_KEY = 'pb_jump_active_user_v1';
   const CLOUD_TOKEN_KEY = 'pb_jump_cloud_token_v1';
+  const NICKNAME_KEY = 'pb_jump_nickname_v1';
   const FREE_DAILY_MP3_LIMIT = 2;
 
   function normalizeUsername(raw) {
@@ -587,6 +588,107 @@
       this._emit();
       if (!preferCloud) this._scheduleCloudSync(false);
       return { ok: true, user: this.getCurrentUser() };
+    }
+
+    getNickname() {
+      try {
+        return String(localStorage.getItem(NICKNAME_KEY) || '').trim().slice(0, 20);
+      } catch {
+        return '';
+      }
+    }
+
+    setNickname(raw) {
+      const clean = String(raw || '')
+        .replace(/[<>&"'`\\\u0000-\u001F\u007F]/g, '')
+        .trim()
+        .slice(0, 20);
+      if (clean.length < 2) {
+        return { ok: false, reason: 'Kullanıcı adı en az 2 karakter olmalı.' };
+      }
+      try { localStorage.setItem(NICKNAME_KEY, clean); } catch {}
+      this._emit();
+      return { ok: true, nickname: clean };
+    }
+
+    async changeUsername(newUsername) {
+      if (!this.activeUsername || !this.cloudToken) {
+        return { ok: false, code: 'unauthorized', reason: 'Kullanıcı adını değiştirmek için bulut hesabına giriş yap.' };
+      }
+      const cleanNext = normalizeUsername(newUsername);
+      if (cleanNext.length < 3 || cleanNext.length > 20) {
+        return { ok: false, code: 'invalid_username', reason: 'Kullanıcı adı 3-20 karakter (harf/rakam) olmalı.' };
+      }
+      const res = await this._cloudFetch('/username', {
+        method: 'POST',
+        body: { username: cleanNext },
+      });
+      if (!res.ok || !res.data || !res.data.ok) {
+        return {
+          ok: false,
+          code: res.data?.code || '',
+          reason: res.data?.reason || 'Kullanıcı adı şu anda güncellenemedi.',
+        };
+      }
+      const finalUser = res.data.username || cleanNext;
+      const oldUser = this.activeUsername;
+      if (finalUser !== oldUser && this.accounts[oldUser]) {
+        const acct = { ...this.accounts[oldUser], username: finalUser, updatedAt: res.data.updatedAt || Date.now() };
+        this.accounts[finalUser] = acct;
+        delete this.accounts[oldUser];
+        this.activeUsername = finalUser;
+        try { localStorage.setItem(ACTIVE_USER_KEY, finalUser); } catch {}
+        this._saveAccounts();
+      }
+      this._emit();
+      return { ok: true, username: finalUser };
+    }
+
+    async sendRoomInvite({ toUsername, roomCode, trackId, fromName }) {
+      const cleanTo = normalizeUsername(toUsername);
+      if (cleanTo.length < 3 || cleanTo.length > 20) {
+        return { ok: false, code: 'invalid_username', reason: 'Geçerli bir kullanıcı adı gir (3-20 karakter).' };
+      }
+      const res = await this._cloudFetch('/invite', {
+        method: 'POST',
+        body: {
+          toUsername: cleanTo,
+          roomCode: String(roomCode || '').trim().toUpperCase(),
+          trackId: String(trackId || 'starlight-hop').trim(),
+          fromName: String(fromName || '').trim().slice(0, 20),
+        },
+      });
+      if (res.networkError) {
+        return { ok: false, code: 'network', reason: 'Sunucuya bağlanılamadı. İnternet bağlantını kontrol et.' };
+      }
+      if (!res.ok || !res.data || !res.data.ok) {
+        return {
+          ok: false,
+          code: res.data?.code || '',
+          reason: res.data?.reason || 'Davet gönderilemedi.',
+        };
+      }
+      return { ok: true, invite: res.data.invite };
+    }
+
+    async fetchRoomInvites() {
+      if (!this.activeUsername || !this.cloudToken) {
+        return { ok: false, invites: [] };
+      }
+      const res = await this._cloudFetch('/invites', { method: 'GET' });
+      if (!res.ok || !res.data || !Array.isArray(res.data.invites)) {
+        return { ok: false, invites: [] };
+      }
+      return { ok: true, invites: res.data.invites };
+    }
+
+    async dismissRoomInvite(inviteId) {
+      if (!this.activeUsername || !this.cloudToken) return { ok: false };
+      const res = await this._cloudFetch('/invites/dismiss', {
+        method: 'POST',
+        body: { inviteId: String(inviteId || '') },
+      });
+      return { ok: Boolean(res.ok) };
     }
 
     async logoutAccount() {

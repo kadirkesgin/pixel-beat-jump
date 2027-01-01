@@ -54,6 +54,38 @@
   const paymentBanner = document.getElementById('paymentBanner');
   const paymentBannerText = document.getElementById('paymentBannerText');
   const btnBannerClose = document.getElementById('btnBannerClose');
+  const inviteToastBanner = document.getElementById('inviteToastBanner');
+  const inviteBannerText = document.getElementById('inviteBannerText');
+  const btnInviteBannerJoin = document.getElementById('btnInviteBannerJoin');
+  const btnInviteBannerDismiss = document.getElementById('btnInviteBannerDismiss');
+
+  const tutorialOverlay = document.getElementById('tutorialOverlay');
+  const tutKicker = document.getElementById('tutKicker');
+  const tutStepBadge = document.getElementById('tutStepBadge');
+  const tutIcon = document.getElementById('tutIcon');
+  const tutTitle = document.getElementById('tutTitle');
+  const tutBody = document.getElementById('tutBody');
+  const tutDots = document.getElementById('tutDots');
+  const btnTutSkip = document.getElementById('btnTutSkip');
+  const btnTutNext = document.getElementById('btnTutNext');
+  const btnOpenTutorial = document.getElementById('btnOpenTutorial');
+
+  const guestNickForm = document.getElementById('guestNickForm');
+  const guestNickInput = document.getElementById('guestNickInput');
+  const guestNickMsg = document.getElementById('guestNickMsg');
+  const changeUsernameForm = document.getElementById('changeUsernameForm');
+  const changeUsernameInput = document.getElementById('changeUsernameInput');
+  const changeUsernameMsg = document.getElementById('changeUsernameMsg');
+  const mpNickForm = document.getElementById('mpNickForm');
+  const mpNickInput = document.getElementById('mpNickInput');
+  const btnMpSaveNick = document.getElementById('btnMpSaveNick');
+  const btnMpOpenAccount = document.getElementById('btnMpOpenAccount');
+  const mpInviteUserForm = document.getElementById('mpInviteUserForm');
+  const mpInviteUserInput = document.getElementById('mpInviteUserInput');
+  const btnMpInviteUser = document.getElementById('btnMpInviteUser');
+  const mpIncomingBox = document.getElementById('mpIncomingBox');
+  const mpIncomingList = document.getElementById('mpIncomingList');
+  const btnMpRefreshInvites = document.getElementById('btnMpRefreshInvites');
 
   const btnMultiplayer = document.getElementById('btnMultiplayer');
   const btnOverlayMultiplayer = document.getElementById('btnOverlayMultiplayer');
@@ -112,7 +144,16 @@
   const btnOverlayShop = document.getElementById('btnOverlayShop');
   const btnPlay = document.getElementById('btnPlay');
   const btnPlayIntro = document.getElementById('btnPlayIntro');
+  const btnMenu = document.getElementById('btnMenu');
   const btnPause = document.getElementById('btnPause');
+  const pauseOverlay = document.getElementById('pauseOverlay');
+  const pauseKicker = document.getElementById('pauseKicker');
+  const pauseTitle = document.getElementById('pauseTitle');
+  const pauseMeta = document.getElementById('pauseMeta');
+  const btnPauseResume = document.getElementById('btnPauseResume');
+  const btnPauseRestart = document.getElementById('btnPauseRestart');
+  const btnPauseSettings = document.getElementById('btnPauseSettings');
+  const btnPauseMenu = document.getElementById('btnPauseMenu');
   const btnRestart = document.getElementById('btnRestart');
   const btnMute = document.getElementById('btnMute');
   const btnHelp = document.getElementById('btnHelp');
@@ -280,7 +321,14 @@
     if (btnDailyReward) btnDailyReward.textContent = I18n.t('btnDailyReward');
     if (btnRestart) btnRestart.textContent = I18n.t('btnRestart');
     if (btnSettings) btnSettings.textContent = I18n.t('btnSettings');
+    if (btnMenu) btnMenu.textContent = I18n.t('btnMenu');
     if (btnPause) btnPause.textContent = state === 'paused' ? I18n.t('btnResume') : I18n.t('btnPause');
+    if (pauseTitle) pauseTitle.textContent = I18n.t('pauseTitle');
+    if (btnPauseResume) btnPauseResume.textContent = I18n.t('btnPauseResume');
+    if (btnPauseRestart) btnPauseRestart.textContent = I18n.t('btnPauseRestart');
+    if (btnPauseSettings) btnPauseSettings.textContent = I18n.t('btnPauseSettings');
+    if (btnPauseMenu) btnPauseMenu.textContent = I18n.t('btnPauseMenu');
+    if (pauseOverlay && !pauseOverlay.hidden) updatePauseOverlayUI();
     if (btnMute) btnMute.textContent = audio.muted ? I18n.t('btnMuteOff') : I18n.t('btnMuteOn');
     if (btnOverlayShop) btnOverlayShop.textContent = I18n.t('btnOverlayShop');
     if (btnPlay) btnPlay.textContent = I18n.t('btnPlay');
@@ -354,6 +402,74 @@
     const dailyTitle = document.getElementById('dailyRewardTitle');
     if (dailyTitle) dailyTitle.textContent = I18n.t('dailyTitle');
     if (dailyRewardDialog && dailyRewardDialog.open) renderDailyModal();
+
+    // Extended TR/EN polish for Help, Settings, Results, MP3 Limit, Account, Multiplayer, and Tutorial
+    const setHtml = (id, key) => { const el = document.getElementById(id); if (el) el.innerHTML = I18n.t(key); };
+    const setTxt = (id, key) => { const el = document.getElementById(id); if (el) el.textContent = I18n.t(key); };
+    setHtml('helpBullet1', 'helpBullet1');
+    setHtml('helpBullet2', 'helpBullet2');
+    setHtml('helpBullet3', 'helpBullet3');
+    setHtml('helpBullet4', 'helpBullet4');
+    setTxt('btnOpenTutorial', 'btnReplayTutorial');
+    setTxt('btnHelpGotIt', 'btnGotIt');
+    setTxt('lblOptMusicVol', 'lblOptMusicVol');
+    setTxt('lblOptSfxVol', 'lblOptSfxVol');
+    setTxt('lblOptScanlines', 'lblOptScanlines');
+    setTxt('lblOptCameraFx', 'lblOptCameraFx');
+    setTxt('lblOptInteractiveNotes', 'lblOptInteractiveNotes');
+    setTxt('lblOptJumpGuide', 'lblOptJumpGuide');
+    setTxt('lblResetWallet', 'lblResetWallet');
+    setTxt('btnResetWallet', 'btnResetWallet');
+    setTxt('btnSettingsOk', 'btnOk');
+    setTxt('resStatAccLabel', 'resStatAcc');
+    setTxt('btnResShop', 'resBtnShop');
+    setTxt('btnResMenu', 'resBtnMenu');
+    setTxt('btnResReplay', 'resBtnReplay');
+    setTxt('mp3LimitTitle', 'mp3LimitTitle');
+    setHtml('mp3LimitDesc', 'mp3LimitDesc');
+    setTxt('btnLimitWatchAd', 'mp3LimitWatchAd');
+    setTxt('btnLimitBuyDj', 'mp3LimitBuyDj');
+    setTxt('btnLimitBuyVip', 'mp3LimitBuyVip');
+    setHtml('accountDesc', 'accountDesc');
+    setTxt('lblGuestNick', 'lblGuestNick');
+    setTxt('btnSaveGuestNick', 'btnSaveNick');
+    setTxt('lblLoginId', 'lblLoginId');
+    setTxt('lblLoginPin', 'lblPin');
+    setTxt('lblRegUser', 'lblRegUser');
+    setTxt('lblRegEmail', 'lblRegEmail');
+    setTxt('lblRegPin', 'lblPin');
+    setTxt('btnLoginSubmit', 'btnLoginSubmit');
+    setTxt('btnRegSubmit', 'btnRegSubmit');
+    setTxt('lblRestoreCode', 'lblRestoreCode');
+    setTxt('btnRestoreSubmit', 'btnRestoreSubmit');
+    setHtml('profileBackupDesc', 'profileBackupDesc');
+    setTxt('lblChangeUser', 'lblChangeUser');
+    setTxt('btnChangeUsername', 'btnSaveUser');
+    setHtml('mpOnlineDesc', 'mpOnlineDesc');
+    setHtml('mpLocal2PDesc', 'mpLocal2PDesc');
+    setTxt('mpYourNameLabel', 'mpYourNameLabel');
+    setTxt('btnMpSaveNick', 'btnSaveNick');
+    setTxt('btnMpOpenAccount', 'mpOpenAccountBtn');
+    setTxt('mpPickCharLabel', 'mpPickChar');
+    setTxt('mpCreateTitle', 'mpCreateTitle');
+    setTxt('mpJoinTitle', 'mpJoinTitle');
+    setTxt('btnMpJoinSubmit', 'mpJoinBtn');
+    setTxt('mpInviteUserTitle', 'mpInviteUserTitle');
+    setTxt('btnMpInviteUser', 'mpInviteUserBtn');
+    setTxt('mpInviteHint', 'mpInviteNeedCloudHint');
+    setTxt('mpIncomingTitle', 'mpIncomingTitle');
+    setTxt('btnMpRefreshInvites', 'mpIncomingRefresh');
+    setTxt('mpP1Title', 'mpP1Title');
+    setTxt('mpP2Title', 'mpP2Title');
+    setTxt('btnInviteBannerJoin', 'mpIncomingJoin');
+    if (mpJoinCodeInput) mpJoinCodeInput.placeholder = I18n.t('mpJoinPlaceholder');
+    if (mpInviteUserInput) mpInviteUserInput.placeholder = I18n.t('mpInviteUserPlaceholder');
+    if (activeTrack) {
+      const diffMap = I18n.t('trackDiffLabels') || {};
+      activeTrackMeta.textContent = `${activeTrack.title} · ${activeTrack.bpm} BPM · ${diffMap[activeTrack.diffLabel] || activeTrack.diffLabel}`;
+      populateSectionSelect();
+    }
+    if (tutorialOverlay && !tutorialOverlay.hidden) renderTutorialStep();
 
     document.querySelectorAll('.mp-tab').forEach((b) => {
       if (b.dataset.mpTab === 'online') b.textContent = I18n.t('mpTabOnline');
@@ -456,7 +572,10 @@
 
   function getDisplayName() {
     const u = store.getCurrentUser();
-    return u ? `@${u.username}` : 'SEN';
+    if (u && u.username) return `@${u.username}`;
+    const nick = store.getNickname ? store.getNickname() : '';
+    if (nick) return nick;
+    return (I18n && I18n.getLang() === 'en') ? 'Player' : 'Oyuncu';
   }
 
   const keys = { left: false, right: false };
@@ -559,11 +678,12 @@
       ordered.splice(1, 0, introSec);
     }
 
+    const secLabels = (I18n && I18n.t('sectionLabels')) || {};
     for (const s of ordered) {
       const tSec = s.startBeat === 0 ? 0 : BEAT_OFFSET + s.startBeat * BEAT_SEC;
       const opt = document.createElement('option');
       opt.value = String(s.startBeat);
-      opt.textContent = `${formatTime(tSec)} - ${s.label || s.id}`;
+      opt.textContent = `${formatTime(tSec)} - ${secLabels[s.id] || s.label || s.id}`;
       sectionSelect.appendChild(opt);
     }
   }
@@ -588,7 +708,8 @@
 
     overlayTrackTitle.textContent = track.title.split(' (')[0];
     activeTrackDot.style.background = track.accent;
-    activeTrackMeta.textContent = `${track.title} · ${track.bpm} BPM · ${track.diffLabel}`;
+    const diffMap = (I18n && I18n.t('trackDiffLabels')) || {};
+    activeTrackMeta.textContent = `${track.title} · ${track.bpm} BPM · ${diffMap[track.diffLabel] || track.diffLabel}`;
     timeTotalEl.textContent = formatTime(activeChart.duration);
 
     populateSectionSelect();
@@ -633,9 +754,18 @@
 
     // Sync Account Header Button & Profile UI
     const user = store.getCurrentUser();
+    const nick = store.getNickname ? store.getNickname() : '';
     if (btnAccount) {
-      btnAccount.textContent = user ? `👤 @${user.username}` : I18n.t('btnAccountGuest');
+      btnAccount.textContent = user
+        ? `👤 @${user.username}`
+        : (nick ? `👤 ${nick}` : I18n.t('btnAccountGuest'));
       btnAccount.className = user ? 'px-btn px-btn--pink' : 'px-btn px-btn--gold';
+    }
+    if (guestNickInput && document.activeElement !== guestNickInput) {
+      guestNickInput.value = nick;
+    }
+    if (mpNickInput && document.activeElement !== mpNickInput) {
+      mpNickInput.value = user ? user.username : nick;
     }
     if (accountDialog && accountDialog.open) {
       renderAccountDialog();
@@ -703,25 +833,28 @@
         : 100;
       const missingPts = Math.max(0, track.pricePoints - pts);
 
+      const tRarities = I18n.t('trackRarities') || {};
+      const tDescs = I18n.t('trackDescriptions') || {};
+      const isEnLang = I18n.getLang() === 'en';
       card.innerHTML = `
         <div class="track-card-top">
           <div>
             <h2 class="track-card-title">${track.title}</h2>
             <p class="track-card-sub">${track.artist}</p>
           </div>
-          <span class="track-badge">${track.rarity || (unlocked ? 'AÇIK' : 'KİLİTLİ')}${isSelected ? ' · SEÇİLİ' : ''}</span>
+          <span class="track-badge">${tRarities[track.rarity] || track.rarity || (unlocked ? (isEnLang ? 'OPEN' : 'AÇIK') : (isEnLang ? 'LOCKED' : 'KİLİTLİ'))}${isSelected ? (isEnLang ? ' · SELECTED' : ' · SEÇİLİ') : ''}</span>
         </div>
         <div>
-          <p class="track-card-desc">${track.description}</p>
+          <p class="track-card-desc">${tDescs[track.id] || track.description}</p>
           <div class="track-card-meta">
             <span>${track.bpm} BPM</span>
             <span>${stars}</span>
-            ${best > 0 ? `<span>REKOR: ${formatNum(best)}</span>` : ''}
+            ${best > 0 ? `<span>${isEnLang ? 'BEST' : 'REKOR'}: ${formatNum(best)}</span>` : ''}
           </div>
           ${!unlocked ? `
             <div class="unlock-progress">
               <div class="unlock-progress-label">
-                <span>${formatNum(pts)} / ${formatNum(track.pricePoints)} PUAN</span>
+                <span>${formatNum(pts)} / ${formatNum(track.pricePoints)} ${I18n.t('walletPoints')}</span>
                 <strong>%${progressPct}</strong>
               </div>
               <div class="unlock-bar">
@@ -738,7 +871,7 @@
         const playBtn = document.createElement('button');
         playBtn.type = 'button';
         playBtn.className = 'px-btn px-btn--pink';
-        playBtn.textContent = isSelected ? '▶ BU ŞARKIYLA OYNA' : '▶ SEÇ VE OYNA';
+        playBtn.textContent = isSelected ? I18n.t('btnPlayThis') : I18n.t('btnSelectPlay');
         playBtn.addEventListener('click', () => {
           store.selectTrack(track.id);
           loadTrack(track);
@@ -752,8 +885,8 @@
         ptsBtn.type = 'button';
         ptsBtn.className = canAfford ? 'px-btn px-btn--gold' : 'px-btn';
         ptsBtn.textContent = canAfford
-          ? `★ ${formatNum(track.pricePoints)} PUANLA AÇ`
-          : `🔒 ${formatNum(missingPts)} EKSİK`;
+          ? I18n.t('btnUnlockPoints', formatNum(track.pricePoints))
+          : I18n.t('btnMissingPoints', formatNum(missingPts));
         ptsBtn.addEventListener('click', () => {
           const res = store.buyTrackWithPoints(track.id);
           if (res.ok) {
@@ -797,16 +930,19 @@
         const card = document.createElement('article');
         card.className = `track-card${equipped || isPreviewing ? ' track-card--active' : ''}`;
         card.style.setProperty('--card-accent', item.accent);
+        const cTitles = I18n.t('cosmeticTitles') || {};
+        const cBadges = I18n.t('cosmeticBadges') || {};
+        const cDescs = I18n.t('cosmeticDescriptions') || {};
         card.innerHTML = `
           <div class="track-card-top">
             <div>
-              <h2 class="track-card-title">${item.title}</h2>
+              <h2 class="track-card-title">${cTitles[item.id] || item.title}</h2>
               <p class="track-card-sub">${item.slot === 'skin' ? I18n.t('slotSkin') : I18n.t('slotStage')}</p>
             </div>
-            <span class="track-badge">${equipped ? I18n.t('badgeEquipped') : item.badge}</span>
+            <span class="track-badge">${equipped ? I18n.t('badgeEquipped') : (cBadges[item.id] || item.badge)}</span>
           </div>
           <div>
-            <p class="track-card-desc">${item.description}</p>
+            <p class="track-card-desc">${cDescs[item.id] || item.description}</p>
             ${!unlocked ? `
               <div class="unlock-progress">
                 <div class="unlock-progress-label">
@@ -903,18 +1039,20 @@
         const card = document.createElement('article');
         card.className = 'track-card';
         card.style.setProperty('--card-accent', bo.accent);
+        const bTitles = I18n.t('boosterTitles') || {};
+        const bDescs = I18n.t('boosterDescriptions') || {};
         card.innerHTML = `
           <div class="track-card-top">
-            <div><h2 class="track-card-title">${bo.title}</h2></div>
-            <span class="track-badge">ÇANTANDA: ${owned}</span>
+            <div><h2 class="track-card-title">${bTitles[bo.id] || bo.title}</h2></div>
+            <span class="track-badge">${I18n.t('inBag', owned)}</span>
           </div>
-          <p class="track-card-desc">${bo.description}</p>
+          <p class="track-card-desc">${bDescs[bo.id] || bo.description}</p>
           <div class="track-card-actions"></div>
         `;
         const pBtn = document.createElement('button');
         pBtn.type = 'button';
         pBtn.className = pts >= bo.pricePoints ? 'px-btn px-btn--gold' : 'px-btn';
-        pBtn.textContent = `★ +1 AL (${formatNum(bo.pricePoints)} PUAN)`;
+        pBtn.textContent = I18n.t('btnBuyOnePts', formatNum(bo.pricePoints));
         pBtn.addEventListener('click', () => {
           const r = store.buyBoosterWithPoints(bo.id);
           if (r.ok) { audio.sfxUnlock(); showShopToast(`✓ ${r.message}`); renderShop(); }
@@ -1299,6 +1437,19 @@
   function rebuildChartEntities(startBeat) {
     platforms = activeChart.platforms.map((p, idx) => {
       const baseY = TIER_Y[Math.max(0, Math.min(TIER_Y.length - 1, p.tier))];
+      let moveAmp = p.moveAmp || 0;
+      let moveSpeed = p.moveSpeed || 0;
+      let movePhase = p.movePhase || 0;
+      if (lap >= 2) {
+        if (moveAmp > 0) {
+          moveAmp = Math.min(22, moveAmp + (lap - 1) * 2);
+          moveSpeed = Math.min(0.75, moveSpeed + (lap - 1) * 0.06);
+        } else if (p.tier >= 1 && p.tier <= 3 && idx % 3 === 1) {
+          moveAmp = Math.min(18, 10 + (lap - 1) * 3);
+          moveSpeed = 0.48;
+          movePhase = Number((idx * 1.15).toFixed(2));
+        }
+      }
       return {
         id: idx,
         beat: p.beat,
@@ -1308,9 +1459,9 @@
         note: p.note || '',
         baseY,
         y: baseY,
-        moveAmp: p.moveAmp || 0,
-        moveSpeed: p.moveSpeed || 0,
-        movePhase: p.movePhase || 0,
+        moveAmp,
+        moveSpeed,
+        movePhase,
         sec: p.sec,
         hit: false,
         missed: false,
@@ -1351,6 +1502,27 @@
       if (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt') {
         for (let b = sec.startBeat + 4; b < sec.endBeat - 2; b += 8) {
           springPads.push({ beat: b, used: false });
+        }
+      }
+    }
+
+    if (lap >= 2) {
+      const novaSec = activeChart.sections.find((s) => s.id === 'v1_nova');
+      if (novaSec) {
+        const ghStep = Math.max(3.75, 5.75 - (lap - 1) * 0.5);
+        for (let gb = novaSec.startBeat + 3.5; gb < novaSec.endBeat - 2.0; gb += ghStep) {
+          const nearSpring = springPads.some((sp) => Math.abs(gb - sp.beat) < 1.35);
+          if (nearSpring) continue;
+          const dup = groundHazards.some((gh) => Math.abs(gh.beat - gb) < 1.0);
+          if (dup) continue;
+          groundHazards.push({
+            id: groundHazards.length,
+            beat: Number(gb.toFixed(3)),
+            width: 26,
+            sec: novaSec.id,
+            hit: false,
+            cleared: gb < startBeat + 1,
+          });
         }
       }
     }
@@ -1459,12 +1631,13 @@
     combo = 0;
     maxCombo = 0;
     lap = 1;
-    stageNum = 1;
+    const initDiff = getDifficultyMetrics(getSectionAt(startBeat));
+    stageNum = initDiff.stage;
     runBoosters.lap = 1;
-    runBoosters.stage = 1;
-    runBoosters.speedRate = 1;
+    runBoosters.stage = initDiff.stage;
+    runBoosters.speedRate = initDiff.tempoRate;
     runBoosters.twistLabel = '';
-    audio.setPlaybackRate(1.0);
+    audio.setPlaybackRate(initDiff.tempoRate);
     lives = 3;
     hype = 100;
     hitsTotal = 0;
@@ -1482,7 +1655,7 @@
     const startTime = Math.max(0, startBeat === 0 ? 0 : BEAT_OFFSET + startBeat * BEAT_SEC);
     songTime = startTime;
     currentBeat = (songTime - BEAT_OFFSET) / BEAT_SEC;
-    scrollX = Math.max(0, currentBeat * 124);
+    scrollX = Math.max(0, currentBeat * initDiff.pxPerBeat);
     lastLaserBeat = Math.floor(currentBeat);
     currentSectionId = '';
     currentTiltDeg = 0;
@@ -1556,16 +1729,6 @@
   }
 
   function getDifficultyMetrics(sec) {
-    const WAVE_PROFILE = [
-      { kind: 'calm',   tempo: 0.000, scroll: 0.00, plat:  0.00, hurdle: 0.00, drain: 0, passive: 0.00 },
-      { kind: 'normal', tempo: 0.030, scroll: 0.02, plat: -0.02, hurdle: 0.03, drain: 1, passive: 0.00 },
-      { kind: 'hard',   tempo: 0.085, scroll: 0.06, plat: -0.07, hurdle: 0.11, drain: 3, passive: 0.45 },
-      { kind: 'calm',   tempo: 0.015, scroll: 0.00, plat:  0.00, hurdle: 0.02, drain: 0, passive: 0.00 },
-      { kind: 'hard',   tempo: 0.115, scroll: 0.08, plat: -0.10, hurdle: 0.15, drain: 4, passive: 0.70 },
-      { kind: 'calm',   tempo: 0.025, scroll: 0.01, plat: -0.01, hurdle: 0.03, drain: 0, passive: 0.00 },
-      { kind: 'hard',   tempo: 0.135, scroll: 0.09, plat: -0.11, hurdle: 0.17, drain: 5, passive: 0.85 },
-      { kind: 'normal', tempo: 0.060, scroll: 0.04, plat: -0.04, hurdle: 0.07, drain: 2, passive: 0.25 },
-    ];
     const playable = getPlayableSections();
     const playableCount = Math.max(1, playable.length);
     const secIdx = sec ? playable.findIndex((s) => s.id === sec.id) : -1;
@@ -1575,24 +1738,25 @@
     } else if (secIdx >= 0) {
       stage = (lap - 1) * playableCount + secIdx + 1;
     }
-    const waveIdx = (sec && sec.mode === 'intro')
-      ? 0
-      : (secIdx >= 0 ? (secIdx % WAVE_PROFILE.length) : ((Math.max(1, stage) - 1) % WAVE_PROFILE.length));
-    const w = WAVE_PROFILE[waveIdx];
-    const lapStep = Math.max(0, lap - 1);
-    const lapTempoBase = Math.min(0.26, lapStep * 0.095);
-    const secDrift = waveIdx * 0.004;
-    const tempoRate = Number(Math.min(1.46, 1 + lapTempoBase + secDrift + w.tempo).toFixed(3));
-    const scrollMult = 1 + Math.min(0.26, lapStep * 0.065 + w.scroll);
+    const stageStep = Math.max(0, stage - 1);
+    const trackTier = Math.max(0, (activeTrack && activeTrack.difficulty ? activeTrack.difficulty : 2) - 2);
+    const stageTempo = stageStep <= 7 ? stageStep * 0.032 : (7 * 0.032 + (stageStep - 7) * 0.022);
+    const trackTempo = trackTier * 0.015;
+    const peakBonus = (sec && (sec.mode === 'turbo' || sec.mode === 'squad' || sec.mode === 'rooftop')) ? 0.012 : 0;
+    const tempoRate = Number(Math.min(1.48, 1 + trackTempo + stageTempo + peakBonus).toFixed(3));
+    const scrollMult = 1 + Math.min(0.32, trackTier * 0.02 + stageStep * 0.026);
     const isTurbo = sec && sec.mode === 'turbo';
     const pxPerBeat = (isTurbo ? 136 : 122) * scrollMult;
-    const platWidthScale = Math.max(0.68, Number((1 - Math.min(0.20, lapStep * 0.06) + w.plat).toFixed(3)));
-    const hurdleSpeed = Math.round(196 * (1 + Math.min(0.46, lapStep * 0.10 + w.hurdle)));
+    const platWidthScale = Math.max(0.66, Number((1 - Math.min(0.34, trackTier * 0.02 + stageStep * 0.024)).toFixed(3)));
+    const hurdleSpeed = Math.round(196 * (1 + Math.min(0.50, trackTier * 0.03 + stageStep * 0.035)));
     const gravScale = Math.pow(tempoRate, 0.8);
     const jumpScale = Math.pow(tempoRate, 0.4);
-    const scoreMult = Number((1 + lapStep * 0.55 + waveIdx * 0.06 + (w.kind === 'hard' ? 0.25 : 0)).toFixed(2));
-    const hypeDrainPerMiss = 14 + Math.min(10, lapStep * 3) + w.drain;
-    const passiveHypeDrain = w.kind === 'calm' ? 0 : Number(Math.min(2.4, w.passive + (lapStep > 0 ? lapStep * 0.40 : 0)).toFixed(2));
+    const scoreMult = Number((1 + trackTier * 0.15 + stageStep * 0.12).toFixed(2));
+    const hypeDrainPerMiss = Math.min(28, 13 + trackTier + Math.floor(stageStep * 1.1));
+    const passiveHypeDrain = stageStep === 0
+      ? Number((trackTier * 0.1).toFixed(2))
+      : Number(Math.min(2.4, trackTier * 0.1 + stageStep * 0.16).toFixed(2));
+    const paceKind = (stageStep >= 4 || peakBonus > 0) ? 'hard' : (stageStep >= 1 ? 'normal' : 'calm');
 
     let twistKind = 'none';
     if (sec && sec.mode !== 'intro' && sec.mode !== 'pan_up' && sec.mode !== 'outro') {
@@ -1626,7 +1790,7 @@
       scoreMult,
       hypeDrainPerMiss,
       passiveHypeDrain,
-      paceKind: w.kind,
+      paceKind,
       twistKind,
       twistLabel: twistLabels[twistKind] || '',
     };
@@ -1688,6 +1852,8 @@
     }
     renderWalletUI();
     startOverlay.hidden = true;
+    if (pauseOverlay) pauseOverlay.hidden = true;
+    if (btnMenu) btnMenu.disabled = false;
     const startSec = startBeat === 0 ? 0 : Math.max(0, BEAT_OFFSET + startBeat * BEAT_SEC);
     if (startBeat !== 0 && countdownSec > 0) {
       pendingStartSec = startSec;
@@ -1710,18 +1876,64 @@
     trackEvent('game_start', activeTrack.id);
   }
 
+  function updatePauseOverlayUI() {
+    if (!pauseOverlay) return;
+    pauseOverlay.hidden = state !== 'paused';
+    const isEn = I18n && I18n.getLang() === 'en';
+    if (pauseKicker) pauseKicker.textContent = activeTrack.title.split(' (')[0];
+    if (pauseMeta) {
+      const rateStr = Number(runBoosters.speedRate || 1).toFixed(2);
+      pauseMeta.textContent = isEn
+        ? `LAP ${lap} · STAGE ${stageNum} · ${rateStr}x`
+        : `TUR ${lap} · BÖLÜM ${stageNum} · ${rateStr}x`;
+    }
+  }
+
+  let closingResultsForMenu = false;
+
+  function returnToMenu() {
+    if (state === 'playing' || state === 'paused') {
+      bankCurrentRunIfNeeded();
+      renderWalletUI();
+    }
+    if (resultsDialog && resultsDialog.open) {
+      closingResultsForMenu = true;
+      resultsDialog.close('menu');
+      closingResultsForMenu = false;
+    }
+    audio.stop();
+    keys.left = false;
+    keys.right = false;
+    keys2.left = false;
+    keys2.right = false;
+    countdownTimer = 0;
+    state = 'menu';
+    if (pauseOverlay) pauseOverlay.hidden = true;
+    btnPause.disabled = true;
+    btnPause.textContent = I18n.t('btnPause');
+    if (btnMenu) btnMenu.disabled = true;
+    startOverlay.hidden = false;
+    announce(I18n && I18n.getLang() === 'en' ? 'Returned to main menu.' : 'Ana menüye dönüldü.');
+  }
+
   function togglePause() {
     if (state === 'playing') {
+      keys.left = false;
+      keys.right = false;
+      keys2.left = false;
+      keys2.right = false;
       state = 'paused';
       audio.pause();
-      btnPause.textContent = 'DEVAM ET';
-      announce('Oyun duraklatıldı.');
+      btnPause.textContent = I18n.t('btnResume');
+      updatePauseOverlayUI();
+      announce(I18n && I18n.getLang() === 'en' ? 'Game paused.' : 'Oyun duraklatıldı.');
     } else if (state === 'paused') {
       state = 'playing';
       lastFrameMs = performance.now();
       audio.resume();
-      btnPause.textContent = 'DURAKLAT';
-      announce('Oyun devam ediyor.');
+      btnPause.textContent = I18n.t('btnPause');
+      updatePauseOverlayUI();
+      announce(I18n && I18n.getLang() === 'en' ? 'Game resumed.' : 'Oyun devam ediyor.');
     }
   }
 
@@ -1787,6 +1999,8 @@
     resultsShown = true;
     state = 'ended';
     audio.pause();
+    if (pauseOverlay) pauseOverlay.hidden = true;
+    if (btnMenu) btnMenu.disabled = false;
     btnPause.disabled = true;
 
     const earnedPoints = bankCurrentRunIfNeeded();
@@ -1798,15 +2012,16 @@
     else if (acc >= 70) grade = 'A';
     else if (acc >= 55) grade = 'B';
 
+    const rateStr = Number(runBoosters.speedRate || 1).toFixed(2);
     let titleTxt = isGameOver
-      ? `TUR ${lap} · BÖLÜM ${stageNum} (${Number(runBoosters.speedRate || 1).toFixed(2)}x) · ${gameMode === 'arcade' ? 'CANLAR BİTTİ!' : 'HYPE TÜKENDİ!'}`
-      : `${activeTrack.title.split(' (')[0]} (TUR ${lap})`;
+      ? `${I18n.t('resStageLabel', lap, stageNum, rateStr)} · ${gameMode === 'arcade' ? I18n.t('resLivesOut') : I18n.t('resHypeOut')}`
+      : `${activeTrack.title.split(' (')[0]} (${I18n.getLang() === 'en' ? 'LAP' : 'TUR'} ${lap})`;
     if (mpMode === 'local2p') {
       const winner = score >= player2.score ? `${local2pCfg.p1Name} (${formatNum(score)})` : `${local2pCfg.p2Name} (${formatNum(player2.score)})`;
-      titleTxt = `🏆 KAZANAN: ${winner}!`;
+      titleTxt = I18n.t('resWinner', winner);
     } else if (mpMode === 'online' && mp.isConnected()) {
       const lb = mp.getLeaderboard();
-      if (lb.length > 0) titleTxt = `🏆 LİDER: ${lb[0].name} (${formatNum(lb[0].score)})`;
+      if (lb.length > 0) titleTxt = I18n.t('resLeader', `${lb[0].name} (${formatNum(lb[0].score)})`);
     }
     const finalScoreInt = Math.floor(score);
     lastResultSummary = {
@@ -1827,12 +2042,13 @@
       if (activeChallenge && finalScoreInt > activeChallenge.target) {
         rewardMsg = `${I18n.t('challengeWon', activeChallenge.from, formatNum(activeChallenge.target))} · `;
       }
-      rewardMsg += `★ +${formatNum(earnedPoints)} PUAN EKLENDİ!${store.isVip() ? ' (VIP +%50)' : ''}`;
+      rewardMsg += I18n.t('resPointsAdded', formatNum(earnedPoints), store.isVip());
       if (nextLocked) {
         const left = Math.max(0, nextLocked.pricePoints - store.getPoints());
+        const shortName = nextLocked.title.split(' (')[0];
         rewardMsg += left > 0
-          ? ` · ${nextLocked.title.split(' (')[0]} için ${formatNum(left)} puan kaldı (${formatTRY(nextLocked.priceTRY)} ile hemen aç!)`
-          : ` · ${nextLocked.title.split(' (')[0]} AÇILMAYA HAZIR!`;
+          ? I18n.t('resLeftForTrack', shortName, formatNum(left))
+          : I18n.t('resReadyToUnlock', shortName);
       }
     }
     document.getElementById('resRewardBanner').textContent = rewardMsg;
@@ -1846,8 +2062,8 @@
       btnResWatchAd.hidden = runUsedAuto;
       btnResWatchAd.disabled = runUsedAuto;
       btnResWatchAd.textContent = store.isAdFree()
-        ? '👑 VIP BONUS (+350 PUAN AL!)'
-        : '🎬 REKLAM İZLE (+350 BONUS PUAN!)';
+        ? I18n.t('resVipBonus')
+        : I18n.t('resWatchAd');
     }
 
     if (!isGameOver) audio.sfxUnlock();
@@ -1912,7 +2128,7 @@
           trackEvent('ad_reward', 'results');
           audio.sfxUnlock();
           btnResWatchAd.disabled = true;
-          btnResWatchAd.textContent = '✓ +350 BONUS PUAN EKLENDİ!';
+          btnResWatchAd.textContent = I18n.t('resBonusClaimed');
           renderWalletUI();
         },
       });
@@ -2150,8 +2366,8 @@
 
   btnLeaderboard?.addEventListener('click', () => openLeaderboard(activeTrack.id));
   btnResLeaderboard?.addEventListener('click', () => {
-    if (resultsDialog.open) resultsDialog.close('close');
-    openLeaderboard(activeTrack.id);
+    if (resultsDialog.open) resultsDialog.close('leaderboard');
+    else openLeaderboard(activeTrack.id);
   });
 
   function takeoverFromAutoPlay() {
@@ -3243,9 +3459,8 @@
     }
 
     if (state === 'paused') {
-      ctx.fillStyle = 'rgba(8, 7, 10, 0.65)';
+      ctx.fillStyle = 'rgba(8, 7, 10, 0.45)';
       ctx.fillRect(0, 0, W, H);
-      Sprites.drawBigPopup(ctx, 'PAUSED', W / 2, H / 2, 0.9, 1, 'jump');
     } else if (state === 'countdown') {
       ctx.fillStyle = 'rgba(8, 6, 16, 0.36)';
       ctx.fillRect(0, 0, W, H);
@@ -3385,7 +3600,21 @@
   btnOverlayShop.addEventListener('click', () => openShop('tracks'));
   btnPlay.addEventListener('click', () => { mpMode = 'solo'; startGame(getDefaultPlayBeat()); });
   btnPlayIntro.addEventListener('click', () => { mpMode = 'solo'; startGame(0); });
+  if (btnMenu) btnMenu.addEventListener('click', () => {
+    if (state !== 'menu') returnToMenu();
+  });
+  const headerActionsEl = document.querySelector('.header-actions');
+  if (headerActionsEl) {
+    headerActionsEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+  }
   btnPause.addEventListener('click', togglePause);
+  if (btnPauseResume) btnPauseResume.addEventListener('click', () => { if (state === 'paused') togglePause(); });
+  if (btnPauseRestart) btnPauseRestart.addEventListener('click', () => {
+    const selectedBeat = Number(sectionSelect.value);
+    startGame(Number.isFinite(selectedBeat) ? selectedBeat : getDefaultPlayBeat());
+  });
+  if (btnPauseSettings) btnPauseSettings.addEventListener('click', () => { settingsDialog.showModal(); });
+  if (btnPauseMenu) btnPauseMenu.addEventListener('click', returnToMenu);
 
   btnRestart.addEventListener('click', () => {
     const selectedBeat = Number(sectionSelect.value);
@@ -3419,27 +3648,26 @@
   settingsDialog.addEventListener('close', () => { settingsDialog.returnValue = ''; });
 
   resultsDialog.addEventListener('close', () => {
+    if (closingResultsForMenu) return;
     const action = resultsDialog.returnValue;
     resultsDialog.returnValue = '';
     if (action === 'replay') {
       if (mpMode === 'online' && mp.isConnected()) {
-        audio.stop();
-        state = 'menu';
-        startOverlay.hidden = false;
+        returnToMenu();
         openMultiplayer('online');
         return;
       }
       const selectedBeat = Number(sectionSelect.value);
       startGame(Number.isFinite(selectedBeat) ? selectedBeat : getDefaultPlayBeat());
     } else if (action === 'shop') {
-      audio.stop();
-      state = 'menu';
-      startOverlay.hidden = false;
+      returnToMenu();
       openShop('tracks');
-    } else if (action === 'menu') {
-      audio.stop();
-      state = 'menu';
-      startOverlay.hidden = false;
+    } else if (action === 'leaderboard') {
+      returnToMenu();
+      openLeaderboard(activeTrack.id);
+    } else {
+      // 'menu', 'close', '', X button, outside tap, Escape, or Android Back always returns safely to main menu
+      returnToMenu();
     }
   });
 
@@ -3479,7 +3707,10 @@
     if (accountAuthView) accountAuthView.hidden = true;
     if (accountProfileView) accountProfileView.hidden = false;
     if (profileUsername) profileUsername.textContent = `@${user.username}`;
-    if (profileEmail) profileEmail.textContent = user.email || 'E-posta eklenmedi';
+    if (profileEmail) profileEmail.textContent = user.email || I18n.t('noEmailAdded');
+    if (changeUsernameInput && document.activeElement !== changeUsernameInput) {
+      changeUsernameInput.value = user.username;
+    }
     if (profilePoints) profilePoints.textContent = formatNum(store.getPoints());
     if (profileGold) profileGold.textContent = formatNum(store.getTotalGold());
     if (profileBestLap) profileBestLap.textContent = String(store.getBestLap());
@@ -3529,6 +3760,7 @@
           loadTrack(Tracks.getTrackById(store.getSelectedTrackId()));
           renderWalletUI();
           renderAccountDialog();
+          void refreshIncomingInvites(true);
           showPaymentBanner(res.message);
         } else {
           audio.sfxMiss();
@@ -3608,6 +3840,298 @@
     });
   }
 
+  // --- Guest Quick Nickname & Cloud Username Change ---
+  if (guestNickForm) {
+    guestNickForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const res = store.setNickname(guestNickInput ? guestNickInput.value : '');
+      if (res.ok) {
+        audio.sfxUnlock();
+        if (guestNickMsg) guestNickMsg.textContent = I18n.t('nickSaved', res.nickname);
+        renderWalletUI();
+        mp.setMyProfile({ name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
+      } else {
+        audio.sfxMiss();
+        if (guestNickMsg) guestNickMsg.textContent = res.reason;
+      }
+    });
+  }
+
+  if (mpNickForm) {
+    mpNickForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const raw = mpNickInput ? mpNickInput.value : '';
+      const user = store.getCurrentUser();
+      if (user) {
+        const res = await store.changeUsername(raw);
+        if (res.ok) {
+          audio.sfxUnlock();
+          if (mpStatusMsg) mpStatusMsg.textContent = I18n.t('userChanged', res.username);
+          renderWalletUI();
+          mp.setMyProfile({ name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
+        } else {
+          audio.sfxMiss();
+          if (mpStatusMsg) mpStatusMsg.textContent = res.reason;
+        }
+      } else {
+        const res = store.setNickname(raw);
+        if (res.ok) {
+          audio.sfxUnlock();
+          if (mpStatusMsg) mpStatusMsg.textContent = I18n.t('nickSaved', res.nickname);
+          renderWalletUI();
+          mp.setMyProfile({ name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
+        } else {
+          audio.sfxMiss();
+          if (mpStatusMsg) mpStatusMsg.textContent = res.reason;
+        }
+      }
+    });
+  }
+
+  if (btnMpOpenAccount) {
+    btnMpOpenAccount.addEventListener('click', () => {
+      if (multiplayerDialog && multiplayerDialog.open) multiplayerDialog.close();
+      renderAccountDialog();
+      if (accountDialog && !accountDialog.open) accountDialog.showModal();
+    });
+  }
+
+  if (changeUsernameForm) {
+    changeUsernameForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = changeUsernameForm.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await store.changeUsername(changeUsernameInput ? changeUsernameInput.value : '');
+        if (res.ok) {
+          audio.sfxUnlock();
+          if (changeUsernameMsg) changeUsernameMsg.textContent = I18n.t('userChanged', res.username);
+          renderWalletUI();
+          renderAccountDialog();
+          mp.setMyProfile({ name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
+        } else {
+          audio.sfxMiss();
+          if (changeUsernameMsg) changeUsernameMsg.textContent = res.reason;
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+  }
+
+  // --- First-Time Skippable Tutorial ---
+  const TUTORIAL_DONE_KEY = 'pb_tutorial_done_v1';
+  let tutStepIndex = 0;
+
+  function renderTutorialStep() {
+    const steps = [
+      { icon: '🎵', titleKey: 'tutStep1Title', bodyKey: 'tutStep1Body' },
+      { icon: '⚡', titleKey: 'tutStep2Title', bodyKey: 'tutStep2Body' },
+      { icon: '👥', titleKey: 'tutStep3Title', bodyKey: 'tutStep3Body' },
+    ];
+    const safeIdx = Math.max(0, Math.min(steps.length - 1, tutStepIndex));
+    const st = steps[safeIdx];
+    if (tutKicker) tutKicker.textContent = I18n.t('tutKicker');
+    if (tutStepBadge) tutStepBadge.textContent = I18n.t('tutStepOf', safeIdx + 1, steps.length);
+    if (tutIcon) tutIcon.textContent = st.icon;
+    if (tutTitle) tutTitle.textContent = I18n.t(st.titleKey);
+    if (tutBody) tutBody.textContent = I18n.t(st.bodyKey);
+    if (btnTutSkip) btnTutSkip.textContent = I18n.t('tutSkip');
+    if (btnTutNext) btnTutNext.textContent = safeIdx === steps.length - 1 ? I18n.t('tutStart') : I18n.t('tutNext');
+    if (tutDots) {
+      tutDots.querySelectorAll('.tut-dot').forEach((d, idx) => {
+        d.classList.toggle('tut-dot--active', idx === safeIdx);
+      });
+    }
+  }
+
+  function openTutorial(step = 0) {
+    if (!tutorialOverlay) return;
+    tutStepIndex = step;
+    renderTutorialStep();
+    tutorialOverlay.hidden = false;
+  }
+
+  function closeTutorial(markDone = true) {
+    if (!tutorialOverlay) return;
+    tutorialOverlay.hidden = true;
+    if (markDone) {
+      try { localStorage.setItem(TUTORIAL_DONE_KEY, '1'); } catch {}
+    }
+  }
+
+  if (btnTutSkip) btnTutSkip.addEventListener('click', () => closeTutorial(true));
+  if (btnTutNext) {
+    btnTutNext.addEventListener('click', () => {
+      if (tutStepIndex < 2) {
+        tutStepIndex++;
+        audio.sfxSwap();
+        renderTutorialStep();
+      } else {
+        audio.sfxUnlock();
+        closeTutorial(true);
+      }
+    });
+  }
+  if (btnOpenTutorial) {
+    btnOpenTutorial.addEventListener('click', () => {
+      if (helpDialog && helpDialog.open) helpDialog.close();
+      openTutorial(0);
+    });
+  }
+
+  // --- Incoming Friend Invites (Cloud Poll + Banner + List) ---
+  let pendingInvites = [];
+  let activeBannerInvite = null;
+
+  function renderIncomingInvites() {
+    if (!mpIncomingList) return;
+    mpIncomingList.replaceChildren();
+    if (!store.getCurrentUser()) {
+      const p = document.createElement('p');
+      p.className = 'mp-incoming-empty';
+      p.textContent = I18n.t('mpIncomingEmptyGuest');
+      mpIncomingList.appendChild(p);
+      return;
+    }
+    if (!pendingInvites.length) {
+      const p = document.createElement('p');
+      p.className = 'mp-incoming-empty';
+      p.textContent = I18n.t('mpIncomingEmpty');
+      mpIncomingList.appendChild(p);
+      return;
+    }
+    for (const inv of pendingInvites) {
+      const row = document.createElement('div');
+      row.className = 'mp-incoming-row';
+      const label = document.createElement('span');
+      label.textContent = `${inv.fromName} · ${inv.roomCode}`;
+      const joinBtn = document.createElement('button');
+      joinBtn.type = 'button';
+      joinBtn.className = 'px-btn px-btn--cyan px-btn--mini';
+      joinBtn.textContent = I18n.t('mpIncomingJoin');
+      joinBtn.addEventListener('click', () => {
+        void acceptRoomInvite(inv);
+      });
+      row.append(label, joinBtn);
+      mpIncomingList.appendChild(row);
+    }
+  }
+
+  async function acceptRoomInvite(inv) {
+    if (!inv) return;
+    if (inviteToastBanner) inviteToastBanner.hidden = true;
+    activeBannerInvite = null;
+    await store.dismissRoomInvite(inv.id);
+    pendingInvites = pendingInvites.filter((x) => x.id !== inv.id);
+    renderIncomingInvites();
+    openMultiplayer('online');
+    if (mpJoinCodeInput) mpJoinCodeInput.value = inv.roomCode;
+    mp.joinRoom(inv.roomCode, { name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
+  }
+
+  async function refreshIncomingInvites(showBanner = true) {
+    if (!store.getCurrentUser()) {
+      pendingInvites = [];
+      renderIncomingInvites();
+      return;
+    }
+    const res = await store.fetchRoomInvites();
+    if (!res.ok) return;
+    pendingInvites = res.invites;
+    renderIncomingInvites();
+    if (showBanner && pendingInvites.length > 0 && state === 'menu' && inviteToastBanner && inviteBannerText) {
+      activeBannerInvite = pendingInvites[0];
+      inviteBannerText.textContent = I18n.t('mpBannerInvite', activeBannerInvite.fromName, activeBannerInvite.roomCode);
+      inviteToastBanner.hidden = false;
+    } else if (pendingInvites.length === 0 && inviteToastBanner) {
+      inviteToastBanner.hidden = true;
+      activeBannerInvite = null;
+    }
+  }
+
+  if (btnInviteBannerJoin) {
+    btnInviteBannerJoin.addEventListener('click', () => {
+      if (activeBannerInvite) void acceptRoomInvite(activeBannerInvite);
+    });
+  }
+  if (btnInviteBannerDismiss) {
+    btnInviteBannerDismiss.addEventListener('click', async () => {
+      const inv = activeBannerInvite;
+      activeBannerInvite = null;
+      if (inviteToastBanner) inviteToastBanner.hidden = true;
+      if (inv) {
+        await store.dismissRoomInvite(inv.id);
+        pendingInvites = pendingInvites.filter((x) => x.id !== inv.id);
+        renderIncomingInvites();
+      }
+    });
+  }
+  if (btnMpRefreshInvites) {
+    btnMpRefreshInvites.addEventListener('click', () => { void refreshIncomingInvites(false); });
+  }
+
+  // --- Invite Friend by Username ---
+  if (mpInviteUserForm) {
+    mpInviteUserForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const targetUser = (mpInviteUserInput && mpInviteUserInput.value.trim()) || '';
+      if (!targetUser) return;
+      if (btnMpInviteUser) btnMpInviteUser.disabled = true;
+      if (mpStatusMsg) mpStatusMsg.textContent = I18n.t('mpInviteSending');
+      try {
+        if (!mp.roomCode) {
+          await mp.createRoom({ name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
+        }
+        if (!mp.roomCode) {
+          audio.sfxMiss();
+          return;
+        }
+        const res = await store.sendRoomInvite({
+          toUsername: targetUser,
+          roomCode: mp.roomCode,
+          trackId: activeTrack.free ? activeTrack.id : 'starlight-hop',
+          fromName: getDisplayName(),
+        });
+        if (res.ok) {
+          audio.sfxUnlock();
+          if (mpInviteUserInput) mpInviteUserInput.value = '';
+          if (mpStatusMsg) mpStatusMsg.textContent = I18n.t('mpInviteSent', res.invite.toUsername, res.invite.roomCode);
+          trackEvent('mp_invite_user', res.invite.roomCode);
+        } else {
+          audio.sfxMiss();
+          if (mpStatusMsg) mpStatusMsg.textContent = res.reason;
+        }
+      } finally {
+        if (btnMpInviteUser) btnMpInviteUser.disabled = false;
+      }
+    });
+  }
+
+  // Global Android / Hardware Back Handler
+  window.__pbHandleBack = () => {
+    if (tutorialOverlay && !tutorialOverlay.hidden) {
+      closeTutorial(true);
+      return true;
+    }
+    const openDialogs = Array.from(document.querySelectorAll('dialog[open]'));
+    if (openDialogs.length > 0) {
+      const top = openDialogs[openDialogs.length - 1];
+      if (top === resultsDialog) returnToMenu();
+      else top.close('close');
+      return true;
+    }
+    if (state === 'playing') {
+      togglePause();
+      return true;
+    }
+    if (state === 'paused' || state === 'countdown' || state === 'ended') {
+      returnToMenu();
+      return true;
+    }
+    return false;
+  };
+
   // --- Multiplayer Lobby & Local 2P UI Handlers ---
   function switchMpTab(tab) {
     document.querySelectorAll('.mp-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mpTab === tab)));
@@ -3621,10 +4145,10 @@
     if (mpLobbyBox) mpLobbyBox.hidden = !connected;
     if (!connected) return;
     if (mpRoomCodeVal) mpRoomCodeVal.textContent = lobby.roomCode;
-    if (mpPlayerCountVal) mpPlayerCountVal.textContent = `${lobby.players.length} / 4 Oyuncu`;
+    if (mpPlayerCountVal) mpPlayerCountVal.textContent = I18n.t('mpPlayerCount', lobby.players.length);
     if (btnMpHostStart) {
       btnMpHostStart.hidden = lobby.role !== 'host';
-      btnMpHostStart.textContent = `▶ HERKESLE BAŞLAT (${lobby.players.length} KİŞİ)!`;
+      btnMpHostStart.textContent = I18n.t('mpHostStartBtn', lobby.players.length);
     }
     if (mpLobbyRoster) {
       mpLobbyRoster.replaceChildren();
@@ -3657,6 +4181,9 @@
   function openMultiplayer(tab = 'online') {
     if (state === 'playing') togglePause();
     switchMpTab(tab);
+    renderWalletUI();
+    renderIncomingInvites();
+    void refreshIncomingInvites(false);
     if (multiplayerDialog && !multiplayerDialog.open) multiplayerDialog.showModal();
   }
 
@@ -3707,7 +4234,7 @@
     btnMpCopyLink.addEventListener('click', async () => {
       const link = mp.getInviteUrl();
       await copyTextSafely(link);
-      if (mpStatusMsg) mpStatusMsg.textContent = `✓ Davet linki kopyalandı: ${link}`;
+      if (mpStatusMsg) mpStatusMsg.textContent = I18n.t('mpLinkCopied', link);
     });
   }
 
@@ -3716,7 +4243,7 @@
       if (!mp.roomCode) return;
       trackEvent('share_click', 'mp_whatsapp');
       void copyTextSafely(mp.getInviteUrl());
-      if (mpStatusMsg) mpStatusMsg.textContent = '✓ WhatsApp açılıyor (davet linki de kopyalandı)!';
+      if (mpStatusMsg) mpStatusMsg.textContent = I18n.t('mpWhatsAppOpening');
       openWhatsAppShare(mp.getWhatsAppInviteText());
     });
   }
@@ -3731,7 +4258,7 @@
     btnMpLeave.addEventListener('click', () => {
       mp.disconnect();
       mpMode = 'solo';
-      if (mpStatusMsg) mpStatusMsg.textContent = 'Odadan çıkıldı.';
+      if (mpStatusMsg) mpStatusMsg.textContent = I18n.t('mpLeftRoom');
     });
   }
 
@@ -3769,6 +4296,10 @@
       else if (e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) triggerP2Jump(); }
       else if (e.code === 'ArrowDown') { e.preventDefault(); if (!e.repeat) triggerP2Drop(); }
       else if (e.code === 'KeyP') { e.preventDefault(); if (state === 'playing' || state === 'paused') togglePause(); }
+      else if (e.code === 'Escape') {
+        if (state === 'playing' || state === 'paused') { e.preventDefault(); togglePause(); }
+        else if (state === 'countdown') { e.preventDefault(); returnToMenu(); }
+      }
       return;
     }
 
@@ -3789,6 +4320,9 @@
     } else if (e.code === 'KeyP') {
       e.preventDefault();
       if (state === 'playing' || state === 'paused') togglePause();
+    } else if (e.code === 'Escape') {
+      if (state === 'playing' || state === 'paused') { e.preventDefault(); togglePause(); }
+      else if (state === 'countdown') { e.preventDefault(); returnToMenu(); }
     } else if (e.code === 'KeyR' && (state === 'playing' || state === 'paused' || state === 'ended')) {
       e.preventDefault();
       const selectedBeat = Number(sectionSelect.value);
@@ -3815,6 +4349,10 @@
     keys.right = false;
     keys2.left = false;
     keys2.right = false;
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state === 'playing') togglePause();
   });
 
   if (btnP1Jump) {
@@ -3869,8 +4407,14 @@
       activeTrack = Tracks.getTrackById(store.getSelectedTrackId());
       loadTrack(activeTrack);
       renderWalletUI();
+      void refreshIncomingInvites(true);
     }
   });
+  setInterval(() => {
+    if (state === 'menu' && !document.hidden && store.getCurrentUser()) {
+      void refreshIncomingInvites(true);
+    }
+  }, 20000);
 
   store.verifyAndConsumePaymentReturnFromUrl().then((paymentResult) => {
     if (paymentResult && paymentResult.message) {
@@ -3921,6 +4465,12 @@
     openMultiplayer('online');
     if (mpJoinCodeInput) mpJoinCodeInput.value = inviteRoom;
     mp.joinRoom(inviteRoom, { name: getDisplayName(), member: chosenOnlineMember, skin: store.getEquippedSkin() });
+  } else {
+    let tutorialDone = false;
+    try { tutorialDone = Boolean(localStorage.getItem(TUTORIAL_DONE_KEY)); } catch {}
+    if (!tutorialDone) {
+      openTutorial(0);
+    }
   }
 
   requestAnimationFrame(loop);

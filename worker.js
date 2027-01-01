@@ -1414,6 +1414,10 @@ async function handleAccountRequest(request, url, env) {
     const res = await stub.getMe(token);
     return jsonResponse(res.body, res.status || 200, cors);
   }
+  if (action === 'invites' && request.method === 'GET') {
+    const res = await stub.getInvites(token);
+    return jsonResponse(res.body, res.status || 200, cors);
+  }
 
   if (request.method !== 'POST') {
     return jsonResponse({ ok: false, reason: 'Method not allowed' }, 405, cors);
@@ -1445,6 +1449,18 @@ async function handleAccountRequest(request, url, env) {
     const res = await stub.syncState(token, body);
     return jsonResponse(res.body, res.status || 200, cors);
   }
+  if (action === 'username') {
+    const res = await stub.changeUsername(token, body);
+    return jsonResponse(res.body, res.status || 200, cors);
+  }
+  if (action === 'invite') {
+    const res = await stub.sendInvite(token, body);
+    return jsonResponse(res.body, res.status || 200, cors);
+  }
+  if (action === 'invites/dismiss') {
+    const res = await stub.dismissInvite(token, body);
+    return jsonResponse(res.body, res.status || 200, cors);
+  }
 
   return jsonResponse({ ok: false, reason: 'Not found' }, 404, cors);
 }
@@ -1473,6 +1489,17 @@ export class AccountsDO extends DurableObject {
           created_at INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_sessions_user ON account_sessions (username);
+        CREATE TABLE IF NOT EXISTS room_invites (
+          id TEXT PRIMARY KEY,
+          to_username TEXT NOT NULL,
+          from_name TEXT NOT NULL,
+          from_username TEXT NOT NULL DEFAULT '',
+          room_code TEXT NOT NULL,
+          track_id TEXT NOT NULL DEFAULT 'starlight-hop',
+          created_at INTEGER NOT NULL,
+          expires_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_invites_to ON room_invites (to_username, expires_at);
       `);
     });
   }
@@ -1673,6 +1700,149 @@ export class AccountsDO extends DurableObject {
     if (/^[0-9a-f]{32,96}$/i.test(cleanToken)) {
       const tokenHash = await sha256Hex(cleanToken);
       this.ctx.storage.sql.exec('DELETE FROM account_sessions WHERE token_hash = ?', tokenHash);
+    }
+    return { status: 200, body: { ok: true } };
+  }
+
+  async changeUsername(token, body) {
+    const now = Date.now();
+    const currentUser = await this._verifySession(token, now);
+    if (!currentUser) {
+      return { status: 401, body: { ok: false, code: 'unauthorized', reason: 'Oturum süresi doldu.' } };
+    }
+    const nextUser = normalizeAccountUsername(body && body.username);
+    if (nextUser.length < 3 || nextUser.length > 20) {
+      return { status: 400, body: { ok: false, code: 'invalid_username', reason: 'Kullanıcı adı 3-20 karakter (harf/rakam) olmalı.' } };
+    }
+    if (nextUser === currentUser) {
+      return { status: 200, body: { ok: true, username: currentUser, updatedAt: now } };
+    }
+    const exists = this.ctx.storage.sql.exec(
+      'SELECT username FROM accounts WHERE username = ?',
+      nextUser
+    ).toArray()[0];
+    if (exists) {
+      return { status: 409, body: { ok: false, code: 'username_taken', reason: 'Bu kullanıcı adı başka biri tarafından kullanılıyor.' } };
+    }
+    this.ctx.storage.sql.exec(
+      'UPDATE accounts SET username = ?, updated_at = ? WHERE username = ?',
+      nextUser, now, currentUser
+    );
+    this.ctx.storage.sql.exec(
+      'UPDATE account_sessions SET username = ? WHERE username = ?',
+      nextUser, currentUser
+    );
+    this.ctx.storage.sql.exec(
+      'UPDATE room_invites SET to_username = ? WHERE to_username = ?',
+      nextUser, currentUser
+    );
+    this.ctx.storage.sql.exec(
+      'UPDATE room_invites SET from_username = ? WHERE from_username = ?',
+      nextUser, currentUser
+    );
+    return { status: 200, body: { ok: true, username: nextUser, updatedAt: now } };
+  }
+
+  async sendInvite(token, body) {
+    if (!body || typeof body !== 'object') {
+      return { status: 400, body: { ok: false, reason: 'Geçersiz davet isteği.' } };
+    }
+    const now = Date.now();
+    const toUsername = normalizeAccountUsername(body.toUsername);
+    const roomCode = String(body.roomCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const rawTrack = String(body.trackId || 'starlight-hop').trim().toLowerCase();
+    const trackId = /^[a-z0-9-]{2,32}$/.test(rawTrack) ? rawTrack : 'starlight-hop';
+
+    if (toUsername.length < 3 || toUsername.length > 20) {
+      return { status: 400, body: { ok: false, code: 'invalid_username', reason: 'Geçerli bir kullanıcı adı gir (3-20 karakter).' } };
+    }
+    if (!/^[A-Z0-9]{4,8}$/.test(roomCode)) {
+      return { status: 400, body: { ok: false, code: 'invalid_room', reason: 'Geçerli bir oda kodu bulunamadı.' } };
+    }
+
+    const fromUsername = (await this._verifySession(token, now)) || '';
+    if (fromUsername && fromUsername === toUsername) {
+      return { status: 400, body: { ok: false, code: 'self_invite', reason: 'Kendini odaya davet edemezsin.' } };
+    }
+
+    const target = this.ctx.storage.sql.exec(
+      'SELECT username FROM accounts WHERE username = ?',
+      toUsername
+    ).toArray()[0];
+    if (!target) {
+      return {
+        status: 404,
+        body: { ok: false, code: 'user_not_found', reason: `@${toUsername} adında kayıtlı bir oyuncu bulunamadı.` },
+      };
+    }
+
+    const cleanFrom = String(body.fromName || (fromUsername ? `@${fromUsername}` : 'Oyuncu'))
+      .replace(/[<>&"'`\\\u0000-\u001F\u007F]/g, '')
+      .trim()
+      .slice(0, 20) || (fromUsername ? `@${fromUsername}` : 'Oyuncu');
+
+    this.ctx.storage.sql.exec('DELETE FROM room_invites WHERE expires_at <= ?', now);
+    this.ctx.storage.sql.exec(
+      'DELETE FROM room_invites WHERE to_username = ? AND room_code = ?',
+      toUsername, roomCode
+    );
+
+    const id = randomHex(8);
+    const expiresAt = now + 15 * 60 * 1000;
+    this.ctx.storage.sql.exec(
+      `INSERT INTO room_invites (id, to_username, from_name, from_username, room_code, track_id, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      id, toUsername, cleanFrom, fromUsername, roomCode, trackId, now, expiresAt
+    );
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        invite: { id, toUsername, roomCode, trackId, fromName: cleanFrom, fromUsername, expiresAt },
+      },
+    };
+  }
+
+  async getInvites(token) {
+    const now = Date.now();
+    const username = await this._verifySession(token, now);
+    if (!username) {
+      return { status: 401, body: { ok: false, code: 'unauthorized', reason: 'Oturum süresi doldu.' } };
+    }
+    this.ctx.storage.sql.exec('DELETE FROM room_invites WHERE expires_at <= ?', now);
+    const rows = this.ctx.storage.sql.exec(
+      `SELECT id, to_username, from_name, from_username, room_code, track_id, created_at, expires_at
+       FROM room_invites WHERE to_username = ? ORDER BY created_at DESC LIMIT 10`,
+      username
+    ).toArray();
+    const invites = rows.map((r) => ({
+      id: String(r.id),
+      toUsername: String(r.to_username),
+      fromName: String(r.from_name),
+      fromUsername: String(r.from_username || ''),
+      roomCode: String(r.room_code),
+      trackId: String(r.track_id || 'starlight-hop'),
+      createdAt: Number(r.created_at),
+      expiresAt: Number(r.expires_at),
+    }));
+    return { status: 200, body: { ok: true, invites } };
+  }
+
+  async dismissInvite(token, body) {
+    const now = Date.now();
+    const username = await this._verifySession(token, now);
+    if (!username) {
+      return { status: 401, body: { ok: false, code: 'unauthorized', reason: 'Oturum süresi doldu.' } };
+    }
+    const inviteId = String((body && body.inviteId) || '').trim();
+    if (inviteId === '*') {
+      this.ctx.storage.sql.exec('DELETE FROM room_invites WHERE to_username = ?', username);
+    } else if (inviteId) {
+      this.ctx.storage.sql.exec(
+        'DELETE FROM room_invites WHERE id = ? AND to_username = ?',
+        inviteId, username
+      );
     }
     return { status: 200, body: { ok: true } };
   }
