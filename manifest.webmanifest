@@ -4,7 +4,7 @@
   "description": "Özgün 8-bit ritim platform oyunu — canlı nota çalma, DJ Studio ve Stripe güvenli mağaza!",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "orientation": "landscape",
   "background_color": "#07060b",
   "theme_color": "#ff6ec7",

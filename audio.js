@@ -43,9 +43,24 @@
       this.songTime = 0;
       this.lastPerfMs = 0;
       this.synthStepIdx = -1;
+      this._iosUnlocked = false;
+      this._bindFirstTapUnlock();
 
       // Prefetch starter mastered track immediately!
       this._prefetchUrl('assets/starlight-hop.mp3');
+    }
+
+    _bindFirstTapUnlock() {
+      if (typeof window === 'undefined') return;
+      const unlock = () => {
+        this.ensureContext();
+        if (this._iosUnlocked && this.ctx && this.ctx.state === 'running') {
+          window.removeEventListener('touchstart', unlock, true);
+          window.removeEventListener('pointerdown', unlock, true);
+        }
+      };
+      window.addEventListener('touchstart', unlock, { capture: true, passive: true });
+      window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
     }
 
     _prefetchUrl(url) {
@@ -89,6 +104,8 @@
       const audio = new Audio();
       audio.src = url;
       audio.preload = 'metadata';
+      audio.playsInline = true;
+      audio.setAttribute('playsinline', '');
       audio.addEventListener('error', () => { this.mediaFailed = true; });
       this.mediaEl = audio;
     }
@@ -141,6 +158,16 @@
       }
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
+      }
+      if (this.ctx && !this._iosUnlocked) {
+        try {
+          const b = this.ctx.createBuffer(1, 1, 22050);
+          const s = this.ctx.createBufferSource();
+          s.buffer = b;
+          s.connect(this.ctx.destination);
+          s.start(0);
+          this._iosUnlocked = true;
+        } catch {}
       }
       if (this.activeTrack && this.activeTrack.mp3Url && this.rawCache.has(this.activeTrack.mp3Url) && !this.bufferCache.has(this.activeTrack.mp3Url)) {
         this._decodeUrl(this.activeTrack.mp3Url);
