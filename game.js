@@ -1982,8 +1982,9 @@
     lasers = [];
     noteAmmo = Math.max(noteAmmo, 6);
 
-    player.x = Math.min(Math.max(MIN_PLAYER_X, player.x), 220);
+    player.x = Math.min(Math.max(130, player.x), 220);
     player.y = SIDEWALK_Y;
+    invulnTimer = 0;
     player.vy = 0;
     player.grounded = true;
     player.onPlatform = false;
@@ -4769,7 +4770,7 @@
       ctx.translate(0, Math.round(cameraLiftY));
     }
 
-    if (sec.mode === 'pan_up' || sec.mode === 'rooftop' || sec.mode === 'outro') {
+    if (!bossArenaActive && (sec.mode === 'pan_up' || sec.mode === 'rooftop' || sec.mode === 'outro')) {
       const panProgress = sec.mode === 'pan_up'
         ? Math.max(0, Math.min(1, (currentBeat - sec.startBeat) / (sec.endBeat - sec.startBeat)))
         : 1;
@@ -4908,12 +4909,12 @@
         ctx.fillRect(jx - 10, baseY - 2, 20, 4);
         Sprites.drawMember(ctx, player.member, jx, baseY + player.squadJumpY, animClock, player.squadJumpY < -2, false, true, player.ducking);
       }
-    } else if (sec.mode !== 'outro') {
+    } else if (bossArenaActive || sec.mode !== 'outro') {
       if (!blinkHide) {
         if (Sprites.drawPlayerTrail && playerTrail.length > 0) {
           Sprites.drawPlayerTrail(ctx, playerTrail, animClock, feverTimer > 0);
         }
-        if (sec.mode !== 'pan_up') {
+        if (bossArenaActive || sec.mode !== 'pan_up') {
           ctx.fillStyle = 'rgba(0,0,0,0.24)';
           ctx.fillRect(player.x - 10, SIDEWALK_Y - 2, 20, 4);
         }
@@ -5017,7 +5018,7 @@
       Sprites.drawSideToast(ctx, pop.text, 10, 58 + idx * 24, slideT, alpha, accentCol);
     });
 
-    if (sec.mode === 'outro') {
+    if (!bossArenaActive && sec.mode === 'outro') {
       const outroT = Math.min(1, (currentBeat - sec.startBeat) / 6);
       Sprites.drawOutroLogo(ctx, W / 2, -60 + outroT * 235, Math.min(1, outroT * 1.4));
     }
