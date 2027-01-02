@@ -38,9 +38,18 @@ const PORTALS = [
     headSnippet: `<script>window.PB_PORTAL="yandex";</script>\n  <script src="/sdk.js"></script>`,
     expectSdk: 'src="/sdk.js"',
   },
+  {
+    name: 'itchio',
+    zipName: 'pixel-beat-jump-itchio.zip',
+    headSnippet: `<script>window.PB_PORTAL="itchio";</script>`,
+    expectSdk: 'PB_PORTAL="itchio"',
+  },
 ];
 
-fs.rmSync(distRoot, { recursive: true, force: true });
+fs.mkdirSync(distRoot, { recursive: true });
+for (const portal of PORTALS) {
+  fs.rmSync(path.join(distRoot, portal.name), { recursive: true, force: true });
+}
 
 for (const portal of PORTALS) {
   const outDir = path.join(distRoot, portal.name);

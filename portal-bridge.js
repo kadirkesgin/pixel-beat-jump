@@ -1,8 +1,8 @@
-// PIXEL BEAT JUMP - Unified CrazyGames (SDK v3) & Yandex Games (SDK v2) Portal Bridge
-// Activates ONLY when window.PB_PORTAL === 'crazygames' or 'yandex'.
+// PIXEL BEAT JUMP - Unified CrazyGames (SDK v3), Yandex Games (SDK v2) & itch.io Portal Bridge
+// Activates ONLY when window.PB_PORTAL === 'crazygames', 'yandex', or 'itchio'.
 (() => {
   const PORTAL = window.PB_PORTAL;
-  if (PORTAL !== 'crazygames' && PORTAL !== 'yandex') return;
+  if (PORTAL !== 'crazygames' && PORTAL !== 'yandex' && PORTAL !== 'itchio') return;
 
   const INTERSTITIAL_COOLDOWN_MS = 60000;
   let lastInterstitialMs = 0;
@@ -180,7 +180,9 @@
     }
   }
 
-  const initPromise = PORTAL === 'crazygames' ? initCrazyGames() : initYandexGames();
+  const initPromise = PORTAL === 'crazygames'
+    ? initCrazyGames()
+    : (PORTAL === 'yandex' ? initYandexGames() : Promise.resolve());
 
   const PBPortal = {
     name: PORTAL,

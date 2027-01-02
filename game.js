@@ -2440,6 +2440,7 @@
       else if (beatenVariant === 1) awardTrophy('boss_octo');
       else if (beatenVariant === 2) awardTrophy('boss_king');
       if (store.addWeeklyLeaguePoints) store.addWeeklyLeaguePoints(1500);
+      maybeRequestStoreReview('boss_win');
     }
 
     const stScore = Math.max(0, Math.floor(score - stageStartScore));
@@ -3926,6 +3927,25 @@
     }
 
     if (!resultsDialog.open) resultsDialog.showModal();
+    if (!isPreviewEnd && !runUsedAuto && finalScoreInt >= 8000) {
+      maybeRequestStoreReview('high_score');
+    }
+  }
+
+  function maybeRequestStoreReview(reason) {
+    try {
+      const bridge = window.PBAndroidReview;
+      if (!bridge || typeof bridge.requestReview !== 'function') return;
+      const KEY = 'pb_review_prompted_v1';
+      const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+      const last = Number(localStorage.getItem(KEY) || 0);
+      if (last > 0 && Date.now() - last < THIRTY_DAYS_MS) return;
+      localStorage.setItem(KEY, String(Date.now()));
+      bridge.requestReview();
+      if (typeof trackEvent === 'function') trackEvent('review_prompt', reason);
+    } catch {
+      // Ignore unavailable review bridge / storage
+    }
   }
 
   function announceAdUnavailable() {
