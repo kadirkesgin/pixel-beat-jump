@@ -256,7 +256,9 @@
     const ox = Math.round(x - 6 * S);
     const oy = Math.round(footY - 12 * S - jumpH);
 
-    // Shadow on street
+    // Shadow on street (kept calm so foreground pops!)
+    ctx.save();
+    ctx.globalAlpha = 0.68;
     ctx.fillStyle = 'rgba(0,0,0,0.34)';
     ctx.fillRect(Math.round(x - 8), Math.round(footY - 2), 16, 4);
 
@@ -301,6 +303,7 @@
       px(ctx, ox + 3 * S, oy + 11 * S, 2 * S, 1 * S, '#0a0714');
       px(ctx, ox + 7 * S, oy + 11 * S, 2 * S, 1 * S, '#0a0714');
     }
+    ctx.restore();
   }
 
   // Draw Vibrant Musical-Note Platform (with pulsing ♪ beat-head, moving rails & pitch label!)
@@ -1623,27 +1626,48 @@
       let pxOff = 224;
       ctx.font = 'bold 7px "Press Start 2P", monospace';
       ctx.textAlign = 'left';
-      if (pw.lap && pw.lap >= 1) {
-        ctx.fillStyle = 'rgba(20, 12, 34, 0.9)';
-        ctx.fillRect(pxOff, 28, 48, 14);
-        ctx.strokeStyle = pw.lap > 1 ? '#ffd24c' : THEME.accent;
+      if (pw.bossArena) {
+        ctx.fillStyle = 'rgba(48, 8, 30, 0.94)';
+        ctx.fillRect(pxOff, 28, 88, 14);
+        ctx.strokeStyle = '#ff3ea8';
         ctx.lineWidth = 1;
-        ctx.strokeRect(pxOff, 28, 48, 14);
-        ctx.fillStyle = pw.lap > 1 ? '#ffd24c' : '#ffffff';
-        ctx.fillText(isEnHud ? `LAP ${pw.lap}` : `TUR ${pw.lap}`, pxOff + 4, 32);
-        pxOff += 52;
-      }
-      if (pw.stage && pw.stage >= 1) {
-        const rateTxt = Number(pw.speedRate || 1).toFixed(2);
-        const fast = (pw.speedRate || 1) >= 1.15;
-        ctx.fillStyle = 'rgba(8, 22, 34, 0.9)';
-        ctx.fillRect(pxOff, 28, 78, 14);
-        ctx.strokeStyle = fast ? '#ffd24c' : '#5ceeff';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(pxOff, 28, 78, 14);
-        ctx.fillStyle = fast ? '#ffd24c' : '#5ceeff';
-        ctx.fillText(isEnHud ? `S${pw.stage} ${rateTxt}x` : `B${pw.stage} ${rateTxt}x`, pxOff + 4, 32);
-        pxOff += 82;
+        ctx.strokeRect(pxOff, 28, 88, 14);
+        ctx.fillStyle = '#ffd24c';
+        ctx.fillText('BOSS ARENA', pxOff + 5, 32);
+        pxOff += 92;
+      } else {
+        if (pw.lap && pw.lap >= 1) {
+          ctx.fillStyle = 'rgba(20, 12, 34, 0.9)';
+          ctx.fillRect(pxOff, 28, 48, 14);
+          ctx.strokeStyle = pw.lap > 1 ? '#ffd24c' : THEME.accent;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(pxOff, 28, 48, 14);
+          ctx.fillStyle = pw.lap > 1 ? '#ffd24c' : '#ffffff';
+          ctx.fillText(isEnHud ? `LAP ${pw.lap}` : `TUR ${pw.lap}`, pxOff + 4, 32);
+          pxOff += 52;
+        }
+        if (pw.stage && pw.stage >= 1) {
+          const rateTxt = Number(pw.speedRate || 1).toFixed(2);
+          const fast = (pw.speedRate || 1) >= 1.15;
+          ctx.fillStyle = 'rgba(8, 22, 34, 0.9)';
+          ctx.fillRect(pxOff, 28, 78, 14);
+          ctx.strokeStyle = fast ? '#ffd24c' : '#5ceeff';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(pxOff, 28, 78, 14);
+          ctx.fillStyle = fast ? '#ffd24c' : '#5ceeff';
+          ctx.fillText(isEnHud ? `S${pw.stage} ${rateTxt}x` : `B${pw.stage} ${rateTxt}x`, pxOff + 4, 32);
+          pxOff += 82;
+        }
+        if (pw.floor && pw.floor >= 2) {
+          ctx.fillStyle = 'rgba(14, 32, 46, 0.92)';
+          ctx.fillRect(pxOff, 28, 52, 14);
+          ctx.strokeStyle = pw.floor === 3 ? '#ffd24c' : '#5ceeff';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(pxOff, 28, 52, 14);
+          ctx.fillStyle = pw.floor === 3 ? '#ffd24c' : '#5ceeff';
+          ctx.fillText(isEnHud ? `FL ${pw.floor}` : `KAT ${pw.floor}`, pxOff + 5, 32);
+          pxOff += 56;
+        }
       }
       if (pw.dailyBadge) {
         ctx.fillStyle = 'rgba(40, 26, 4, 0.94)';
@@ -2278,12 +2302,20 @@
     ctx.lineWidth = 2;
     ctx.strokeRect(bx - 24, by - 22, 48, 44);
 
-    // Subtle pulsing neon arena spotlight on floor when Boss is active
+    // Pulsing neon arena spotlight on floor when Boss is active
     if (!boss.retreating) {
-      ctx.fillStyle = 'rgba(255, 62, 168, 0.22)';
+      ctx.fillStyle = boss.phase === 2 ? 'rgba(255, 42, 95, 0.34)' : 'rgba(255, 62, 168, 0.22)';
       ctx.beginPath();
       ctx.ellipse(bx, 234, 48, 8, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (boss.phase === 2) {
+      ctx.save();
+      ctx.globalAlpha = 0.42 + Math.sin(animTime * 20) * 0.22;
+      ctx.strokeStyle = '#ff2a5f';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(bx - 33, by - 31, 66, 62);
+      ctx.restore();
     }
     // Crown / DJ Headphones
     ctx.fillStyle = palette.trim;
@@ -2332,7 +2364,7 @@
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#ffd24c';
-    ctx.fillText(`BOSS: ${boss.name}`, hx + 4, hy - 10);
+    ctx.fillText(boss.phase === 2 ? `${boss.name} · ${lang === 'en' ? 'P2!' : 'FAZ 2!'}` : `BOSS: ${boss.name}`, hx + 4, hy - 10);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#fff';
     ctx.fillText(`${Math.max(0, Math.ceil(boss.hp))}/${boss.maxHp}`, hx + bw - 4, hy - 10);
@@ -2384,6 +2416,58 @@
     ctx.restore();
   }
 
+  // Draw Solid Multi-Floor Upper Skywalk / Rooftop Deck (2. Kat & Çatı Katı)
+  function drawUpperDeck(ctx, deck, x, w, animTime) {
+    const rx = Math.round(x);
+    const ry = Math.round(deck.y);
+    const rw = Math.max(80, Math.round(w));
+    const isRoof = deck.floor >= 3;
+    const trim = isRoof ? '#ffd24c' : '#5ceeff';
+    ctx.save();
+    // Steel girder deck body
+    ctx.fillStyle = '#0c0818';
+    ctx.fillRect(rx - 2, ry - 2, rw + 4, 16);
+    ctx.fillStyle = isRoof ? '#332248' : '#1d274a';
+    ctx.fillRect(rx, ry, rw, 12);
+    // Glowing top floor surface
+    ctx.fillStyle = trim;
+    ctx.fillRect(rx, ry, rw, 3);
+    // Tiny safety railing posts
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    for (let pxR = rx + 8; pxR < rx + rw - 8; pxR += 24) {
+      ctx.fillRect(pxR, ry - 10, 2, 10);
+    }
+    ctx.fillRect(rx + 6, ry - 10, rw - 12, 2);
+    // Subtle floor badge
+    ctx.font = 'bold 6px "Press Start 2P", monospace';
+    ctx.fillStyle = trim;
+    ctx.globalAlpha = 0.8 + Math.sin(animTime * 4) * 0.15;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(isRoof ? 'F3 ROOF' : 'F2 SKY', rx + 8, ry + 5);
+    ctx.restore();
+  }
+
+  // Draw Glowing Elevator Jump Pad Launching Players to Upper Floors
+  function drawElevatorPad(ctx, x, groundY, animTime, lang = 'tr') {
+    const rx = Math.round(x - 18);
+    const ry = Math.round(groundY - 10);
+    const pulse = Math.sin(animTime * 9) > 0;
+    ctx.save();
+    ctx.fillStyle = 'rgba(92, 238, 255, 0.25)';
+    ctx.fillRect(rx + 2, ry - 26, 32, 28);
+    ctx.fillStyle = '#0b0818';
+    ctx.fillRect(rx - 2, ry - 2, 40, 12);
+    ctx.fillStyle = pulse ? '#ffd24c' : '#5ceeff';
+    ctx.fillRect(rx, ry, 36, 8);
+    // Upward chevrons
+    ctx.font = 'bold 6px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd24c';
+    ctx.fillText(lang === 'en' ? '▲ UP!' : '▲ ÜST KAT', Math.round(x), ry - (pulse ? 16 : 12));
+    ctx.restore();
+  }
+
   window.PBSprites = {
     SQUAD_ORDER,
     MEMBERS,
@@ -2413,6 +2497,8 @@
     drawBoss,
     drawBossHpBar,
     drawBossProjectile,
+    drawUpperDeck,
+    drawElevatorPad,
     drawHud,
     drawSquadHurdle,
     drawGroundHazard,

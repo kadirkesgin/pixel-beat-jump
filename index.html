@@ -57,7 +57,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=23">
+  <link rel="stylesheet" href="styles.css?v=24">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6504052384002004" crossorigin="anonymous"></script>
 </head>
 <body>
@@ -131,11 +131,6 @@
               <button type="button" id="btnOverlayShop" class="px-btn px-btn--mini">ŞARKI SEÇ</button>
             </div>
 
-            <p class="overlay-sub">
-              <strong>NİL · MASAL · KAI · NİLÜFER</strong> ile canlı müzik notalarında zıplayarak melodiyi SEN çal!
-              <strong>PUAN</strong> biriktirip yeni hit şarkılar aç ya da <strong>Paddle</strong> ile anında satın al.
-            </p>
-
             <div class="mode-pills" role="group" aria-label="Oyun modu seçimi">
               <button type="button" class="px-btn mode-btn" data-mode="rhythm" aria-pressed="true">
                 NORMAL (HYPE BAR)
@@ -167,26 +162,23 @@
               <button type="button" id="btnDailyChallenge" class="px-btn px-btn--gold px-btn--large">
                 📅 GÜNLÜK: TURBO RİTİM
               </button>
-              <button type="button" id="btnCityBuilder" class="px-btn px-btn--cyan px-btn--large">
+            </div>
+
+            <div class="overlay-secondary-row">
+              <button type="button" id="btnCityBuilder" class="px-btn px-btn--cyan px-btn--mini">
                 🏙️ KENDİ ŞEHRİN
               </button>
-              <button type="button" id="btnOverlayMultiplayer" class="px-btn px-btn--cyan px-btn--large">
-                👥 ARKADAŞINI DAVET ET
+              <button type="button" id="btnOverlayMultiplayer" class="px-btn px-btn--mini">
+                👥 ARKADAŞ
               </button>
-              <button type="button" id="btnPlayIntro" class="px-btn px-btn--large">
-                İNTRO
-              </button>
-            </div>
-
-            <div id="missionStrip" class="mission-strip" aria-label="Mini görevler"></div>
-
-            <div class="overlay-custom-row">
-              <button type="button" id="btnOverlayUpload" class="px-btn px-btn--gold overlay-mp3-btn">
-                ♫ KENDİ ŞARKINI SEÇ (2/2 ÜCRETSİZ)
+              <button type="button" id="btnOverlayUpload" class="px-btn px-btn--mini px-btn--gold">
+                ♫ MP3 (2/2)
               </button>
               <input id="customAudioInput" type="file" accept="audio/*" class="visually-hidden">
-              <p id="overlayUploadStatus" class="overlay-upload-status" aria-live="polite"></p>
             </div>
+            <p id="overlayUploadStatus" class="overlay-upload-status" aria-live="polite"></p>
+
+            <div id="missionStrip" class="mission-strip" aria-label="Mini görevler"></div>
           </div>
         </div>
 
@@ -250,6 +242,37 @@
               </button>
             </div>
             <p class="revive-note" id="reviveNoteText" hidden></p>
+          </div>
+        </div>
+
+        <!-- Stage Clear Summary & Inter-Stage Mini Upgrade Shop Overlay -->
+        <div class="screen-overlay screen-overlay--stage-clear" id="stageClearOverlay" hidden>
+          <div class="overlay-card stage-clear-card" role="dialog" aria-modal="true" aria-labelledby="stageClearTitle">
+            <h2 class="overlay-logo stage-clear-title" id="stageClearTitle">🏆 BÖLÜM 1 TAMAMLANDI!</h2>
+            <p class="stage-clear-sub" id="stageClearSub">BOSS YENİLDİ! +500 CÜZDAN PUANI</p>
+
+            <div class="stage-stats-row">
+              <div class="stage-stat"><span id="scLblScore">SKOR</span><strong id="scStageScore">0</strong></div>
+              <div class="stage-stat"><span id="scLblGold">ALTIN</span><strong id="scStageGold">0</strong></div>
+              <div class="stage-stat"><span id="scLblCombo">COMBO</span><strong id="scStageCombo">0x</strong></div>
+              <div class="stage-stat"><span id="scLblWallet">CÜZDAN</span><strong id="scWalletPts">0</strong></div>
+            </div>
+
+            <p class="stage-next-city" id="scNextCity">🌆 SIRADAKİ ŞEHİR: İSTANBUL BOĞAZI (ÜST KATLAR!)</p>
+
+            <div class="stage-shop-head" id="scShopTitle">🛒 HIZLI YÜKSELTME (PUANLARINLA AL)</div>
+            <div class="stage-shop-grid">
+              <button type="button" id="btnScBuyShield" class="px-btn px-btn--mini px-btn--cyan">🛡️ +1 Kalkan · 400★</button>
+              <button type="button" id="btnScBuyHeal" class="px-btn px-btn--mini px-btn--pink">❤️ Enerji %100 · 350★</button>
+              <button type="button" id="btnScBuyPower" class="px-btn px-btn--mini px-btn--gold">⚡ +1 Top Gücü · 600★</button>
+              <button type="button" id="btnScBuyMagnet" class="px-btn px-btn--mini">🧲 Mıknatıs · 450★</button>
+            </div>
+            <p class="stage-shop-msg" id="scShopMsg" aria-live="polite"></p>
+
+            <div class="stage-clear-actions">
+              <button type="button" id="btnScOpenMainShop" class="px-btn">🛒 MAĞAZA</button>
+              <button type="button" id="btnNextStageContinue" class="px-btn px-btn--pink px-btn--large">▶ SIRADAKİ BÖLÜME DEVAM ET</button>
+            </div>
           </div>
         </div>
 
@@ -996,14 +1019,14 @@
     </div>
   </dialog>
 
-  <script src="i18n.js?v=25"></script>
+  <script src="i18n.js?v=26"></script>
   <script src="tracks.js?v=13"></script>
   <script src="store.js?v=22"></script>
   <script src="ads.js?v=14"></script>
   <script src="multiplayer.js?v=12"></script>
   <script src="audio.js?v=26"></script>
-  <script src="sprites.js?v=26"></script>
-  <script src="game.js?v=35"></script>
+  <script src="sprites.js?v=27"></script>
+  <script src="game.js?v=36"></script>
   <script src="pwa.js?v=12"></script>
 </body>
 </html>

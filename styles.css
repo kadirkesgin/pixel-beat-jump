@@ -2438,3 +2438,105 @@ body.pb-playing .smart-install-bar {
   color: #090612;
   border-color: #fff;
 }
+
+/* --- Decluttered Start Secondary Row & Stage Clear Upgrade Shop --- */
+.overlay-secondary-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.42rem;
+}
+
+.screen-overlay--stage-clear {
+  z-index: 29;
+  background: rgb(8 5 18 / 0.88);
+  backdrop-filter: blur(5px);
+}
+
+.stage-clear-card {
+  max-inline-size: min(540px, 92vw);
+  max-block-size: 92vh;
+  max-block-size: 92dvh;
+  overflow-y: auto;
+  border-color: #ffd24c;
+  box-shadow: 0 0 28px rgb(255 210 76 / 0.35), 6px 6px 0 #000;
+  gap: 0.44rem;
+  text-align: center;
+}
+
+.stage-clear-title {
+  color: #ffd24c;
+  font-size: clamp(0.85rem, 2.5vw, 1.15rem);
+}
+
+.stage-clear-sub {
+  margin: 0;
+  font-size: 0.72rem;
+  color: #3ce88b;
+  font-weight: 700;
+}
+
+.stage-stats-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+  inline-size: 100%;
+}
+
+.stage-stat {
+  display: grid;
+  gap: 0.14rem;
+  padding: 0.36rem 0.25rem;
+  background: #0d0a1a;
+  border: 1.5px solid var(--border-pixel);
+}
+
+.stage-stat span {
+  font-family: var(--font-pixel);
+  font-size: 0.42rem;
+  color: var(--ink-muted);
+}
+
+.stage-stat strong {
+  font-family: var(--font-pixel);
+  font-size: 0.62rem;
+  color: #fff;
+}
+
+.stage-next-city {
+  margin: 0;
+  padding: 0.32rem 0.55rem;
+  background: rgb(92 238 255 / 0.12);
+  border: 1.5px solid #5ceeff;
+  color: #c8faff;
+  font-family: var(--font-pixel);
+  font-size: 0.48rem;
+}
+
+.stage-shop-head {
+  font-family: var(--font-pixel);
+  font-size: 0.48rem;
+  color: #ffd24c;
+}
+
+.stage-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.36rem;
+  inline-size: 100%;
+}
+
+.stage-shop-msg {
+  margin: 0;
+  min-block-size: 0.85rem;
+  font-size: 0.66rem;
+  color: #ffd24c;
+}
+
+.stage-clear-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  inline-size: 100%;
+}

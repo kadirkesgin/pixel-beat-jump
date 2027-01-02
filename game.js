@@ -156,6 +156,21 @@
   const btnCityUnlockPts = document.getElementById('btnCityUnlockPts');
   const btnCityUnlockVip = document.getElementById('btnCityUnlockVip');
   const btnCitySavePlay = document.getElementById('btnCitySavePlay');
+  const stageClearOverlay = document.getElementById('stageClearOverlay');
+  const stageClearTitle = document.getElementById('stageClearTitle');
+  const stageClearSub = document.getElementById('stageClearSub');
+  const scStageScore = document.getElementById('scStageScore');
+  const scStageGold = document.getElementById('scStageGold');
+  const scStageCombo = document.getElementById('scStageCombo');
+  const scWalletPts = document.getElementById('scWalletPts');
+  const scNextCity = document.getElementById('scNextCity');
+  const scShopMsg = document.getElementById('scShopMsg');
+  const btnScBuyShield = document.getElementById('btnScBuyShield');
+  const btnScBuyHeal = document.getElementById('btnScBuyHeal');
+  const btnScBuyPower = document.getElementById('btnScBuyPower');
+  const btnScBuyMagnet = document.getElementById('btnScBuyMagnet');
+  const btnScOpenMainShop = document.getElementById('btnScOpenMainShop');
+  const btnNextStageContinue = document.getElementById('btnNextStageContinue');
   const missionStrip = document.getElementById('missionStrip');
   const btnPlayIntro = document.getElementById('btnPlayIntro');
   const reviveOverlay = document.getElementById('reviveOverlay');
@@ -460,6 +475,17 @@
     setTxt('btnCitySavePlay', 'btnCitySavePlay');
     setTxt('btnCityUnlockPts', 'btnCityUnlockPts');
     setTxt('btnCityUnlockVip', 'btnCityUnlockVip');
+    setTxt('scLblScore', 'scStatScore');
+    setTxt('scLblGold', 'scStatGold');
+    setTxt('scLblCombo', 'scStatCombo');
+    setTxt('scLblWallet', 'scStatWallet');
+    setTxt('scShopTitle', 'scShopTitle');
+    setTxt('btnScBuyShield', 'scBuyShield');
+    setTxt('btnScBuyHeal', 'scBuyHeal');
+    setTxt('btnScBuyPower', 'scBuyPower');
+    setTxt('btnScBuyMagnet', 'scBuyMagnet');
+    setTxt('btnScOpenMainShop', 'btnScMainShop');
+    setTxt('btnNextStageContinue', 'btnNextStageContinue');
     setTxt('reviveTitle', 'reviveTitle');
     setTxt('btnRevivePoints', 'revivePointsBtn');
     setTxt('btnReviveSkip', 'reviveSkipBtn');
@@ -621,6 +647,16 @@
   let arenaAmmoDropTimer = 1.5;
   let cityLevelIndex = 0;
   let noteAmmo = 0;
+  let bossBonusDamage = 0;
+  let stageStartScore = 0;
+  let stageStartGold = 0;
+  let stageMaxCombo = 0;
+  let stageClearPendingLapAdvance = false;
+  let upperDecks = [];
+  let elevatorPads = [];
+  let cameraLiftY = 0;
+  let playerFloor = 1;
+  let announcedFloor = 1;
   let bossFireCooldown = 0;
   let bossAttackCount = 0;
   let lastWorldStage = '';
@@ -1705,13 +1741,13 @@
   // --- Gameplay Engine ---
   function initCrowd() {
     npcs = [];
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 5; i++) {
       npcs.push({
-        x: (i * 44 + (i % 3) * 19) % (W + 140) - 40,
-        y: 252 + (i % 4) * 26 + (i % 2) * 8,
-        speed: 18 + (i % 4) * 12,
+        x: (i * 145 + 35) % (W + 100),
+        y: 262 + (i % 2) * 32,
+        speed: 18 + (i % 3) * 10,
         variant: i,
-        phase: i * 0.8,
+        phase: i * 1.1,
       });
     }
   }
@@ -1844,6 +1880,7 @@
       }
     }
 
+    rebuildUpperFloors(startBeat);
     for (const p of platforms) {
       if (p.beat + p.dur < startBeat) p.hit = true;
     }
@@ -1876,6 +1913,44 @@
       color: colors[Math.floor(Math.random() * colors.length)],
       dodged: false,
     });
+  }
+
+  function isVerticalCity(stageId) {
+    if (cityLevelIndex >= 1) return true;
+    if (stageId === 'stage-istanbul' || stageId === 'stage-tokyo' || stageId === 'stage-cairo') return true;
+    if (stageId === 'stage-custom') {
+      const cc = store.getCustomCity();
+      return cc.arch === 'towers' || cc.arch === 'fantasy' || cc.arch === 'istanbul';
+    }
+    return false;
+  }
+
+  function rebuildUpperFloors(startBeat = 0) {
+    upperDecks = [];
+    elevatorPads = [];
+    if (!isVerticalCity(getActiveWorldStage())) return;
+    let deckId = 0;
+    for (const sec of activeChart.sections) {
+      if (sec.mode !== 'platform' && sec.mode !== 'turbo' && sec.mode !== 'tilt') continue;
+      for (let b = sec.startBeat + 4; b < sec.endBeat - 6; b += 14) {
+        if (b < startBeat + 1) continue;
+        // 2nd Floor skywalk deck + elevator jump pad right before it
+        elevatorPads.push({ beat: b - 1.5, y: SIDEWALK_Y, targetFloor: 2, used: false });
+        upperDecks.push({ id: deckId++, beat: b, dur: 5.5, y: 148, floor: 2 });
+        // Coins lined up along 2nd floor
+        for (let cb = b + 0.6; cb < b + 4.8; cb += 1.2) {
+          coins.push({ id: coins.length, beat: cb, y: 130, collected: false });
+        }
+        // Rooftop 3rd Floor deck on alternating climbs!
+        if (deckId % 2 === 1) {
+          elevatorPads.push({ beat: b + 1.2, y: 148, targetFloor: 3, used: false });
+          upperDecks.push({ id: deckId++, beat: b + 2.0, dur: 4.5, y: 98, floor: 3 });
+          for (let cb = b + 2.6; cb < b + 6.0; cb += 1.2) {
+            coins.push({ id: coins.length, beat: cb, y: 80, collected: false });
+          }
+        }
+      }
+    }
   }
 
   function enterBossArena(sec, isEndOfLap = false) {
@@ -1924,22 +1999,28 @@
       { name: 'KING BASS-BOT', variant: 2 },
     ];
     const def = defs[(bossesDefeatedInRun + cityLevelIndex) % defs.length];
-    const maxHp = 16 + Math.min(20, cityLevelIndex * 4);
+    const maxHp = 40 + Math.min(48, cityLevelIndex * 12);
     activeBoss = {
       name: def.name,
       variant: def.variant,
       sectionId: 'ARENA',
       x: W + 85,
       targetX: 548,
-      y: 148,
+      y: 144,
+      baseY: 144,
       hp: maxHp,
       maxHp,
+      phase: 1,
       hitFlash: 0,
       recoilX: 0,
       attackTimer: 1.5,
       chargeTimer: 0,
+      followupTimer: 0,
+      followupKind: null,
       retreating: false,
     };
+    cameraLiftY = 0;
+    playerFloor = 1;
     if (audio.sfxBossAppear) audio.sfxBossAppear();
     triggerHaptic('damage');
     if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 6);
@@ -1952,7 +2033,49 @@
     });
   }
 
+  function hideStageClearOverlay() {
+    if (stageClearOverlay) stageClearOverlay.hidden = true;
+    if (scShopMsg) scShopMsg.textContent = '';
+  }
+
+  function refreshStageClearWalletUI() {
+    if (scWalletPts) scWalletPts.textContent = formatNum(store.getPoints());
+  }
+
+  function continueToNextStage() {
+    hideStageClearOverlay();
+    stageStartScore = Math.floor(score);
+    stageStartGold = gold;
+    stageMaxCombo = 0;
+    announcedFloor = 1;
+    playerFloor = 1;
+    cameraLiftY = 0;
+    const wasEndOfLap = stageClearPendingLapAdvance;
+    stageClearPendingLapAdvance = false;
+
+    if (gameMode === 'rhythm') hype = Math.min(100, hype + 20);
+    else if (gameMode === 'arcade') lives = Math.min(3, lives + 1);
+    invulnTimer = Math.max(invulnTimer, 2.2);
+    transitionGraceTimer = Math.max(transitionGraceTimer, 1.6);
+
+    if (wasEndOfLap) {
+      advanceToNextLap();
+    } else {
+      songTime = arenaFrozenSongTime + 0.05;
+      currentBeat = (songTime - BEAT_OFFSET) / BEAT_SEC;
+      rebuildUpperFloors(currentBeat);
+      pendingStartSec = songTime;
+      countdownTimer = 0.95;
+      countdownStepDur = 0.32;
+      countdownLastDigit = 4;
+      state = 'countdown';
+      lastFrameMs = performance.now();
+    }
+    renderWalletUI();
+  }
+
   function onBossDefeated() {
+    const beatenName = activeBoss ? activeBoss.name : 'BOSS';
     const rewardPts = 2500 * (runBoosters.double ? 2 : 1);
     score += rewardPts;
     bossesDefeatedInRun++;
@@ -1963,50 +2086,54 @@
       spawnParticles(activeBoss.x, activeBoss.y, 40, '#ffd24c');
       spawnParticles(activeBoss.x, activeBoss.y, 28, '#ff3ea8');
     }
-    activePopups.push({
-      text: I18n.t('bossDefeated', formatNum(rewardPts)),
-      style: 'corner',
-      color: '#ffd24c',
-      age: 0,
-      dur: 2.4,
-    });
     trackMission('boss_defeat', 1, 'add');
 
-    const wasEndOfLap = bossArenaEndOfLap;
+    const stScore = Math.max(0, Math.floor(score - stageStartScore));
+    const stGold = Math.max(0, gold - stageStartGold);
+    const walletBonus = Math.min(2000, 500 + stGold * 10);
+    if (gameMode !== 'autoplay' && store.grantRewardedPoints) {
+      store.grantRewardedPoints(walletBonus);
+    }
+
+    stageClearPendingLapAdvance = bossArenaEndOfLap;
     bossArenaActive = false;
     bossArenaEndOfLap = false;
     activeBoss = null;
     bouncingBalls = [];
     bossProjectiles = [];
+    keys.left = false;
+    keys.right = false;
+    keys.down = false;
+    player.ducking = false;
+    if (btnBossFire) btnBossFire.hidden = true;
     if (audio.setLooping) audio.setLooping(false);
+    audio.pause();
 
     // Advance World Tour city ONLY when beating a Boss / completing a major level!
     cityLevelIndex++;
-    if (store.getEquippedStage() === 'stage-classic') {
-      const nextCity = getActiveWorldStage();
-      lastWorldStage = nextCity;
-      const cNames = I18n.t('cityNames') || {};
-      activePopups.push({
-        text: I18n.t('newCityUnlockedToast', cNames[nextCity] || nextCity),
-        style: 'corner',
-        color: '#3ce88b',
-        age: 0,
-        dur: 2.4,
-      });
-    }
+    const nextCityId = getActiveWorldStage();
+    lastWorldStage = nextCityId;
+    const cNames = I18n.t('cityNames') || {};
+    const nextName = cNames[nextCityId] || nextCityId;
 
-    if (gameMode === 'rhythm') hype = Math.min(100, hype + 25);
-    else if (gameMode === 'arcade') lives = Math.min(3, lives + 1);
-    invulnTimer = Math.max(invulnTimer, 2.0);
-    transitionGraceTimer = Math.max(transitionGraceTimer, 1.5);
-
-    if (wasEndOfLap) {
-      advanceToNextLap();
+    if (stageClearOverlay) {
+      if (stageClearTitle) stageClearTitle.textContent = I18n.t('stageClearTitle', cityLevelIndex);
+      if (stageClearSub) stageClearSub.textContent = I18n.t('stageClearSub', beatenName, formatNum(walletBonus));
+      if (scStageScore) scStageScore.textContent = formatNum(stScore);
+      if (scStageGold) scStageGold.textContent = String(stGold);
+      if (scStageCombo) scStageCombo.textContent = `${stageMaxCombo}x`;
+      if (scWalletPts) scWalletPts.textContent = formatNum(store.getPoints());
+      if (scNextCity) {
+        scNextCity.textContent = isVerticalCity(nextCityId)
+          ? I18n.t('scNextCityUpper', nextName)
+          : I18n.t('scNextCity', nextName);
+      }
+      if (scShopMsg) scShopMsg.textContent = '';
+      stageClearOverlay.hidden = false;
+      state = 'stage_clear';
+      renderWalletUI();
     } else {
-      songTime = arenaFrozenSongTime + 0.05;
-      currentBeat = (songTime - BEAT_OFFSET) / BEAT_SEC;
-      audio.start(songTime);
-      lastFrameMs = performance.now();
+      continueToNextStage();
     }
   }
 
@@ -2160,24 +2287,17 @@
 
   function fireCollectedNotesAtBoss() {
     if (state !== 'playing' || !activeBoss || activeBoss.retreating || activeBoss.hp <= 0) return;
+    if (bossFireCooldown > 0) return;
     if (noteAmmo > 0) {
-      const volley = Math.min(4, noteAmmo);
-      noteAmmo -= volley;
-      for (let i = 0; i < volley; i++) {
-        bossProjectiles.push({
-          x: player.x + 12 + i * 10,
-          y: player.y - 16 - (i % 2) * 14,
-          dmg: 2,
-          fromAmmo: true,
-          life: 1.5,
-        });
-      }
-      score += volley * 80;
+      bossFireCooldown = 0.26;
+      noteAmmo--;
+      firePlayerBoltAtBoss(2 + bossBonusDamage, true);
+      score += 80;
       if (audio.sfxNoteThrow) audio.sfxNoteThrow();
       triggerHaptic('perfect');
-      spawnParticles(player.x + 14, player.y - 18, 10, '#ffd24c');
-    } else if (bossFireCooldown <= 0) {
-      bossFireCooldown = 0.45;
+      spawnParticles(player.x + 14, player.y - 18, 8, '#ffd24c');
+    } else {
+      bossFireCooldown = 0.48;
       firePlayerBoltAtBoss(1, true);
       if (audio.sfxNoteThrow) audio.sfxNoteThrow();
     }
@@ -2186,11 +2306,13 @@
   function updateBouncingBalls(dt, sec) {
     if (sec.mode === 'intro' || sec.mode === 'pan_up' || sec.mode === 'outro') return;
     const isGoldStorm = isDailyChallengeRun && activeDailyConfig && activeDailyConfig.mod === 'gold_storm';
-    const spawnInterval = (feverTimer > 0 || isGoldStorm) ? 1.55 : 2.8;
-    bonusBallTimer -= dt;
-    if (bonusBallTimer <= 0) {
-      bonusBallTimer = spawnInterval;
-      spawnSideBonusBall();
+    if (!bossArenaActive) {
+      const spawnInterval = (feverTimer > 0 || isGoldStorm) ? 3.5 : 7.0;
+      bonusBallTimer -= dt;
+      if (bonusBallTimer <= 0 && bouncingBalls.length < 3) {
+        bonusBallTimer = spawnInterval;
+        spawnSideBonusBall();
+      }
     }
 
     const isSquad = !bossArenaActive && (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop');
@@ -2296,6 +2418,14 @@
           activeBoss.hp -= pr.dmg;
           activeBoss.hitFlash = 0.2;
           activeBoss.recoilX = 10;
+          if (activeBoss.phase === 1 && activeBoss.hp > 0 && activeBoss.hp <= activeBoss.maxHp * 0.5) {
+            activeBoss.phase = 2;
+            activeBoss.attackTimer = 0.9;
+            if (audio.sfxBossAppear) audio.sfxBossAppear();
+            triggerHaptic('damage');
+            if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 8);
+            activePopups.push({ text: I18n.t('bossPhase2'), style: 'corner', color: '#ff2a5f', age: 0, dur: 2.0 });
+          }
           if (audio.sfxBossHit) audio.sfxBossHit();
           spawnParticles(activeBoss.x - 16, activeBoss.y, 10, pr.dmg >= 3 ? '#ffd24c' : '#5ceeff');
           if (activeBoss.hp <= 0) {
@@ -2326,45 +2456,49 @@
     }
 
     activeBoss.x += (activeBoss.targetX - activeBoss.x) * Math.min(1, dt * 4);
+    activeBoss.y = (activeBoss.baseY || 144) + Math.sin(animClock * (activeBoss.phase === 2 ? 3.2 : 1.8)) * 22;
+
+    if (activeBoss.followupTimer > 0) {
+      activeBoss.followupTimer -= dt;
+      if (activeBoss.followupTimer <= 0 && activeBoss.followupKind) {
+        const speedBoost = Math.min(75, cityLevelIndex * 18) + (activeBoss.phase === 2 ? 42 : 0);
+        const fY = SIDEWALK_Y;
+        if (activeBoss.followupKind === 'hazard_high') {
+          bouncingBalls.push({ kind: 'hazard_high', x: activeBoss.x - 28, y: fY - 29, vx: -(205 + speedBoost), vy: 0, radius: 10, bounces: 0, dodged: false });
+        } else {
+          bouncingBalls.push({ kind: 'hazard_low', x: activeBoss.x - 28, y: activeBoss.y + 8, vx: -(180 + speedBoost), vy: -140, radius: 10, bounces: 0, dodged: false });
+        }
+        activeBoss.followupKind = null;
+      }
+    }
+
     if (activeBoss.chargeTimer > 0) {
       activeBoss.chargeTimer -= dt;
       if (activeBoss.chargeTimer <= 0) {
         bossAttackCount++;
-        const speedBoost = Math.min(65, (lap - 1) * 18);
-        const isSquad = sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop';
-        const fY = sec.mode === 'rooftop' ? SKYBRIDGE_Y : (isSquad ? ROAD_RUN_Y : SIDEWALK_Y);
-        if (bossAttackCount % 2 === 0) {
-          // HIGH horizontal laser beam — player MUST DUCK (↓)!
-          bouncingBalls.push({
-            kind: 'hazard_high',
-            x: activeBoss.x - 28,
-            y: fY - 29,
-            vx: -(190 + speedBoost),
-            vy: 0,
-            radius: 10,
-            bounces: 0,
-            dodged: false,
-          });
+        const speedBoost = Math.min(75, cityLevelIndex * 18) + (activeBoss.phase === 2 ? 42 : 0);
+        const isSquad = !bossArenaActive && (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop');
+        const fY = bossArenaActive ? SIDEWALK_Y : (sec.mode === 'rooftop' ? SKYBRIDGE_Y : (isSquad ? ROAD_RUN_Y : SIDEWALK_Y));
+        const isHigh = bossAttackCount % 2 === 0;
+        if (isHigh) {
+          bouncingBalls.push({ kind: 'hazard_high', x: activeBoss.x - 28, y: fY - 29, vx: -(195 + speedBoost), vy: 0, radius: 10, bounces: 0, dodged: false });
         } else {
-          // LOW spiky bomb orb — player MUST JUMP (▲)!
-          bouncingBalls.push({
-            kind: 'hazard_low',
-            x: activeBoss.x - 28,
-            y: activeBoss.y + 8,
-            vx: -(165 + speedBoost),
-            vy: -135,
-            radius: 10,
-            bounces: 0,
-            dodged: false,
-          });
+          bouncingBalls.push({ kind: 'hazard_low', x: activeBoss.x - 28, y: activeBoss.y + 8, vx: -(170 + speedBoost), vy: -135, radius: 10, bounces: 0, dodged: false });
+        }
+        // Phase 2 fires a challenging 1-2 jump-then-duck combo!
+        if (activeBoss.phase === 2) {
+          activeBoss.followupKind = isHigh ? 'hazard_low' : 'hazard_high';
+          activeBoss.followupTimer = 0.78;
         }
         spawnSideBonusBall('left');
       }
     } else {
       activeBoss.attackTimer -= dt;
       if (activeBoss.attackTimer <= 0) {
-        activeBoss.chargeTimer = 0.48;
-        activeBoss.attackTimer = Math.max(1.8, 2.7 - (lap - 1) * 0.25);
+        activeBoss.chargeTimer = activeBoss.phase === 2 ? 0.36 : 0.48;
+        activeBoss.attackTimer = activeBoss.phase === 2
+          ? Math.max(1.2, 1.45 - cityLevelIndex * 0.08)
+          : Math.max(1.6, 2.0 - cityLevelIndex * 0.08);
       }
     }
   }
@@ -2496,6 +2630,15 @@
     bossArenaEndOfLap = false;
     lapEndBossFought = false;
     cityLevelIndex = 0;
+    bossBonusDamage = 0;
+    stageStartScore = 0;
+    stageStartGold = 0;
+    stageMaxCombo = 0;
+    stageClearPendingLapAdvance = false;
+    cameraLiftY = 0;
+    playerFloor = 1;
+    announcedFloor = 1;
+    hideStageClearOverlay();
     if (audio.setLooping) audio.setLooping(false);
     noteAmmo = 0;
     bossFireCooldown = 0;
@@ -2809,11 +2952,14 @@
       closingResultsForMenu = false;
     }
     hideReviveOverlay();
+    hideStageClearOverlay();
     bouncingBalls = [];
     bossProjectiles = [];
     activeBoss = null;
     bossArenaActive = false;
     bossArenaEndOfLap = false;
+    cameraLiftY = 0;
+    playerFloor = 1;
     if (audio.setLooping) audio.setLooping(false);
     if (isDailyChallengeRun) {
       isDailyChallengeRun = false;
@@ -3611,6 +3757,7 @@
   }
 
   function addFloatingText(text, x, y, color) {
+    if (floatingTexts.length >= 5) floatingTexts.shift();
     floatingTexts.push({
       text,
       x,
@@ -3742,6 +3889,8 @@
     runBoosters.feverRatio = feverTimer > 0 ? (feverTimer / FEVER_DURATION) : 0;
     runBoosters.tempMagnet = tempMagnetTimer > 0;
     runBoosters.dailyBadge = isDailyChallengeRun ? I18n.t('dailyBadgeShort') : '';
+    runBoosters.bossArena = bossArenaActive;
+    runBoosters.floor = playerFloor;
     runBoosters.lang = I18n ? I18n.getLang() : 'tr';
 
     if (bossArenaActive) {
@@ -4164,7 +4313,9 @@
             const isComboMilestone = combo % 10 === 0;
             hype = Math.min(100, hype + (isPerfect ? 4.2 : 3.2) + (isComboMilestone ? 10 : 0));
             const feverMult = feverTimer > 0 ? 3 : 1;
-            const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1) * feverMult;
+            const floorBonus = playerFloor === 3 ? 1.5 : (playerFloor === 2 ? 1.25 : 1);
+            const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1) * feverMult * floorBonus;
+            if (combo > stageMaxCombo) stageMaxCombo = combo;
             const pts = Math.round(((isPerfect ? 210 : 150) + p.tier * 25) * mult);
             score += pts;
             noteAmmo = Math.min(12, noteAmmo + (isPerfect ? 2 : 1));
@@ -4218,6 +4369,55 @@
         addFloatingText('BOUNCE!', sx, SIDEWALK_Y - 30, activeTrack.accent);
       }
     }
+
+    // Elevator jump pads launch player smoothly up to 2nd Floor & Rooftop 3rd Floor!
+    for (const ep of elevatorPads) {
+      if (ep.used) continue;
+      const ex = REF_X + (ep.beat - currentBeat) * pxPerBeat;
+      if (Math.abs(player.x - ex) < 24 && Math.abs(player.y - ep.y) < 18 && player.vy >= 0) {
+        ep.used = true;
+        player.vy = JUMP_VEL * 1.38;
+        player.grounded = false;
+        player.onPlatform = false;
+        player.jumpsLeft = 2;
+        if (audio.sfxPowerup) audio.sfxPowerup();
+        triggerHaptic('pickup');
+        spawnParticles(ex, ep.y - 6, 14, '#5ceeff');
+        addFloatingText(ep.targetFloor === 3 ? I18n.t('floor3Toast') : I18n.t('floor2Toast'), ex, ep.y - 34, '#ffd24c');
+      }
+    }
+
+    // Solid one-way Upper City Skywalk / Rooftop Decks (2. Kat & Çatı Katı)
+    let onAnyDeckFloor = 1;
+    if (!keys.down) {
+      for (const dk of upperDecks) {
+        const dx1 = REF_X + (dk.beat - currentBeat) * pxPerBeat;
+        const dx2 = dx1 + dk.dur * pxPerBeat;
+        if (player.x + 11 >= dx1 && player.x - 11 <= dx2) {
+          if (player.vy >= 0 && prevY <= dk.y + 16 && player.y >= dk.y - 4) {
+            player.y = dk.y;
+            player.vy = 0;
+            player.grounded = true;
+            player.onPlatform = true;
+            player.jumpsLeft = 2;
+            onAnyDeckFloor = dk.floor;
+            if (announcedFloor < dk.floor) {
+              announcedFloor = dk.floor;
+              addFloatingText(dk.floor === 3 ? I18n.t('floor3Toast') : I18n.t('floor2Toast'), player.x, dk.y - 30, '#ffd24c');
+            }
+            break;
+          }
+        }
+      }
+    }
+    if (player.grounded && player.y >= SIDEWALK_Y - 2) {
+      playerFloor = 1;
+      announcedFloor = 1;
+    } else if (onAnyDeckFloor >= 2) {
+      playerFloor = onAnyDeckFloor;
+    }
+    const targetLift = player.y < 126 ? 34 : (player.y < 172 ? 18 : 0);
+    cameraLiftY += (targetLift - cameraLiftY) * Math.min(1, dt * 5);
 
     if (!player.grounded && player.y >= SIDEWALK_Y) {
       player.y = SIDEWALK_Y;
@@ -4565,6 +4765,10 @@
       ctx.translate(-worldFocusX, -worldFocusY);
     }
 
+    if (!bossArenaActive && cameraLiftY > 0.3) {
+      ctx.translate(0, Math.round(cameraLiftY));
+    }
+
     if (sec.mode === 'pan_up' || sec.mode === 'rooftop' || sec.mode === 'outro') {
       const panProgress = sec.mode === 'pan_up'
         ? Math.max(0, Math.min(1, (currentBeat - sec.startBeat) / (sec.endBeat - sec.startBeat)))
@@ -4574,14 +4778,30 @@
       Sprites.drawStreetBackground(ctx, scrollX, W, H, currentTurbo, animClock, getActiveWorldStage(), store.getCustomCity());
     }
 
-    if (sec.mode !== 'pan_up' && sec.mode !== 'rooftop' && sec.mode !== 'outro' && currentTurbo < 0.5) {
-      const excited = sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.lasers;
+    if (!bossArenaActive && sec.mode !== 'pan_up' && sec.mode !== 'rooftop' && sec.mode !== 'outro' && currentTurbo < 0.5) {
+      const excited = feverTimer > 0 || sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.lasers;
       for (const npc of npcs) {
         if (npc.y < ROAD_RUN_Y) Sprites.drawNpc(ctx, npc.x, npc.y, npc.variant, npc.phase, excited);
       }
     }
 
     if (!bossArenaActive && (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt')) {
+      if (Sprites.drawUpperDeck) {
+        for (const dk of upperDecks) {
+          const dx1 = REF_X + (dk.beat - currentBeat) * pxPerBeat;
+          const dw = dk.dur * pxPerBeat;
+          if (dx1 + dw < -40 || dx1 > W + 40) continue;
+          Sprites.drawUpperDeck(ctx, dk, dx1, dw, animClock);
+        }
+      }
+      if (Sprites.drawElevatorPad) {
+        const eLang = I18n ? I18n.getLang() : 'tr';
+        for (const ep of elevatorPads) {
+          if (ep.used) continue;
+          const ex = REF_X + (ep.beat - currentBeat) * pxPerBeat;
+          if (ex >= -40 && ex <= W + 40) Sprites.drawElevatorPad(ctx, ex, ep.y, animClock, eLang);
+        }
+      }
       const beatFrac = ((currentBeat % 1) + 1) % 1;
       const beatPulse = Math.max(0, 1 - beatFrac * 2.8);
 
@@ -4723,7 +4943,7 @@
       }
     }
 
-    if (sec.mode !== 'pan_up' && sec.mode !== 'rooftop' && sec.mode !== 'outro' && currentTurbo < 0.5) {
+    if (!bossArenaActive && sec.mode !== 'pan_up' && sec.mode !== 'rooftop' && sec.mode !== 'outro' && currentTurbo < 0.5) {
       const excited = sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.lasers;
       for (const npc of npcs) {
         if (npc.y >= ROAD_RUN_Y) Sprites.drawNpc(ctx, npc.x, npc.y, npc.variant, npc.phase, excited);
@@ -4788,7 +5008,7 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    const visiblePopups = activePopups.slice(-3);
+    const visiblePopups = activePopups.slice(-2);
     visiblePopups.forEach((pop, idx) => {
       const t = pop.age / pop.dur;
       const slideT = Math.min(1, t / 0.16);
@@ -5028,7 +5248,33 @@
       },
     });
   });
-  btnPlayIntro.addEventListener('click', () => { mpMode = 'solo'; startGame(0); });
+  if (btnPlayIntro) btnPlayIntro.addEventListener('click', () => { mpMode = 'solo'; startGame(0); });
+  btnNextStageContinue?.addEventListener('click', () => continueToNextStage());
+  btnScOpenMainShop?.addEventListener('click', () => openShop('tracks'));
+  const buyStageUpgrade = (cost, label, applyFn) => {
+    if (!store.spendPoints(cost)) {
+      if (scShopMsg) scShopMsg.textContent = I18n.t('scNoPoints');
+      return;
+    }
+    applyFn();
+    audio.sfxPowerup?.();
+    if (scShopMsg) scShopMsg.textContent = I18n.t('scBought', label);
+    refreshStageClearWalletUI();
+    renderWalletUI();
+  };
+  btnScBuyShield?.addEventListener('click', () => buyStageUpgrade(400, I18n.t('scBuyShield'), () => {
+    runBoosters.shield = Math.min(5, (runBoosters.shield || 0) + 1);
+  }));
+  btnScBuyHeal?.addEventListener('click', () => buyStageUpgrade(350, I18n.t('scBuyHeal'), () => {
+    hype = 100;
+    lives = 3;
+  }));
+  btnScBuyPower?.addEventListener('click', () => buyStageUpgrade(600, I18n.t('scBuyPower'), () => {
+    bossBonusDamage = Math.min(4, bossBonusDamage + 1);
+  }));
+  btnScBuyMagnet?.addEventListener('click', () => buyStageUpgrade(450, I18n.t('scBuyMagnet'), () => {
+    tempMagnetTimer = Math.max(tempMagnetTimer, 45.0);
+  }));
   if (btnMenu) btnMenu.addEventListener('click', () => {
     if (state !== 'menu') returnToMenu();
   });
@@ -5072,7 +5318,10 @@
     settingsDialog.showModal();
   });
 
-  shopDialog.addEventListener('close', () => { shopDialog.returnValue = ''; });
+  shopDialog.addEventListener('close', () => {
+    shopDialog.returnValue = '';
+    if (state === 'stage_clear') refreshStageClearWalletUI();
+  });
   helpDialog.addEventListener('close', () => { helpDialog.returnValue = ''; });
   settingsDialog.addEventListener('close', () => { settingsDialog.returnValue = ''; });
 
@@ -5559,6 +5808,10 @@
     }
     if (state === 'revive') {
       skipReviveToResults();
+      return true;
+    }
+    if (state === 'stage_clear') {
+      continueToNextStage();
       return true;
     }
     if (state === 'playing') {
