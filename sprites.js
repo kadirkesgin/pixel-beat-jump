@@ -229,7 +229,7 @@
     ctx.restore();
   }
 
-  // Draw Monochrome Street Crowd NPC (pedestrians & chorus jumpers!)
+  // Draw Colorful Concert Crowd NPC (stylish hoodies + waving glowsticks during hype!)
   function drawNpc(ctx, x, footY, variant, bouncePhase, excited) {
     const S = 2;
     const jumpH = excited ? Math.abs(Math.sin(bouncePhase)) * 18 : Math.abs(Math.sin(bouncePhase)) * 2;
@@ -237,35 +237,49 @@
     const oy = Math.round(footY - 12 * S - jumpH);
 
     // Shadow on street
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
     ctx.fillRect(Math.round(x - 8), Math.round(footY - 2), 16, 4);
 
-    // Chibi head
-    px(ctx, ox + 2 * S, oy + 0 * S, 8 * S, 7 * S, '#000');
+    // Hoodie palette (vibrant arcade colors)
+    const hoodieColors = ['#ff5ebc', '#5ceeff', '#ffd24c', '#3ce88b', '#c678ff'];
+    const hoodie = hoodieColors[Math.abs(variant) % hoodieColors.length];
     const isDarkHair = variant % 2 === 0;
+
+    // Chibi head
+    px(ctx, ox + 2 * S, oy + 0 * S, 8 * S, 7 * S, '#0a0714');
     if (isDarkHair) {
-      px(ctx, ox + 3 * S, oy + 1 * S, 6 * S, 3 * S, '#18181b');
-      px(ctx, ox + 3 * S, oy + 3 * S, 6 * S, 3 * S, '#e2e2e5');
-      px(ctx, ox + 2 * S, oy + 2 * S, 2 * S, 4 * S, '#18181b');
-      px(ctx, ox + 8 * S, oy + 2 * S, 2 * S, 4 * S, '#18181b');
+      px(ctx, ox + 3 * S, oy + 1 * S, 6 * S, 3 * S, '#2b1d42');
+      px(ctx, ox + 3 * S, oy + 3 * S, 6 * S, 3 * S, '#f4d8c4');
+      px(ctx, ox + 2 * S, oy + 2 * S, 2 * S, 4 * S, '#2b1d42');
+      px(ctx, ox + 8 * S, oy + 2 * S, 2 * S, 4 * S, '#2b1d42');
     } else {
-      px(ctx, ox + 3 * S, oy + 1 * S, 6 * S, 5 * S, '#dedee2');
+      px(ctx, ox + 3 * S, oy + 1 * S, 6 * S, 2 * S, '#ffd24c');
+      px(ctx, ox + 3 * S, oy + 3 * S, 6 * S, 3 * S, '#f8dfc9');
     }
     // Tiny eyes
-    px(ctx, ox + 4 * S, oy + 4 * S, 1 * S, 1 * S, '#000');
-    px(ctx, ox + 7 * S, oy + 4 * S, 1 * S, 1 * S, '#000');
+    px(ctx, ox + 4 * S, oy + 4 * S, 1 * S, 1 * S, '#0a0714');
+    px(ctx, ox + 7 * S, oy + 4 * S, 1 * S, 1 * S, '#0a0714');
 
-    // Body
-    px(ctx, ox + 3 * S, oy + 7 * S, 6 * S, 4 * S, '#000');
-    px(ctx, ox + 4 * S, oy + 8 * S, 4 * S, 2 * S, isDarkHair ? '#6e6e76' : '#c6c6cc');
+    // Colorful Hoodie Body
+    px(ctx, ox + 3 * S, oy + 7 * S, 6 * S, 4 * S, '#0a0714');
+    px(ctx, ox + 4 * S, oy + 8 * S, 4 * S, 2 * S, hoodie);
+
+    // Waving neon glowstick when excited!
+    if (excited) {
+      const wave = Math.sin(bouncePhase * 2) > 0 ? 1 : -1;
+      const gx = ox + (wave > 0 ? 9 : 1) * S;
+      const gy = oy + 4 * S - (jumpH > 4 ? 4 : 0);
+      px(ctx, gx, gy, 2, 10, hoodie);
+      px(ctx, gx, gy, 2, 4, '#ffffff');
+    }
 
     // Feet
     if (excited && jumpH > 4) {
-      px(ctx, ox + 2 * S, oy + 10 * S, 2 * S, 2 * S, '#000');
-      px(ctx, ox + 8 * S, oy + 10 * S, 2 * S, 2 * S, '#000');
+      px(ctx, ox + 2 * S, oy + 10 * S, 2 * S, 2 * S, '#0a0714');
+      px(ctx, ox + 8 * S, oy + 10 * S, 2 * S, 2 * S, '#0a0714');
     } else {
-      px(ctx, ox + 3 * S, oy + 11 * S, 2 * S, 1 * S, '#000');
-      px(ctx, ox + 7 * S, oy + 11 * S, 2 * S, 1 * S, '#000');
+      px(ctx, ox + 3 * S, oy + 11 * S, 2 * S, 1 * S, '#0a0714');
+      px(ctx, ox + 7 * S, oy + 11 * S, 2 * S, 1 * S, '#0a0714');
     }
   }
 
@@ -324,10 +338,15 @@
         ctx.textAlign = 'left';
         ctx.textBaseline = 'bottom';
         const floatY = py - 3 - Math.round(beatPulse * 2);
+        // Tiny pixel accent square instead of comma-like ♪ glyph
         ctx.fillStyle = '#000000';
-        ctx.fillText(`♪${noteLabel}`, rx + 2, floatY + 1);
+        ctx.fillRect(rx + 1, floatY - 6, 5, 5);
+        ctx.fillStyle = isNextTarget ? '#ffd24c' : THEME.accentBright;
+        ctx.fillRect(rx + 2, floatY - 5, 3, 3);
+        ctx.fillStyle = '#000000';
+        ctx.fillText(noteLabel, rx + 9, floatY + 1);
         ctx.fillStyle = isNextTarget ? '#ffffff' : THEME.accentBright;
-        ctx.fillText(`♪${noteLabel}`, rx + 1, floatY);
+        ctx.fillText(noteLabel, rx + 8, floatY);
         ctx.restore();
       }
     } else {
@@ -378,28 +397,39 @@
     ctx.restore();
   }
 
-  // Draw rotating Accent GOLD Coin
+  // Draw gleaming Golden Arcade Coin (unmistakable contrast vs pink platforms!)
   function drawCoin(ctx, cx, cy, animTime) {
     const frame = Math.floor(animTime * 8) % 4;
-    const widths = [12, 8, 4, 8];
+    const widths = [14, 10, 5, 10];
     const w = widths[frame];
     const h = 16;
+    const bob = Math.sin(animTime * 5 + cx * 0.04) * 2;
     const x = Math.round(cx - w / 2);
-    const y = Math.round(cy - h / 2);
+    const y = Math.round(cy - h / 2 + bob);
 
-    ctx.fillStyle = '#000';
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = '#ffd24c';
+    ctx.beginPath();
+    ctx.arc(Math.round(cx), Math.round(cy + bob), 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = '#1b0f04';
     ctx.fillRect(x - 2, y + 2, w + 4, h - 4);
     ctx.fillRect(x, y, w, h);
 
-    ctx.fillStyle = THEME.accent;
+    ctx.fillStyle = '#ffae19';
     ctx.fillRect(x, y + 2, w, h - 4);
     if (w >= 8) {
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#ffd24c';
+      ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+      ctx.fillStyle = '#fff9cc';
       ctx.fillRect(x + 2, y + 3, 2, h - 6);
     }
   }
 
-  // Draw Iconic Monochrome Street OR Premium Neon Tokyo & Galaxy Stage!
+  // Draw Vibrant Twilight Arcade City OR Premium Neon Tokyo & Galaxy Stage!
   function drawStreetBackground(ctx, scrollX, W, H, turboIntensity = 0) {
     const sidewalkTop = 212;
     const curbY = 236;
@@ -415,8 +445,73 @@
       return;
     }
 
-    ctx.fillStyle = '#8b8b92';
+    // Rich synth-twilight sky gradient (warm, lively, inviting!)
+    const sky = ctx.createLinearGradient(0, 0, 0, sidewalkTop);
+    sky.addColorStop(0, '#140a2e');
+    sky.addColorStop(0.45, '#2c1552');
+    sky.addColorStop(0.78, '#5c226b');
+    sky.addColorStop(1, '#ad4478');
+    ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, sidewalkTop);
+
+    // Glowing arcade twilight sun / moon on upper right horizon
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 194, 120, 0.22)';
+    ctx.beginPath();
+    ctx.arc(510, 86, 48, 0, Math.PI * 2);
+    ctx.fill();
+    const sunG = ctx.createLinearGradient(510, 52, 510, 120);
+    sunG.addColorStop(0, '#fff0b3');
+    sunG.addColorStop(0.55, '#ff99c8');
+    sunG.addColorStop(1, '#ff5ebc');
+    ctx.fillStyle = sunG;
+    ctx.beginPath();
+    ctx.arc(510, 86, 30, 0, Math.PI * 2);
+    ctx.fill();
+    // Retro sunset stripes
+    ctx.fillStyle = '#5c226b';
+    ctx.fillRect(476, 94, 68, 3);
+    ctx.fillRect(476, 102, 68, 4);
+    ctx.fillRect(476, 110, 68, 5);
+    ctx.restore();
+
+    // Twinkling stars
+    for (let i = 0; i < 34; i++) {
+      const sx = ((i * 79 - Math.floor(scrollX * 0.06)) % W + W) % W;
+      const sy = 8 + ((i * 31) % 72);
+      ctx.fillStyle = i % 5 === 0 ? '#5ceeff' : (i % 3 === 0 ? '#ffe08a' : '#ffffff');
+      ctx.fillRect(sx, sy, i % 4 === 0 ? 2 : 1, i % 4 === 0 ? 2 : 1);
+    }
+
+    // Soft distant pixel clouds
+    const cloudSpan = 720;
+    for (let c = 0; c < 4; c++) {
+      const cx = ((c * 190 - Math.floor(scrollX * 0.12)) % cloudSpan + cloudSpan) % cloudSpan - 60;
+      const cy = 26 + (c % 2) * 22;
+      ctx.fillStyle = 'rgba(255, 200, 232, 0.22)';
+      ctx.fillRect(cx, cy, 54, 10);
+      ctx.fillRect(cx + 10, cy - 8, 30, 10);
+    }
+
+    // Distant parallax skyline silhouettes (0.25x scroll)
+    const farSpan = 480;
+    const farStart = Math.floor((scrollX * 0.25) / farSpan) - 1;
+    for (let b = farStart; b <= farStart + 3; b++) {
+      const fx = Math.round(b * farSpan - scrollX * 0.25);
+      const heights = [96, 134, 82, 148, 112, 126, 88, 140];
+      for (let i = 0; i < heights.length; i++) {
+        const bx = fx + i * 60;
+        const bh = heights[i];
+        ctx.fillStyle = i % 2 === 0 ? '#231242' : '#2d1752';
+        ctx.fillRect(bx, sidewalkTop - bh, 56, bh);
+        ctx.fillStyle = i % 3 === 0 ? '#ff6ec7' : '#5ceeff';
+        ctx.globalAlpha = 0.28;
+        ctx.fillRect(bx + 10, sidewalkTop - bh + 12, 6, 4);
+        ctx.fillRect(bx + 26, sidewalkTop - bh + 28, 6, 4);
+        ctx.fillRect(bx + 38, sidewalkTop - bh + 18, 6, 4);
+        ctx.globalAlpha = 1;
+      }
+    }
 
     const BLOCK_W = 800;
     const startBlock = Math.floor(scrollX / BLOCK_W) - 1;
@@ -427,36 +522,37 @@
       drawCityBlock(ctx, bx, sidewalkTop);
     }
 
-    // Sidewalk tiles
-    ctx.fillStyle = '#c8c8ce';
+    // Sleek twilight slate sidewalk with glowing neon accent curb
+    ctx.fillStyle = '#33294d';
     ctx.fillRect(0, sidewalkTop, W, curbY - sidewalkTop);
-    ctx.fillStyle = '#000';
+    ctx.fillStyle = THEME.accent;
     ctx.fillRect(0, sidewalkTop, W, 2);
+    ctx.fillStyle = '#140c24';
     ctx.fillRect(0, curbY, W, 2);
-    ctx.fillStyle = '#9999a0';
+    ctx.fillStyle = '#241b3a';
     ctx.fillRect(0, curbY + 2, W, roadTop - curbY - 2);
-    ctx.fillStyle = '#000';
+    ctx.fillStyle = '#5ceeff';
     ctx.fillRect(0, roadTop, W, 2);
 
-    // Sidewalk vertical seam lines
+    // Sidewalk seam tiles
     const tileW = 28;
     const firstTile = -((Math.round(scrollX) % tileW) + tileW) % tileW;
-    ctx.fillStyle = '#606068';
+    ctx.fillStyle = '#473a69';
     for (let tx = firstTile; tx < W; tx += tileW) {
       ctx.fillRect(tx, sidewalkTop + 2, 2, curbY - sidewalkTop - 2);
       ctx.fillRect(tx, sidewalkTop + 12, tileW, 2);
     }
 
-    // Asphalt Road
-    ctx.fillStyle = '#b4b4ba';
+    // Deep midnight-indigo asphalt road
+    ctx.fillStyle = '#19142c';
     ctx.fillRect(0, roadTop + 2, W, H - roadTop - 2);
 
-    // White dashed road center line
+    // Glowing dashed road center line
     const dashPeriod = 64;
     const dashStart = -((Math.round(scrollX) % dashPeriod) + dashPeriod) % dashPeriod;
-    ctx.fillStyle = '#f5f5f7';
+    ctx.fillStyle = '#ffd24c';
     for (let dx = dashStart; dx < W; dx += dashPeriod) {
-      ctx.fillRect(dx, roadTop + 50, 28, 6);
+      ctx.fillRect(dx, roadTop + 50, 28, 5);
     }
   }
 
@@ -481,111 +577,137 @@
   }
 
   function drawCityBlock(ctx, bx, floorY) {
-    // 1. Dark Brick Building + Glass Elevator Doors (0..185)
-    drawBrickWall(ctx, bx, 0, 185, floorY, '#84848c', '#4b4b52');
-    ctx.fillStyle = '#000';
-    ctx.fillRect(bx + 56, floorY - 86, 68, 86);
-    ctx.fillStyle = '#c4c4cc';
-    ctx.fillRect(bx + 60, floorY - 82, 28, 82);
-    ctx.fillRect(bx + 92, floorY - 82, 28, 82);
-    ctx.fillStyle = '#e8e8ee';
-    ctx.fillRect(bx + 66, floorY - 70, 6, 26);
-    ctx.fillRect(bx + 98, floorY - 56, 6, 26);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(bx + 84, floorY - 102, 12, 10);
-    ctx.fillStyle = '#d4d4dc';
-    ctx.fillRect(bx + 86, floorY - 100, 8, 6);
+    // Helper streetlamp with warm glowing cone
+    const drawLamp = (lx) => {
+      ctx.fillStyle = '#181028';
+      ctx.fillRect(lx, floorY - 78, 4, 78);
+      ctx.fillRect(lx - 4, floorY - 82, 12, 6);
+      ctx.fillStyle = '#fff3b0';
+      ctx.fillRect(lx - 2, floorY - 80, 8, 4);
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 224, 130, 0.12)';
+      ctx.beginPath();
+      ctx.moveTo(lx + 2, floorY - 76);
+      ctx.lineTo(lx - 26, floorY);
+      ctx.lineTo(lx + 30, floorY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
 
-    // 2. Garage Shutter & Upper Windows Building (185..385)
-    ctx.fillStyle = '#73737a';
-    ctx.fillRect(bx + 185, 0, 200, floorY);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(bx + 185, 0, 2, floorY);
-    for (let wi = 0; wi < 2; wi++) {
-      const wx = bx + 216 + wi * 62;
-      ctx.fillStyle = '#000';
-      ctx.fillRect(wx, 18, 42, 48);
-      ctx.fillStyle = '#b8b8c2';
-      ctx.fillRect(wx + 4, 22, 34, 40);
-      ctx.fillStyle = '#e5e5eb';
-      ctx.fillRect(wx + 8, 26, 8, 22);
+    // 1. Indigo Brick Music Studio Building (0..185) — leaves twilight sky open above!
+    drawBrickWall(ctx, bx, floorY - 148, 178, 148, '#281d45', '#1d1433');
+    ctx.fillStyle = '#5ceeff';
+    ctx.fillRect(bx, floorY - 148, 178, 3);
+    // Warm lit studio windows
+    for (let wi = 0; wi < 3; wi++) {
+      const wx = bx + 20 + wi * 50;
+      ctx.fillStyle = '#0c0818';
+      ctx.fillRect(wx, floorY - 130, 34, 28);
+      ctx.fillStyle = wi === 1 ? '#5ceeff' : '#ffd24c';
+      ctx.globalAlpha = 0.72;
+      ctx.fillRect(wx + 3, floorY - 127, 28, 22);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#281d45';
+      ctx.fillRect(wx + 16, floorY - 127, 2, 22);
     }
-    ctx.fillStyle = '#000';
-    ctx.fillRect(bx + 206, floorY - 96, 138, 96);
-    ctx.fillStyle = '#c4c4cc';
-    ctx.fillRect(bx + 210, floorY - 92, 130, 92);
-    ctx.fillStyle = '#5a5a62';
-    for (let sy = floorY - 84; sy < floorY; sy += 10) {
-      ctx.fillRect(bx + 210, sy, 130, 2);
-    }
-    ctx.fillStyle = '#000';
-    ctx.fillRect(bx + 360, 0, 14, floorY);
-    ctx.fillStyle = '#d0d0d8';
-    ctx.fillRect(bx + 362, 0, 10, floorY);
-    ctx.fillStyle = '#7e7e86';
-    ctx.fillRect(bx + 368, 0, 4, floorY);
-
-    // 3. GAMES Arcade Storefront (385..595)
-    drawBrickWall(ctx, bx + 385, 0, 210, floorY, '#c2c2c8', '#8f8f96');
-    ctx.fillStyle = '#000';
-    ctx.fillRect(bx + 412, floorY - 86, 54, 86);
-    ctx.fillStyle = '#55555e';
-    ctx.fillRect(bx + 416, floorY - 82, 46, 82);
-    ctx.fillStyle = '#2a2a30';
-    ctx.fillRect(bx + 410, floorY + 4, 58, 12);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(bx + 404, floorY - 120, 72, 26);
-    ctx.fillStyle = '#f2f2f6';
-    ctx.fillRect(bx + 408, floorY - 116, 64, 18);
-    ctx.fillStyle = '#18181d';
-    ctx.font = 'bold 10px "Press Start 2P", monospace';
+    // Glowing Neon "MUSIC" sign
+    ctx.fillStyle = '#0c071a';
+    ctx.fillRect(bx + 48, floorY - 94, 82, 22);
+    ctx.strokeStyle = '#ff6ec7';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx + 48, floorY - 94, 82, 22);
+    ctx.fillStyle = '#ffe6f7';
+    ctx.font = 'bold 9px "Press Start 2P", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('GAMES', bx + 440, floorY - 106);
+    ctx.fillText('MUSIC', bx + 89, floorY - 82);
+    // Double glass doors
+    ctx.fillStyle = '#0d081a';
+    ctx.fillRect(bx + 54, floorY - 64, 68, 64);
+    ctx.fillStyle = '#3c2a6b';
+    ctx.fillRect(bx + 58, floorY - 60, 28, 60);
+    ctx.fillRect(bx + 90, floorY - 60, 28, 60);
+    ctx.fillStyle = '#73ecff';
+    ctx.fillRect(bx + 62, floorY - 52, 6, 22);
+    ctx.fillRect(bx + 96, floorY - 40, 6, 22);
 
-    // Bulletin board / posters
-    ctx.fillStyle = '#000';
-    ctx.fillRect(bx + 488, floorY - 94, 84, 54);
-    ctx.fillStyle = '#b4b4be';
-    ctx.fillRect(bx + 492, floorY - 90, 76, 46);
-    ctx.fillStyle = '#f2f2f6';
-    ctx.fillRect(bx + 498, floorY - 84, 24, 30);
-    ctx.fillRect(bx + 528, floorY - 80, 32, 22);
-    ctx.fillStyle = '#6c6c75';
-    ctx.fillRect(bx + 502, floorY - 76, 16, 14);
+    drawLamp(bx + 190);
 
-    // 4. Courtyard + Wooden Picket Fence (595..800)
-    ctx.fillStyle = '#adadb4';
-    ctx.fillRect(bx + 595, 0, 205, floorY);
-    ctx.fillStyle = '#6c6c74';
-    ctx.beginPath();
-    ctx.moveTo(bx + 595, 0);
-    ctx.lineTo(bx + 650, 0);
-    ctx.lineTo(bx + 650, floorY - 70);
-    ctx.lineTo(bx + 595, floorY - 20);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#000';
+    // 2. Teal-Plum Garage & BiBLoX Loft (214..384)
+    ctx.fillStyle = '#222b52';
+    ctx.fillRect(bx + 214, floorY - 128, 168, 128);
+    ctx.fillStyle = '#ffd24c';
+    ctx.fillRect(bx + 214, floorY - 128, 168, 3);
+    ctx.fillStyle = '#0c0818';
+    ctx.fillRect(bx + 214, floorY - 128, 2, 128);
+    for (let wi = 0; wi < 2; wi++) {
+      const wx = bx + 240 + wi * 62;
+      ctx.fillStyle = '#0c0818';
+      ctx.fillRect(wx, floorY - 112, 42, 32);
+      ctx.fillStyle = wi === 0 ? '#ffd24c' : '#ff6ec7';
+      ctx.globalAlpha = 0.68;
+      ctx.fillRect(wx + 4, floorY - 108, 34, 24);
+      ctx.globalAlpha = 1;
+    }
+    // Neon shutter bay
+    ctx.fillStyle = '#0c0818';
+    ctx.fillRect(bx + 236, floorY - 68, 124, 68);
+    ctx.fillStyle = '#323f73';
+    ctx.fillRect(bx + 240, floorY - 64, 116, 64);
+    ctx.fillStyle = '#4e61a8';
+    for (let sy = floorY - 56; sy < floorY; sy += 10) {
+      ctx.fillRect(bx + 240, sy, 116, 2);
+    }
+
+    // 3. Vibrant BiBLoX ARCADE Storefront (408..598)
+    drawBrickWall(ctx, bx + 408, floorY - 160, 190, 160, '#38204d', '#241436');
+    ctx.fillStyle = '#ff3ea8';
+    ctx.fillRect(bx + 408, floorY - 160, 190, 3);
+    ctx.fillStyle = '#0d0718';
+    ctx.fillRect(bx + 428, floorY - 78, 56, 78);
+    ctx.fillStyle = '#ff6ec7';
+    ctx.globalAlpha = 0.28;
+    ctx.fillRect(bx + 432, floorY - 74, 48, 74);
+    ctx.globalAlpha = 1;
+    // Neon "ARCADE" sign
+    ctx.fillStyle = '#0c0618';
+    ctx.fillRect(bx + 422, floorY - 122, 86, 26);
+    ctx.strokeStyle = '#5ceeff';
     ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.strokeRect(bx + 422, floorY - 122, 86, 26);
+    ctx.fillStyle = '#5ceeff';
+    ctx.font = 'bold 9px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ARCADE', bx + 465, floorY - 109);
 
-    ctx.fillStyle = '#65656e';
-    ctx.fillRect(bx + 680, 42, 10, 4);
-    ctx.fillRect(bx + 735, 86, 12, 4);
-    ctx.fillRect(bx + 705, 118, 8, 4);
+    // Colorful glowing poster wall
+    ctx.fillStyle = '#0c0818';
+    ctx.fillRect(bx + 514, floorY - 94, 70, 54);
+    ctx.fillStyle = '#221536';
+    ctx.fillRect(bx + 518, floorY - 90, 62, 46);
+    ctx.fillStyle = '#ff3ea8';
+    ctx.fillRect(bx + 522, floorY - 84, 22, 30);
+    ctx.fillStyle = '#ffd24c';
+    ctx.fillRect(bx + 548, floorY - 80, 26, 22);
+    ctx.fillStyle = '#3ce88b';
+    ctx.fillRect(bx + 526, floorY - 76, 14, 12);
 
-    const fenceTop = floorY - 68;
-    ctx.fillStyle = '#000';
-    ctx.fillRect(bx + 595, fenceTop + 14, 205, 8);
-    ctx.fillRect(bx + 595, floorY - 20, 205, 8);
-    for (let fx = bx + 598; fx < bx + 796; fx += 14) {
-      ctx.fillStyle = '#000';
-      ctx.fillRect(fx, fenceTop + 4, 12, 64);
-      ctx.fillRect(fx + 2, fenceTop, 8, 6);
-      ctx.fillStyle = '#8b8b94';
-      ctx.fillRect(fx + 2, fenceTop + 4, 8, 62);
-      ctx.fillStyle = '#a4a4ad';
-      ctx.fillRect(fx + 2, fenceTop + 4, 3, 62);
+    drawLamp(bx + 616);
+
+    // 4. Open twilight park / neon fence view (632..800) so sky breathes nicely!
+    const fenceTop = floorY - 52;
+    ctx.fillStyle = '#181028';
+    ctx.fillRect(bx + 632, fenceTop + 10, 160, 6);
+    ctx.fillRect(bx + 632, floorY - 16, 160, 6);
+    for (let fx = bx + 636; fx < bx + 790; fx += 16) {
+      ctx.fillStyle = '#0c0818';
+      ctx.fillRect(fx, fenceTop, 10, 52);
+      ctx.fillStyle = '#403066';
+      ctx.fillRect(fx + 2, fenceTop + 2, 6, 48);
+      ctx.fillStyle = fx % 32 === 0 ? '#ff6ec7' : '#5ceeff';
+      ctx.fillRect(fx + 3, fenceTop, 4, 3);
     }
   }
 
@@ -696,54 +818,61 @@
     ctx.restore();
   }
 
-  // Turbo Speed Motion-Blur Background
+  // Smooth Neon Hyperspace Turbo Background (no harsh strobing grey bars!)
   function drawTurboBackground(ctx, scrollX, W, H, sidewalkTop, curbY, roadTop, intensity) {
-    ctx.fillStyle = '#b8b8c0';
+    const sky = ctx.createLinearGradient(0, 0, 0, sidewalkTop);
+    sky.addColorStop(0, '#0b0524');
+    sky.addColorStop(0.55, '#260a4c');
+    sky.addColorStop(1, '#4c1478');
+    ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, sidewalkTop);
 
-    const fastScroll = scrollX * 3.2;
-    for (let y = 0; y < sidewalkTop; y += 6) {
-      const shade = ((Math.floor(y / 6) * 37) % 5);
-      const cols = ['#66666e', '#94949c', '#c6c6ce', '#4e4e56', '#dedee6'];
-      ctx.fillStyle = cols[shade];
-      ctx.fillRect(0, y, W, 6);
-
-      const streakX = W - (((fastScroll + y * 17) % (W + 320)) - 160);
-      ctx.fillStyle = shade % 2 === 0 ? 'rgba(20,20,24,0.45)' : 'rgba(255,255,255,0.45)';
-      ctx.fillRect(streakX, y, 160 + (y % 90), 4);
+    const fastScroll = scrollX * 3.0;
+    const streakColors = ['#5ceeff', '#ff3ea8', '#ffd24c', '#c678ff'];
+    for (let i = 0; i < 18; i++) {
+      const y = 10 + i * 11;
+      const streakX = W - (((fastScroll * (0.85 + (i % 3) * 0.25) + i * 97) % (W + 320)) - 140);
+      ctx.fillStyle = streakColors[i % streakColors.length];
+      ctx.globalAlpha = 0.24 + (i % 3) * 0.14;
+      ctx.fillRect(streakX, y, 70 + (i % 4) * 32, i % 3 === 0 ? 3 : 2);
     }
+    ctx.globalAlpha = 1;
 
-    ctx.fillStyle = '#d4d4dc';
+    ctx.fillStyle = '#2d1c4d';
     ctx.fillRect(0, sidewalkTop, W, curbY - sidewalkTop);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, sidewalkTop, W, 2);
+    ctx.fillStyle = '#ff3ea8';
+    ctx.fillRect(0, sidewalkTop, W, 3);
+    ctx.fillStyle = '#5ceeff';
     ctx.fillRect(0, curbY, W, 2);
-    ctx.fillRect(0, roadTop, W, 2);
-    ctx.fillStyle = '#a8a8b2';
-    ctx.fillRect(0, roadTop + 2, W, H - roadTop - 2);
+    ctx.fillStyle = '#14082b';
+    ctx.fillRect(0, roadTop, W, H - roadTop);
 
-    const dashPeriod = 150;
+    const dashPeriod = 140;
     const dashStart = -((Math.round(fastScroll * 0.7) % dashPeriod) + dashPeriod) % dashPeriod;
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#ffd24c';
     for (let dx = dashStart; dx < W; dx += dashPeriod) {
-      ctx.fillRect(dx, roadTop + 50, 92, 6);
+      ctx.fillRect(dx, roadTop + 50, 76, 5);
     }
 
-    ctx.fillStyle = `rgba(255, 153, 214, ${0.06 * intensity})`;
+    ctx.fillStyle = `rgba(255, 62, 168, ${0.08 * intensity})`;
     ctx.fillRect(0, 0, W, H);
   }
 
-  // Draw Rooftop Finale Starry Night Sky + Skyscrapers + BiBLoX/JUMP Billboards + Skybridge!
+  // Lush Rooftop Finale Starry Sunset-Night Sky + Illuminated Skyscrapers + Glowing Billboards
   function drawRooftopBackground(ctx, scrollX, panProgress, W, H, animTime) {
-    ctx.fillStyle = '#07070a';
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#07041c');
+    sky.addColorStop(0.55, '#190e44');
+    sky.addColorStop(1, '#3b1558');
+    ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
 
-    for (let i = 0; i < 75; i++) {
+    for (let i = 0; i < 65; i++) {
       const sx = ((i * 97 + Math.floor(scrollX * 0.1)) % W + W) % W;
-      const sy = (i * 43) % 190;
+      const sy = (i * 43) % 185;
       const blink = Math.sin(animTime * 4 + i * 1.7) > -0.4;
       if (blink) {
-        ctx.fillStyle = i % 7 === 0 ? THEME.accentBright : '#ffffff';
+        ctx.fillStyle = i % 5 === 0 ? '#5ceeff' : (i % 7 === 0 ? '#ffd24c' : '#ffffff');
         ctx.fillRect(sx, sy, 2, 2);
       }
     }
@@ -756,76 +885,80 @@
     for (let b = startB; b <= endB; b++) {
       const ox = Math.round(b * SKY_W - scrollX * 0.65);
 
-      // Building 1: Tall dark tower with BiBLoX billboard
-      drawSkyscraper(ctx, ox + 20, 74 + baseOffsetY, 150, 320, '#6a6a72', '#b8b8c0');
+      // Building 1: Midnight navy tower with glowing BiBLoX neon billboard
+      drawSkyscraper(ctx, ox + 20, 74 + baseOffsetY, 150, 320, '#1e1842', '#ffd24c');
       drawBillboard(ctx, ox + 36, 36 + baseOffsetY, 118, 38, 'BiBLoX');
 
-      // Building 2: Wide brick rooftop with twin JUMP billboards
-      drawBrickWall(ctx, ox + 195, 110 + baseOffsetY, 210, 280, '#a6a6ae', '#6f6f78');
+      // Building 2: Deep plum brick rooftop with twin neon billboards
+      drawBrickWall(ctx, ox + 195, 110 + baseOffsetY, 210, 280, '#2d1847', '#1e0f30');
       drawBillboard(ctx, ox + 208, 72 + baseOffsetY, 84, 38, 'JUMP');
       drawBillboard(ctx, ox + 302, 72 + baseOffsetY, 84, 38, 'BEAT');
 
-      // Building 3: Rooftop yard + dark office block
-      ctx.fillStyle = '#8b8b94';
+      // Building 3: Illuminated rooftop terrace
+      ctx.fillStyle = '#1b1d45';
       ctx.fillRect(ox + 420, 145 + baseOffsetY, 195, 250);
-      ctx.fillStyle = '#000';
+      ctx.fillStyle = '#5ceeff';
       ctx.fillRect(ox + 420, 145 + baseOffsetY, 195, 3);
       for (let fx = ox + 424; fx < ox + 610; fx += 12) {
-        ctx.fillStyle = '#000';
+        ctx.fillStyle = '#0c0818';
         ctx.fillRect(fx, 126 + baseOffsetY, 10, 20);
-        ctx.fillStyle = '#7c7c85';
+        ctx.fillStyle = '#382a6b';
         ctx.fillRect(fx + 2, 128 + baseOffsetY, 6, 16);
       }
     }
 
-    // Elevated Skybridge Deck
+    // Glowing Elevated Skybridge Deck
     if (panProgress > 0.65) {
       const bridgeY = Math.round(238 + (1 - Math.min(1, (panProgress - 0.65) / 0.35)) * 140);
-      ctx.fillStyle = '#000';
+      ctx.fillStyle = '#0d071c';
       ctx.fillRect(0, bridgeY, W, 24);
-      ctx.fillStyle = '#d4d4dc';
+      ctx.fillStyle = '#2d2352';
       ctx.fillRect(0, bridgeY + 2, W, 18);
       const seg = 16;
       const sx0 = -((Math.round(scrollX) % seg) + seg) % seg;
-      ctx.fillStyle = '#484850';
+      ctx.fillStyle = '#5ceeff';
       for (let rx = sx0; rx < W; rx += seg) {
-        ctx.fillRect(rx, bridgeY + 4, 4, 14);
-        ctx.fillRect(rx + 8, bridgeY + 8, 4, 6);
+        ctx.fillRect(rx, bridgeY + 6, 4, 10);
       }
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#ff6ec7';
       ctx.fillRect(0, bridgeY + 2, W, 2);
     }
   }
 
   function drawSkyscraper(ctx, x, y, w, h, wallCol, winCol) {
-    ctx.fillStyle = '#000';
+    ctx.fillStyle = '#090516';
     ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
     ctx.fillStyle = wallCol;
     ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#ff3ea8';
+    ctx.fillRect(x, y, w, 2);
     for (let wy = y + 18; wy < y + h - 30; wy += 44) {
       for (let wx = x + 16; wx < x + w - 26; wx += 42) {
-        ctx.fillStyle = '#000';
+        ctx.fillStyle = '#0a0618';
         ctx.fillRect(wx, wy, 28, 30);
-        ctx.fillStyle = winCol;
+        ctx.fillStyle = ((wx + wy) % 84 === 0) ? '#5ceeff' : winCol;
+        ctx.globalAlpha = 0.72;
         ctx.fillRect(wx + 3, wy + 3, 22, 24);
-        ctx.fillStyle = '#ececf2';
-        ctx.fillRect(wx + 6, wy + 6, 6, 14);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.45;
+        ctx.fillRect(wx + 6, wy + 6, 6, 12);
+        ctx.globalAlpha = 1;
       }
     }
   }
 
   function drawBillboard(ctx, x, y, w, h, text) {
-    ctx.fillStyle = '#000';
+    ctx.fillStyle = '#090414';
     ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = '#ececf2';
-    ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(x + 6, y + 6, w - 12, h - 12);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(x + 8, y + 8, w - 16, h - 16);
+    ctx.strokeStyle = text === 'BiBLoX' ? '#ff3ea8' : (text === 'JUMP' ? '#5ceeff' : '#ffd24c');
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+    ctx.fillStyle = '#180c2e';
+    ctx.fillRect(x + 5, y + 5, w - 10, h - 10);
 
     ctx.save();
-    ctx.fillStyle = '#15151a';
+    ctx.fillStyle = '#ffffff';
     ctx.font = text.length <= 4 ? 'bold 13px "Press Start 2P", monospace' : 'bold 10px "Press Start 2P", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1506,6 +1639,181 @@
     ctx.restore();
   }
 
+  // Draw Bouncing Side-Pouring Balls (golden bonus spheres vs red spiky boss plasma orbs)
+  function drawBouncingBall(ctx, ball, animTime) {
+    const bx = Math.round(ball.x);
+    const by = Math.round(ball.y);
+    const r = ball.radius || 9;
+    ctx.save();
+    if (ball.kind === 'hazard') {
+      // Crimson-orange spiky plasma orb
+      ctx.globalAlpha = 0.35 + Math.sin(animTime * 16) * 0.15;
+      ctx.fillStyle = '#ff2a5f';
+      ctx.beginPath();
+      ctx.arc(bx, by, r + 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      const rot = animTime * 6;
+      ctx.fillStyle = '#ff7a18';
+      for (let i = 0; i < 4; i++) {
+        const a = rot + (i * Math.PI) / 2;
+        ctx.fillRect(Math.round(bx + Math.cos(a) * (r + 2) - 2), Math.round(by + Math.sin(a) * (r + 2) - 2), 4, 4);
+      }
+
+      ctx.fillStyle = '#18040c';
+      ctx.beginPath();
+      ctx.arc(bx, by, r + 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ff2a5f';
+      ctx.beginPath();
+      ctx.arc(bx, by, r - 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd24c';
+      ctx.beginPath();
+      ctx.arc(bx - 2, by - 2, Math.max(2, r - 5), 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Shiny bouncing bonus ball (gold / cyan / mint)
+      const rim = ball.color || '#ffd24c';
+      ctx.globalAlpha = 0.28 + Math.sin(animTime * 10 + bx * 0.05) * 0.1;
+      ctx.fillStyle = rim;
+      ctx.beginPath();
+      ctx.arc(bx, by, r + 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = '#0c0618';
+      ctx.beginPath();
+      ctx.arc(bx, by, r + 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = rim;
+      ctx.beginPath();
+      ctx.arc(bx, by, r - 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(bx - 3, by - 3, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Draw Expressive Animated Stage Boss + Clean Bottom-Centered HP Bar
+  function drawBoss(ctx, boss, animTime) {
+    if (!boss) return;
+    const W = 640;
+    const H = 360;
+    const bx = Math.round(boss.x + (boss.recoilX || 0));
+    const by = Math.round(boss.y + Math.sin(animTime * 4.5) * 6);
+    const flash = boss.hitFlash > 0;
+    const charging = boss.chargeTimer > 0;
+    const palette = [
+      { body: '#3b1566', trim: '#ff3ea8', eye: '#5ceeff' }, // DJ MECHA-BEAT
+      { body: '#123859', trim: '#5ceeff', eye: '#ffd24c' }, // CYBER OCTO-SYNTH
+      { body: '#4a1c1c', trim: '#ffd24c', eye: '#ff3ea8' }, // KING BASS-BOT
+    ][boss.variant % 3];
+
+    ctx.save();
+    // Charge telegraph aura
+    if (charging) {
+      ctx.globalAlpha = 0.4 + Math.sin(animTime * 30) * 0.2;
+      ctx.fillStyle = '#ff2a5f';
+      ctx.beginPath();
+      ctx.arc(bx - 24, by + 6, 18 + Math.sin(animTime * 24) * 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // Pulsing neon speaker wings
+    const wingBob = Math.round(Math.sin(animTime * 10) * 3);
+    ctx.fillStyle = '#090414';
+    ctx.fillRect(bx - 42, by - 16 - wingBob, 14, 32);
+    ctx.fillRect(bx + 28, by - 16 + wingBob, 14, 32);
+    ctx.fillStyle = flash ? '#ffffff' : palette.trim;
+    ctx.fillRect(bx - 39, by - 12 - wingBob, 8, 24);
+    ctx.fillRect(bx + 31, by - 12 + wingBob, 8, 24);
+
+    // Main Chassis
+    ctx.fillStyle = '#090414';
+    ctx.fillRect(bx - 28, by - 26, 56, 52);
+    ctx.fillStyle = flash ? '#fff4fa' : palette.body;
+    ctx.fillRect(bx - 24, by - 22, 48, 44);
+    ctx.strokeStyle = flash ? '#ffd24c' : palette.trim;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx - 24, by - 22, 48, 44);
+
+    // Crown / DJ Headphones
+    ctx.fillStyle = palette.trim;
+    ctx.fillRect(bx - 18, by - 30, 36, 5);
+    ctx.fillStyle = '#ffd24c';
+    ctx.fillRect(bx - 6, by - 34, 12, 4);
+
+    // Equalizer Visor Eyes
+    ctx.fillStyle = '#070312';
+    ctx.fillRect(bx - 18, by - 10, 36, 16);
+    const eyeCol = charging ? '#ff2a5f' : (flash ? '#ffffff' : palette.eye);
+    ctx.fillStyle = eyeCol;
+    for (let i = 0; i < 6; i++) {
+      const h = 4 + Math.abs(Math.floor(Math.sin(animTime * 14 + i * 1.1) * 10));
+      ctx.fillRect(bx - 15 + i * 5 + 1, by + 4 - h, 4, h);
+    }
+
+    // Angry mouth grille
+    ctx.fillStyle = palette.trim;
+    ctx.fillRect(bx - 12, by + 12, 24, 4);
+    ctx.fillStyle = '#090414';
+    ctx.fillRect(bx - 6, by + 12, 2, 4);
+    ctx.fillRect(bx + 4, by + 12, 2, 4);
+    ctx.restore();
+  }
+
+  // Draw Upright Screen-Space Boss HP Bar (always crisp & centered even during world spins!)
+  function drawBossHpBar(ctx, boss) {
+    if (!boss || boss.retreating) return;
+    const W = 640;
+    const H = 360;
+    const trims = ['#ff3ea8', '#5ceeff', '#ffd24c'];
+    const trim = trims[boss.variant % 3];
+    const bw = 240;
+    const bh = 12;
+    const hx = Math.round((W - bw) / 2);
+    const hy = H - 46;
+    const hpPct = Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp)));
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 5, 22, 0.92)';
+    ctx.fillRect(hx - 2, hy - 14, bw + 4, bh + 18);
+    ctx.strokeStyle = trim;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(hx - 2, hy - 14, bw + 4, bh + 18);
+    ctx.font = 'bold 6px "Press Start 2P", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#ffd24c';
+    ctx.fillText(`BOSS: ${boss.name}`, hx + 4, hy - 10);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(`${Math.max(0, Math.ceil(boss.hp))}/${boss.maxHp}`, hx + bw - 4, hy - 10);
+    ctx.fillStyle = '#24102b';
+    ctx.fillRect(hx, hy, bw, bh);
+    ctx.fillStyle = hpPct < 0.3 ? '#ff2a5f' : trim;
+    ctx.fillRect(hx, hy, Math.round(bw * hpPct), bh);
+    ctx.restore();
+  }
+
+  // Draw Musical Energy Bolt Flying From Player Into Boss
+  function drawBossProjectile(ctx, proj) {
+    ctx.save();
+    ctx.fillStyle = proj.dmg >= 3 ? '#ffd24c' : '#5ceeff';
+    const s = proj.dmg >= 3 ? 10 : 7;
+    ctx.globalAlpha = 0.45;
+    ctx.fillRect(Math.round(proj.x - s - 5), Math.round(proj.y - s / 2), s + 6, s);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(proj.x - s / 2), Math.round(proj.y - s / 2), s, s);
+    ctx.restore();
+  }
+
   window.PBSprites = {
     SQUAD_ORDER,
     MEMBERS,
@@ -1530,6 +1838,10 @@
     drawFeverOverlay,
     drawPlayerTrail,
     drawSlamRing,
+    drawBouncingBall,
+    drawBoss,
+    drawBossHpBar,
+    drawBossProjectile,
     drawHud,
     drawSquadHurdle,
     drawGroundHazard,

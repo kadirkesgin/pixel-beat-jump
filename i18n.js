@@ -267,9 +267,15 @@
           stage_reach: `Bölüm ${target}'e Ulaş`,
           score_run: `${target} Skor Yap`,
           daily_play: `Günün Parkurunu Oyna`,
+          balls_pop: `${target} Zıplayan Top Patlat`,
+          boss_defeat: `${target} Bölüm Canavarı Yen`,
         };
         return map[type] || `${type} (${target})`;
       },
+      bossAppear: (name) => `👾 BOSS: ${name}!`,
+      bossDefeated: (pts) => `💥 BOSS YENİLDİ! +${pts}`,
+      bossOrbHit: 'BOSS TOPU!',
+      bossCounter: 'KARŞI ATIŞ x3!',
       missionReward: (kind, amount) => {
         if (kind === 'shield') return `${amount}x 🛡️`;
         if (kind === 'magnet') return `${amount}x 🧲`;
@@ -556,9 +562,15 @@
           stage_reach: `Reach Stage ${target}`,
           score_run: `Score ${target} pts`,
           daily_play: `Play Daily Challenge`,
+          balls_pop: `Pop ${target} Bouncy Balls`,
+          boss_defeat: `Defeat ${target} Stage Boss`,
         };
         return map[type] || `${type} (${target})`;
       },
+      bossAppear: (name) => `👾 BOSS: ${name}!`,
+      bossDefeated: (pts) => `💥 BOSS DEFEATED! +${pts}`,
+      bossOrbHit: 'BOSS ORB!',
+      bossCounter: 'COUNTER x3!',
       missionReward: (kind, amount) => {
         if (kind === 'shield') return `${amount}x 🛡️`;
         if (kind === 'magnet') return `${amount}x 🧲`;

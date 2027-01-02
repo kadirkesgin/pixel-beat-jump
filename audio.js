@@ -638,6 +638,67 @@
       osc.stop(now + 0.15);
       this._playNoise(now, 0.055, 0.24, this.sfxGain);
     }
+
+    sfxBallPop() {
+      if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(740, now);
+      osc.frequency.exponentialRampToValueAtTime(1480, now + 0.09);
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.12);
+      this._playTone(1760, 'triangle', now + 0.03, 0.07, 0.16, this.sfxGain);
+    }
+
+    sfxBossAppear() {
+      if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(92, now + 0.36);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.44);
+      this._playKick(now, this.sfxGain);
+      this._playKick(now + 0.18, this.sfxGain);
+    }
+
+    sfxBossHit() {
+      if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.exponentialRampToValueAtTime(180, now + 0.08);
+      gain.gain.setValueAtTime(0.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    }
+
+    sfxBossDefeat() {
+      if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;
+      const now = this.ctx.currentTime;
+      this._playNoise(now, 0.24, 0.28, this.sfxGain);
+      const fanfare = [523.25, 659.25, 783.99, 1046.5];
+      fanfare.forEach((hz, i) => {
+        this._playTone(hz, 'square', now + 0.12 + i * 0.08, 0.16, 0.26, this.sfxGain);
+      });
+    }
   }
 
   window.PBAudioEngine = PBAudioEngine;

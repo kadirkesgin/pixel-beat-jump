@@ -583,6 +583,12 @@
   let tempMagnetTimer = 0;
   let trailAccum = 0;
   let fieldPickups = [];
+  let bouncingBalls = [];
+  let bonusBallTimer = 2.4;
+  let activeBoss = null;
+  let bossProjectiles = [];
+  let bossesDefeatedInRun = 0;
+  let bossSpawnedSections = new Set();
   let playerTrail = [];
   let slamRings = [];
   let reviveUsedThisRun = false;
@@ -1817,6 +1823,234 @@
   }
 
   // Seamless Endless Mode Lap Transition (Game never ends until you die!)
+  function spawnSideBonusBall(forceSide = null) {
+    if (bouncingBalls.length >= 14) return;
+    const fromLeft = forceSide === 'left' ? true : (forceSide === 'right' ? false : Math.random() < 0.5);
+    const colors = ['#ffd24c', '#5ceeff', '#3ce88b', '#ff99d6'];
+    bouncingBalls.push({
+      kind: 'bonus',
+      x: fromLeft ? -12 : W + 12,
+      y: 44 + Math.random() * 52,
+      vx: fromLeft ? (95 + Math.random() * 65) : -(95 + Math.random() * 65),
+      vy: 15 + Math.random() * 35,
+      radius: 9,
+      bounces: 0,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      dodged: false,
+    });
+  }
+
+  function spawnStageBoss(sec) {
+    if (!sec) return;
+    const key = `${lap}:${sec.id}`;
+    if (bossSpawnedSections.has(key) || (activeBoss && !activeBoss.retreating)) return;
+    bossSpawnedSections.add(key);
+    const defs = [
+      { name: 'DJ MECHA-BEAT', variant: 0 },
+      { name: 'CYBER OCTO-SYNTH', variant: 1 },
+      { name: 'KING BASS-BOT', variant: 2 },
+    ];
+    const def = defs[(bossesDefeatedInRun + lap + stageNum) % defs.length];
+    const maxHp = 12 + Math.min(20, stageNum * 2);
+    activeBoss = {
+      name: def.name,
+      variant: def.variant,
+      sectionId: sec.id,
+      x: W + 85,
+      targetX: 548,
+      y: 146,
+      hp: maxHp,
+      maxHp,
+      hitFlash: 0,
+      recoilX: 0,
+      attackTimer: 1.8,
+      chargeTimer: 0,
+      retreating: false,
+    };
+    if (audio.sfxBossAppear) audio.sfxBossAppear();
+    triggerHaptic('damage');
+    if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 6);
+    activePopups.push({
+      text: I18n.t('bossAppear', def.name),
+      style: 'corner',
+      color: '#ff3ea8',
+      age: 0,
+      dur: 2.2,
+    });
+  }
+
+  function firePlayerBoltAtBoss(dmg = 1) {
+    if (!activeBoss || activeBoss.retreating || activeBoss.hp <= 0) return;
+    bossProjectiles.push({
+      x: player.x + 14,
+      y: player.y - 18,
+      dmg,
+      life: 1.5,
+    });
+  }
+
+  function updateBouncingBalls(dt, sec) {
+    if (sec.mode === 'intro' || sec.mode === 'pan_up' || sec.mode === 'outro') return;
+    const isGoldStorm = isDailyChallengeRun && activeDailyConfig && activeDailyConfig.mod === 'gold_storm';
+    const spawnInterval = (feverTimer > 0 || isGoldStorm) ? 1.55 : 2.8;
+    bonusBallTimer -= dt;
+    if (bonusBallTimer <= 0) {
+      bonusBallTimer = spawnInterval;
+      spawnSideBonusBall();
+    }
+
+    const isSquad = sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop';
+    const floorY = sec.mode === 'rooftop' ? SKYBRIDGE_Y : (isSquad ? ROAD_RUN_Y : SIDEWALK_Y);
+    const px = isSquad ? (280 + (player.x - REF_X) * 0.45) : player.x;
+    const py = isSquad ? (floorY + player.squadJumpY - 16) : (player.y - 16);
+
+    for (let i = bouncingBalls.length - 1; i >= 0; i--) {
+      const b = bouncingBalls[i];
+      b.vy += 880 * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      if (b.y + b.radius >= floorY) {
+        b.y = floorY - b.radius;
+        b.vy = -Math.abs(b.vy) * (b.kind === 'hazard' ? 0.84 : 0.78);
+        b.bounces = (b.bounces || 0) + 1;
+        if (b.bounces <= 4) {
+          spawnParticles(b.x, floorY - 2, 4, b.kind === 'hazard' ? '#ff2a5f' : (b.color || '#ffd24c'));
+        }
+      }
+
+      const dist = Math.hypot(b.x - px, b.y - py);
+      if (b.kind === 'bonus') {
+        if (dist < 28) {
+          bouncingBalls.splice(i, 1);
+          const fMult = feverTimer > 0 ? 3 : 1;
+          const pts = 150 * fMult * (runBoosters.double ? 2 : 1);
+          score += pts;
+          gold++;
+          addFeverCharge(6);
+          if (audio.sfxBallPop) audio.sfxBallPop();
+          triggerHaptic('perfect');
+          spawnParticles(b.x, b.y, 12, b.color || '#ffd24c');
+          trackMission('balls_pop', 1, 'add');
+          if (activeBoss && !activeBoss.retreating && activeBoss.hp > 0) {
+            firePlayerBoltAtBoss(3);
+            addFloatingText(I18n.t('bossCounter'), b.x, b.y - 18, '#ffd24c');
+          } else {
+            addFloatingText(`+${pts}`, b.x, b.y - 16, b.color || '#ffd24c');
+          }
+          continue;
+        }
+      } else {
+        if (dist < 22) {
+          bouncingBalls.splice(i, 1);
+          takeDamage(I18n.t('bossOrbHit'));
+          if (state !== 'playing') return;
+          continue;
+        }
+        if (!b.dodged && b.x < px - 26) {
+          b.dodged = true;
+          score += 120 * (feverTimer > 0 ? 3 : 1);
+          addFloatingText('DODGE +120', px, py - 24, '#3ce88b');
+        }
+      }
+
+      if (b.x < -50 || b.x > W + 50 || b.bounces > 5) {
+        bouncingBalls.splice(i, 1);
+      }
+    }
+  }
+
+  function updateBoss(dt, sec) {
+    for (let i = bossProjectiles.length - 1; i >= 0; i--) {
+      const pr = bossProjectiles[i];
+      pr.life -= dt;
+      if (!activeBoss || pr.life <= 0) {
+        bossProjectiles.splice(i, 1);
+        continue;
+      }
+      const dx = activeBoss.x - pr.x;
+      const dy = activeBoss.y - pr.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 28) {
+        bossProjectiles.splice(i, 1);
+        if (activeBoss.hp > 0 && !activeBoss.retreating) {
+          activeBoss.hp -= pr.dmg;
+          activeBoss.hitFlash = 0.2;
+          activeBoss.recoilX = 10;
+          if (audio.sfxBossHit) audio.sfxBossHit();
+          spawnParticles(activeBoss.x - 16, activeBoss.y, 10, pr.dmg >= 3 ? '#ffd24c' : '#5ceeff');
+          if (activeBoss.hp <= 0) {
+            const rewardPts = 2500 * (runBoosters.double ? 2 : 1);
+            score += rewardPts;
+            bossesDefeatedInRun++;
+            if (audio.sfxBossDefeat) audio.sfxBossDefeat();
+            triggerHaptic('fever');
+            if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 9);
+            spawnParticles(activeBoss.x, activeBoss.y, 40, '#ffd24c');
+            spawnParticles(activeBoss.x, activeBoss.y, 28, '#ff3ea8');
+            activePopups.push({
+              text: I18n.t('bossDefeated', formatNum(rewardPts)),
+              style: 'corner',
+              color: '#ffd24c',
+              age: 0,
+              dur: 2.4,
+            });
+            for (let k = 0; k < 10; k++) {
+              spawnSideBonusBall(k % 2 === 0 ? 'left' : 'right');
+            }
+            trackMission('boss_defeat', 1, 'add');
+            activeBoss = null;
+          }
+        }
+        continue;
+      }
+      const spd = 520;
+      pr.x += (dx / Math.max(1, d)) * spd * dt;
+      pr.y += (dy / Math.max(1, d)) * spd * dt;
+    }
+
+    if (!activeBoss) return;
+    activeBoss.hitFlash = Math.max(0, activeBoss.hitFlash - dt);
+    activeBoss.recoilX *= Math.pow(0.01, dt);
+
+    if (activeBoss.retreating) {
+      activeBoss.x += 240 * dt;
+      if (activeBoss.x > W + 110) activeBoss = null;
+      return;
+    }
+
+    if (sec.id !== activeBoss.sectionId) {
+      activeBoss.retreating = true;
+      return;
+    }
+
+    activeBoss.x += (activeBoss.targetX - activeBoss.x) * Math.min(1, dt * 4);
+    if (activeBoss.chargeTimer > 0) {
+      activeBoss.chargeTimer -= dt;
+      if (activeBoss.chargeTimer <= 0) {
+        // Fire red spiky plasma orb leftward + drop a golden counter ball from upper-left!
+        const speedBoost = Math.min(65, (lap - 1) * 18);
+        bouncingBalls.push({
+          kind: 'hazard',
+          x: activeBoss.x - 28,
+          y: activeBoss.y + 8,
+          vx: -(165 + speedBoost),
+          vy: -135,
+          radius: 10,
+          bounces: 0,
+          dodged: false,
+        });
+        spawnSideBonusBall('left');
+      }
+    } else {
+      activeBoss.attackTimer -= dt;
+      if (activeBoss.attackTimer <= 0) {
+        activeBoss.chargeTimer = 0.48;
+        activeBoss.attackTimer = Math.max(1.8, 2.7 - (lap - 1) * 0.25);
+      }
+    }
+  }
+
   function advanceToNextLap() {
     lap++;
     runBoosters.lap = lap;
@@ -1856,6 +2090,11 @@
     activeTwistKind = 'none';
     runBoosters.twistLabel = '';
     lasers = [];
+    bouncingBalls = [];
+    bossProjectiles = [];
+    activeBoss = null;
+    bonusBallTimer = 2.2;
+    bossSpawnedSections.clear();
     invulnTimer = Math.max(invulnTimer, 0.9);
     player.y = SIDEWALK_Y;
     player.vy = 0;
@@ -1925,6 +2164,12 @@
     trailAccum = 0;
     playerTrail = [];
     slamRings = [];
+    bouncingBalls = [];
+    bossProjectiles = [];
+    activeBoss = null;
+    bonusBallTimer = 2.2;
+    bossesDefeatedInRun = 0;
+    bossSpawnedSections = new Set();
     reviveUsedThisRun = false;
     reviveTimer = 0;
     reviveWaitingAd = false;
@@ -2230,6 +2475,9 @@
       closingResultsForMenu = false;
     }
     hideReviveOverlay();
+    bouncingBalls = [];
+    bossProjectiles = [];
+    activeBoss = null;
     if (isDailyChallengeRun) {
       isDailyChallengeRun = false;
       activeDailyConfig = null;
@@ -3249,6 +3497,9 @@
           });
         }
       }
+      if (sec.id === 'chorus1' || sec.id === 'chorus2' || sec.id === 'rooftop' || (lap >= 2 && stageNum % 3 === 0)) {
+        spawnStageBoss(sec);
+      }
     }
 
     for (const pop of activeChart.popups) {
@@ -3459,6 +3710,8 @@
       slamRings[i].age += dt;
       if (slamRings[i].age >= slamRings[i].dur) slamRings.splice(i, 1);
     }
+    updateBouncingBalls(dt, sec);
+    updateBoss(dt, sec);
   }
 
   function updatePlatformerPhysics(dt, diff) {
@@ -3534,6 +3787,9 @@
             if (isPerfect) {
               triggerHaptic('perfect');
               trackMission('perfect_hits', 1, 'add');
+            }
+            if (activeBoss && !activeBoss.retreating && activeBoss.hp > 0) {
+              firePlayerBoltAtBoss(isPerfect || feverTimer > 0 ? 2 : 1);
             }
             checkLiveMilestones();
 
@@ -3744,6 +4000,9 @@
         if (sh.big || sh.aerial) {
           triggerHaptic('perfect');
           trackMission('perfect_hits', 1, 'add');
+        }
+        if (activeBoss && !activeBoss.retreating && activeBoss.hp > 0) {
+          firePlayerBoltAtBoss(sh.big || feverTimer > 0 ? 2 : 1);
         }
         checkLiveMilestones();
         audio.playMusicalNote(sh.midi || 76, 0.26, sh.big || sh.aerial);
@@ -4118,6 +4377,20 @@
       ctx.restore();
     }
 
+    if (Sprites.drawBouncingBall && bouncingBalls.length > 0) {
+      for (const b of bouncingBalls) {
+        Sprites.drawBouncingBall(ctx, b, animClock);
+      }
+    }
+    if (Sprites.drawBossProjectile && bossProjectiles.length > 0) {
+      for (const pr of bossProjectiles) {
+        Sprites.drawBossProjectile(ctx, pr);
+      }
+    }
+    if (Sprites.drawBoss && activeBoss) {
+      Sprites.drawBoss(ctx, activeBoss, animClock);
+    }
+
     ctx.restore();
 
     if (feverTimer > 0 && Sprites.drawFeverOverlay) {
@@ -4144,6 +4417,9 @@
     }
 
     Sprites.drawHud(ctx, score, gold, combo, lives, hype, gameMode, W, player.member, isSquadMode, runBoosters);
+    if (Sprites.drawBossHpBar && activeBoss) {
+      Sprites.drawBossHpBar(ctx, activeBoss);
+    }
 
     // Live Multiplayer Leaderboard Overlay
     if (mpMode === 'online' && mp.isConnected()) {

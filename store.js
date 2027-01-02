@@ -62,6 +62,8 @@
     { type: 'stage_reach', baseTarget: 3, step: 1, maxTarget: 8, rewardKind: 'points', rewardAmount: 400, mode: 'max' },
     { type: 'score_run', baseTarget: 6000, step: 3000, maxTarget: 35000, rewardKind: 'double', rewardAmount: 1, mode: 'max' },
     { type: 'daily_play', baseTarget: 1, step: 0, maxTarget: 1, rewardKind: 'points', rewardAmount: 500, mode: 'add' },
+    { type: 'balls_pop', baseTarget: 8, step: 4, maxTarget: 30, rewardKind: 'points', rewardAmount: 350, mode: 'add' },
+    { type: 'boss_defeat', baseTarget: 1, step: 1, maxTarget: 3, rewardKind: 'points', rewardAmount: 600, mode: 'add' },
   ];
 
   const STARTER_MISSIONS = [
