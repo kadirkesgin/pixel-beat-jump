@@ -329,6 +329,7 @@
   function applyLanguage() {
     const lang = I18n.getLang();
     if (btnLang) btnLang.textContent = lang === 'tr' ? '🌐 TR' : '🌐 EN';
+    runBoosters.lang = lang;
     if (btnMultiplayer) btnMultiplayer.textContent = I18n.t('btnMultiplayer');
     if (btnShop) btnShop.textContent = I18n.t('btnShop');
     if (btnLeaderboard) btnLeaderboard.textContent = I18n.t('btnLeaderboard');
@@ -488,6 +489,9 @@
     setTxt('btnInviteBannerJoin', 'mpIncomingJoin');
     if (mpJoinCodeInput) mpJoinCodeInput.placeholder = I18n.t('mpJoinPlaceholder');
     if (mpInviteUserInput) mpInviteUserInput.placeholder = I18n.t('mpInviteUserPlaceholder');
+    if (mpNickInput) mpNickInput.placeholder = lang === 'en' ? 'e.g. nil_arcade' : 'ör. nil_arcade';
+    if (guestNickInput) guestNickInput.placeholder = lang === 'en' ? 'e.g. nil_arcade' : 'ör. nil_arcade';
+    if (changeUsernameInput) changeUsernameInput.placeholder = lang === 'en' ? 'e.g. nil_pro' : 'ör. nil_pro';
     if (activeTrack) {
       const diffMap = I18n.t('trackDiffLabels') || {};
       activeTrackMeta.textContent = `${activeTrack.title} · ${activeTrack.bpm} BPM · ${diffMap[activeTrack.diffLabel] || activeTrack.diffLabel}`;
@@ -564,6 +568,7 @@
   const runBoosters = {
     shield: 0, magnet: false, double: false, lap: 1, stage: 1, speedRate: 1, twistLabel: '',
     feverCharge: 0, feverActive: false, feverRatio: 0, tempMagnet: false, dailyBadge: '',
+    lang: I18n ? I18n.getLang() : 'tr',
   };
   let lap = 1;
   let stageNum = 1;
@@ -1910,6 +1915,7 @@
     runBoosters.feverRatio = 0;
     runBoosters.tempMagnet = false;
     runBoosters.dailyBadge = isDailyChallengeRun ? I18n.t('dailyBadgeShort') : '';
+    runBoosters.lang = I18n ? I18n.getLang() : 'tr';
     audio.setPlaybackRate(initDiff.tempoRate);
     feverCharge = 0;
     feverTimer = 0;
@@ -2270,12 +2276,13 @@
     if (invulnTimer > 0 || transitionGraceTimer > 0) return;
 
     // Active Fever Shield absorbs 1 hit during FEVER without losing combo or lives!
+    const isEnDmg = I18n && I18n.getLang() === 'en';
     if (feverTimer > 0 && feverShield) {
       feverShield = false;
       invulnTimer = 0.75;
       audio.sfxSwap();
       triggerHaptic('slam');
-      addFloatingText('🔥 FEVER KALKANI!', player.x, Math.min(player.y - 42, 215), '#ffd24c');
+      addFloatingText(isEnDmg ? '🔥 FEVER SHIELD!' : '🔥 FEVER KALKANI!', player.x, Math.min(player.y - 42, 215), '#ffd24c');
       spawnParticles(player.x, player.y - 16, 16, '#ffd24c');
       return;
     }
@@ -2286,7 +2293,7 @@
       invulnTimer = 0.7;
       audio.sfxSwap();
       triggerHaptic('slam');
-      addFloatingText(`🛡️ KALKAN! (${runBoosters.shield})`, player.x, Math.min(player.y - 40, 215), '#5ceeff');
+      addFloatingText(isEnDmg ? `🛡️ SHIELD! (${runBoosters.shield})` : `🛡️ KALKAN! (${runBoosters.shield})`, player.x, Math.min(player.y - 40, 215), '#5ceeff');
       spawnParticles(player.x, player.y - 16, 14, '#5ceeff');
       return;
     }
@@ -3134,6 +3141,7 @@
     runBoosters.feverRatio = feverTimer > 0 ? (feverTimer / FEVER_DURATION) : 0;
     runBoosters.tempMagnet = tempMagnetTimer > 0;
     runBoosters.dailyBadge = isDailyChallengeRun ? I18n.t('dailyBadgeShort') : '';
+    runBoosters.lang = I18n ? I18n.getLang() : 'tr';
 
     runElapsed += dt;
     songTime = audio.tick();
@@ -3550,7 +3558,7 @@
       if (!p.hit && !p.missed && x2 < player.x - 22) {
         p.missed = true;
         audio.notifyNoteMiss();
-        takeDamage('NOTA KAÇTI!');
+        takeDamage(I18n && I18n.getLang() === 'en' ? 'NOTE MISSED!' : 'NOTA KAÇTI!');
         if (state !== 'playing') return;
       }
     }
@@ -3604,7 +3612,7 @@
       if (Math.abs(gx - player.x) < gh.width * 0.38 && player.y > SIDEWALK_Y - 11) {
         if (transitionGraceTimer <= 0) {
           gh.hit = true;
-          takeDamage('ELEKTRİK TUZAĞI!');
+          takeDamage(I18n && I18n.getLang() === 'en' ? 'SHOCK TRAP!' : 'ELEKTRİK TUZAĞI!');
           if (state !== 'playing') return;
         }
       } else if (gx < player.x - 16) {
@@ -3712,12 +3720,12 @@
         if (sh.aerial) {
           if (feetHeight >= 22) {
             sh.hit = true;
-            takeDamage('HAVA LAZERİ!');
+            takeDamage(I18n && I18n.getLang() === 'en' ? 'AIR LASER!' : 'HAVA LAZERİ!');
             if (state !== 'playing') return;
           }
         } else if (feetHeight < hurdleH - 4) {
           sh.hit = true;
-          takeDamage('ÇARPTIN!');
+          takeDamage(I18n && I18n.getLang() === 'en' ? 'HIT!' : 'ÇARPTIN!');
           if (state !== 'playing') return;
         }
       }
@@ -4127,7 +4135,7 @@
       const slideT = Math.min(1, t / 0.16);
       const alpha = t > 0.78 ? Math.max(0, 1 - (t - 0.78) / 0.22) : Math.min(1, t / 0.10);
       const accentCol = pop.color || (pop.style === 'member' ? '#5ceeff' : (pop.style === 'count' ? '#ffd24c' : activeTrack.accent));
-      Sprites.drawSideToast(ctx, pop.text, 10, 52 + idx * 24, slideT, alpha, accentCol);
+      Sprites.drawSideToast(ctx, pop.text, 10, 58 + idx * 24, slideT, alpha, accentCol);
     });
 
     if (sec.mode === 'outro') {
@@ -4149,11 +4157,16 @@
       Sprites.drawMultiplayerLeaderboard(ctx, W, lb2);
     }
 
-    if (gameMode !== 'autoplay') {
+    if (state === 'playing' && gameMode !== 'autoplay') {
+      const isEnHint = I18n && I18n.getLang() === 'en';
       if (runElapsed < 3.5 && (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt')) {
-        drawBottomBanner('← → HAREKET · SPACE / TIKLA: ZIPLA (x2) · NOTALARA BAS VE PUAN TOPLA!');
+        drawBottomBanner(isEnHint
+          ? '← → MOVE · SPACE / TAP: JUMP (x2) · HIT NOTES FOR POINTS!'
+          : '← → HAREKET · SPACE / TIKLA: ZIPLA (x2) · NOTALARA BAS VE PUAN TOPLA!');
       } else if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
-        drawBottomBanner('▲ ZEMİN ENGELİNDEN ATLA · ▼ HAVA LAZERİNDE YERDE KAL!');
+        drawBottomBanner(isEnHint
+          ? '▲ JUMP GROUND LASER · ▼ STAY LOW FOR AIR LASER!'
+          : '▲ ZEMİN ENGELİNDEN ATLA · ▼ HAVA LAZERİNDE YERDE KAL!');
       }
     }
 

@@ -905,21 +905,24 @@
       ctx.fillText(`HYPE ${Math.round(hype)}%`, bx + bw / 2, by + 4);
     }
 
-    // Active Singer Spotlight Pill (centered underneath or right of HYPE)
+    // Active Singer Spotlight Pill (crisp pixel accent dot instead of font ♪ glyph)
     const mInfo = MEMBERS[activeMember] || MEMBERS.NOVA;
-    const pillText = isSquad ? '♪ SQUAD' : `♪ ${mInfo.label}`;
+    const pillText = isSquad ? 'SQUAD' : mInfo.label;
+    const pillDotColor = isSquad ? THEME.accent : mInfo.signature;
     ctx.font = 'bold 8px "Press Start 2P", monospace';
     const pillX = 382;
     const pillY = 8;
-    const pillW = Math.max(94, Math.ceil(ctx.measureText(pillText).width) + 16);
+    const pillW = Math.max(94, Math.ceil(ctx.measureText(pillText).width) + 26);
     ctx.fillStyle = '#0f0d14';
     ctx.fillRect(pillX, pillY, pillW, 18);
-    ctx.strokeStyle = isSquad ? THEME.accent : mInfo.signature;
+    ctx.strokeStyle = pillDotColor;
     ctx.lineWidth = 2;
     ctx.strokeRect(pillX, pillY, pillW, 18);
+    ctx.fillStyle = pillDotColor;
+    ctx.fillRect(pillX + 7, pillY + 6, 6, 6);
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
-    ctx.fillText(pillText, pillX + pillW / 2, pillY + 5);
+    ctx.fillText(pillText, pillX + 10 + (pillW - 10) / 2, pillY + 5);
 
     // Top-right compact Combo & Lives / Mode badge
     const feverActive = Boolean(arguments[10] && arguments[10].feverActive);
@@ -946,6 +949,7 @@
         drawPixelHeart(ctx, hx, hy, i < lives);
       }
     } else if (mode === 'autoplay') {
+      const isEnAuto = Boolean(arguments[10] && arguments[10].lang === 'en');
       ctx.fillStyle = 'rgba(0,0,0,0.88)';
       ctx.fillRect(W - 216, combo >= 2 ? 36 : 8, 208, 20);
       ctx.strokeStyle = THEME.accent;
@@ -953,17 +957,18 @@
       ctx.strokeRect(W - 216, combo >= 2 ? 36 : 8, 208, 20);
       ctx.fillStyle = THEME.accent;
       ctx.font = 'bold 7px "Press Start 2P", monospace';
-      ctx.fillText('AUTO (OYNAMAK İÇİN SPACE)', W - 14, combo >= 2 ? 43 : 15);
+      ctx.fillText(isEnAuto ? 'AUTO (PRESS SPACE TO PLAY)' : 'AUTO (OYNAMAK İÇİN SPACE)', W - 14, combo >= 2 ? 43 : 15);
     }
 
-    // Active Power-Up, FEVER Meter & Endless Lap Badges (below HYPE bar)
+    // Active Power-Up, FEVER Meter & Endless Lap Badges
     if (typeof arguments[10] === 'object' && arguments[10]) {
       const pw = arguments[10];
-      // Compact FEVER Charge / Active Bar (top-center, safely between HYPE pill & Combo badge)
-      const fx = 224;
-      const fy = 8;
-      const fw = 128;
-      const fh = 15;
+      const isEnHud = pw.lang === 'en';
+      // Compact FEVER Charge / Active Bar (cleanly below SCORE & GOLD, never overlaps HYPE bar)
+      const fx = 12;
+      const fy = 39;
+      const fw = 158;
+      const fh = 12;
       ctx.fillStyle = 'rgba(10, 8, 18, 0.9)';
       ctx.fillRect(fx, fy, fw, fh);
       const fillRatio = pw.feverActive
@@ -980,12 +985,12 @@
       ctx.strokeStyle = pw.feverActive ? '#ffd24c' : 'rgba(255,255,255,0.4)';
       ctx.lineWidth = pw.feverActive ? 2 : 1;
       ctx.strokeRect(fx, fy, fw, fh);
-      ctx.font = 'bold 7px "Press Start 2P", monospace';
+      ctx.font = 'bold 6px "Press Start 2P", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#000';
-      ctx.fillText(pw.feverActive ? 'FEVER 3x!' : 'FEVER', fx + fw / 2 + 1, fy + 5);
+      ctx.fillText(pw.feverActive ? 'FEVER 3x!' : 'FEVER', fx + fw / 2 + 1, fy + 4);
       ctx.fillStyle = '#fff';
-      ctx.fillText(pw.feverActive ? 'FEVER 3x!' : 'FEVER', fx + fw / 2, fy + 4);
+      ctx.fillText(pw.feverActive ? 'FEVER 3x!' : 'FEVER', fx + fw / 2, fy + 3);
 
       let pxOff = 224;
       ctx.font = 'bold 7px "Press Start 2P", monospace';
@@ -997,7 +1002,7 @@
         ctx.lineWidth = 1;
         ctx.strokeRect(pxOff, 28, 48, 14);
         ctx.fillStyle = pw.lap > 1 ? '#ffd24c' : '#ffffff';
-        ctx.fillText(`TUR ${pw.lap}`, pxOff + 4, 32);
+        ctx.fillText(isEnHud ? `LAP ${pw.lap}` : `TUR ${pw.lap}`, pxOff + 4, 32);
         pxOff += 52;
       }
       if (pw.stage && pw.stage >= 1) {
@@ -1009,7 +1014,7 @@
         ctx.lineWidth = 1;
         ctx.strokeRect(pxOff, 28, 78, 14);
         ctx.fillStyle = fast ? '#ffd24c' : '#5ceeff';
-        ctx.fillText(`B${pw.stage} ${rateTxt}x`, pxOff + 4, 32);
+        ctx.fillText(isEnHud ? `S${pw.stage} ${rateTxt}x` : `B${pw.stage} ${rateTxt}x`, pxOff + 4, 32);
         pxOff += 82;
       }
       if (pw.dailyBadge) {
