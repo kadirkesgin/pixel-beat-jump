@@ -8,3 +8,5 @@ MONETIZATION-GUIDE.md
 .assetsignore
 node_modules/
 promo-kit/
+scripts/
+dist-portals/

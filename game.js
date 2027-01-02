@@ -2489,8 +2489,9 @@
           : I18n.t('scNextCity', nextName);
       }
       if (scShopMsg) scShopMsg.textContent = '';
-      stageClearOverlay.hidden = false;
+      if (stageClearOverlay) stageClearOverlay.hidden = false;
       state = 'stage_clear';
+      window.PBPortal?.gameplayStop?.();
       renderWalletUI();
     } else {
       continueToNextStage();
@@ -3402,6 +3403,7 @@
       audio.setManualMode(gameMode !== 'autoplay');
       audio.start(startSec);
       lastFrameMs = performance.now();
+      window.PBPortal?.gameplayStart?.();
     }
     announce(`${activeTrack.title} başladı!`);
     trackEvent('game_start', activeTrack.id);
@@ -3464,6 +3466,7 @@
     if (btnBossFire) btnBossFire.hidden = true;
     countdownTimer = 0;
     state = 'menu';
+    window.PBPortal?.gameplayStop?.();
     if (pauseOverlay) pauseOverlay.hidden = true;
     btnPause.disabled = true;
     btnPause.textContent = I18n.t('btnPause');
@@ -3484,6 +3487,7 @@
       keys2.right = false;
       state = 'paused';
       audio.pause();
+      window.PBPortal?.gameplayStop?.();
       btnPause.textContent = I18n.t('btnResume');
       updatePauseOverlayUI();
       announce(I18n && I18n.getLang() === 'en' ? 'Game paused.' : 'Oyun duraklatıldı.');
@@ -3491,6 +3495,7 @@
       state = 'playing';
       lastFrameMs = performance.now();
       audio.resume();
+      window.PBPortal?.gameplayStart?.();
       btnPause.textContent = I18n.t('btnPause');
       updatePauseOverlayUI();
       announce(I18n && I18n.getLang() === 'en' ? 'Game resumed.' : 'Oyun devam ediyor.');
@@ -3578,6 +3583,7 @@
   function openReviveOverlay() {
     state = 'revive';
     audio.pause();
+    window.PBPortal?.gameplayStop?.();
     keys.left = false;
     keys.right = false;
     reviveTimer = REVIVE_COUNTDOWN_MAX;
@@ -3687,6 +3693,7 @@
     hideReviveOverlay();
     state = 'ended';
     audio.pause();
+    window.PBPortal?.gameplayStop?.();
     if (pauseOverlay) pauseOverlay.hidden = true;
     if (btnMenu) btnMenu.disabled = false;
     btnPause.disabled = true;
@@ -4470,6 +4477,7 @@
         audio.setManualMode(gameMode !== 'autoplay');
         audio.start(pendingStartSec);
         lastFrameMs = performance.now();
+        window.PBPortal?.gameplayStart?.();
         const isEn = I18n && I18n.getLang() === 'en';
         activePopups.push({ text: isEn ? 'GO!' : 'BAŞLA!', style: 'corner', color: '#3ce88b', age: 0, dur: 0.85 });
       }
@@ -6093,7 +6101,12 @@
         return;
       }
       const selectedBeat = Number(sectionSelect.value);
-      startGame(Number.isFinite(selectedBeat) ? selectedBeat : getDefaultPlayBeat());
+      const runBeat = Number.isFinite(selectedBeat) ? selectedBeat : getDefaultPlayBeat();
+      if (ads && typeof ads.showInterstitialAd === 'function' && ((store.state && store.state.runsPlayed) || 0) >= 2) {
+        ads.showInterstitialAd(() => startGame(runBeat));
+      } else {
+        startGame(runBeat);
+      }
     } else if (action === 'shop') {
       returnToMenu();
       openShop('tracks');
@@ -7066,5 +7079,7 @@
     }
   }
 
+  window.addEventListener('pb:portal-lang', () => applyLanguage());
   requestAnimationFrame(loop);
+  window.PBPortal?.ready?.();
 })();
