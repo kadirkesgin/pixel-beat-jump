@@ -57,7 +57,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=21">
+  <link rel="stylesheet" href="styles.css?v=22">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6504052384002004" crossorigin="anonymous"></script>
 </head>
 <body>
@@ -164,6 +164,9 @@
               <button type="button" id="btnPlay" class="px-btn px-btn--pink px-btn--large">
                 HEMEN OYNA!
               </button>
+              <button type="button" id="btnDailyChallenge" class="px-btn px-btn--gold px-btn--large">
+                📅 GÜNLÜK: TURBO RİTİM
+              </button>
               <button type="button" id="btnOverlayMultiplayer" class="px-btn px-btn--cyan px-btn--large">
                 👥 ARKADAŞINI DAVET ET
               </button>
@@ -171,6 +174,8 @@
                 İNTRO
               </button>
             </div>
+
+            <div id="missionStrip" class="mission-strip" aria-label="Mini görevler"></div>
 
             <div class="overlay-custom-row">
               <button type="button" id="btnOverlayUpload" class="px-btn px-btn--gold overlay-mp3-btn">
@@ -216,6 +221,32 @@
               <button type="button" id="btnTutSkip" class="px-btn">ÖĞRETİCİYİ ATLA</button>
               <button type="button" id="btnTutNext" class="px-btn px-btn--pink px-btn--large">İLERİ ▶</button>
             </div>
+          </div>
+        </div>
+
+        <!-- "Kıl Payı!" Revive Overlay (Last-Chance Continue) -->
+        <div class="screen-overlay screen-overlay--revive" id="reviveOverlay" hidden>
+          <div class="overlay-card revive-card" role="dialog" aria-modal="true" aria-labelledby="reviveTitle">
+            <h2 class="overlay-logo revive-title" id="reviveTitle">KIL PAYI!</h2>
+            <p class="revive-hook" id="reviveHookText">Kaldığın yerden devam et!</p>
+            <div class="revive-timer-wrap" aria-live="polite">
+              <div class="revive-timer-track">
+                <div class="revive-timer-bar" id="reviveTimerBar"></div>
+              </div>
+              <span class="revive-countdown-num" id="reviveCountdownText">6</span>
+            </div>
+            <div class="revive-actions">
+              <button type="button" id="btnReviveAd" class="px-btn px-btn--pink px-btn--large">
+                🎬 REKLAM İZLE &amp; DEVAM ET
+              </button>
+              <button type="button" id="btnRevivePoints" class="px-btn px-btn--gold px-btn--large" hidden>
+                ★ 250 PUANLA DEVAM ET
+              </button>
+              <button type="button" id="btnReviveSkip" class="px-btn">
+                ✕ SONUÇLARI GÖR
+              </button>
+            </div>
+            <p class="revive-note" id="reviveNoteText" hidden></p>
           </div>
         </div>
       </div>
@@ -455,6 +486,10 @@
           <input id="optJumpGuide" type="checkbox" checked>
         </div>
         <div class="setting-row">
+          <label for="optHaptics" id="lblOptHaptics">Titreşim (Haptic Geri Bildirim)</label>
+          <input id="optHaptics" type="checkbox" checked>
+        </div>
+        <div class="setting-row">
           <span id="lblResetWallet">Yerel Cüzdan &amp; Test Verileri</span>
           <button type="button" id="btnResetWallet" class="px-btn px-btn--mini">SIFIRLA</button>
         </div>
@@ -476,6 +511,7 @@
       </div>
       <p class="result-grade" id="resGrade">S+</p>
       <p class="reward-banner" id="resRewardBanner">+0 PUAN CÜZDANA EKLENDİ!</p>
+      <p class="rookie-banner" id="resRookieBanner" hidden></p>
       <p class="rank-banner" id="resRankBanner" hidden></p>
       <div class="stats-grid">
         <div class="stat-box">
@@ -495,6 +531,7 @@
           <span class="stat-val" id="resAcc">100%</span>
         </div>
       </div>
+      <div class="res-missions-box" id="resMissionsBox" hidden></div>
       <div class="results-bonus-row">
         <button type="button" id="btnResWatchAd" class="px-btn px-btn--gold">
           🎬 REKLAM İZLE (+350 BONUS PUAN!)
@@ -801,6 +838,7 @@
         <span id="leaderboardWeekBadge" class="lb-week-badge">HAFTA</span>
       </div>
       <div class="lb-tabs" id="lbTrackTabs" role="tablist" aria-label="Şarkı sıralaması">
+        <button type="button" class="px-btn px-btn--mini lb-tab" data-track="daily" aria-selected="false">📅 GÜNÜN PARKURU</button>
         <button type="button" class="px-btn px-btn--mini lb-tab" data-track="starlight-hop" aria-selected="true">STARLIGHT HOP</button>
         <button type="button" class="px-btn px-btn--mini lb-tab" data-track="neon-rush" aria-selected="false">NEON RUSH</button>
         <button type="button" class="px-btn px-btn--mini lb-tab" data-track="venom-pulse" aria-selected="false">VENOM PULSE</button>
@@ -877,14 +915,14 @@
     </div>
   </div>
 
-  <script src="i18n.js?v=21"></script>
+  <script src="i18n.js?v=22"></script>
   <script src="tracks.js?v=12"></script>
-  <script src="store.js?v=19"></script>
+  <script src="store.js?v=20"></script>
   <script src="ads.js?v=14"></script>
   <script src="multiplayer.js?v=12"></script>
-  <script src="audio.js?v=22"></script>
-  <script src="sprites.js?v=21"></script>
-  <script src="game.js?v=28"></script>
+  <script src="audio.js?v=23"></script>
+  <script src="sprites.js?v=22"></script>
+  <script src="game.js?v=31"></script>
   <script src="pwa.js?v=12"></script>
 </body>
 </html>

@@ -228,6 +228,58 @@
       tutSkip: 'ÖĞRETİCİYİ ATLA',
       tutNext: 'İLERİ ▶',
       tutStart: '🎮 BAŞLA!',
+      // Fever, Revive, Missions, Daily Challenge, Rival Chaser & Haptics
+      lblOptHaptics: 'Titreşim (Haptic Geri Bildirim)',
+      btnDailyChallenge: (modLabel) => `📅 GÜNLÜK: ${modLabel}`,
+      dailyModLabels: {
+        turbo: 'TURBO RİTİM',
+        twist: 'TERS DÜNYA',
+        gold_storm: 'ALTIN FIRTINASI',
+        fast_fever: 'HIZLI FEVER',
+        survival: 'HAYATTA KALMA',
+      },
+      dailyBadgeShort: 'GÜNLÜK',
+      dailyBonusAdded: '📅 GÜNLÜK MEYDAN OKUMA TAMAMLANDI! +500 BONUS PUAN!',
+      lbTabDaily: '📅 GÜNÜN PARKURU',
+      lbDayLabel: (d) => `GÜN: ${d}`,
+      lbRankNextRival: (rank, rivalRank, rivalName, gap) => `🏆 Sıralamada #${rank} oldun! #${rivalRank} ${rivalName}'i geçmeye sadece ${gap} puan kaldı!`,
+      lbRankChampion: (period) => `👑 #1 LİDER SENSİN! (${period})`,
+      reviveTitle: 'KIL PAYI!',
+      reviveHookPB: (gap) => `Rekoruna sadece ${gap} puan kaldı!`,
+      reviveHookNewPB: (score) => `YENİ REKOR YOLUNDASIN (${score})!`,
+      reviveHookRival: (name, gap) => `${name}'i geçmeye sadece ${gap} puan kaldı!`,
+      reviveHookStage: (lap, stage) => `TUR ${lap} · BÖLÜM ${stage} — Buradan devam et!`,
+      reviveWatchAd: '🎬 REKLAM İZLE & DEVAM ET',
+      reviveVipBtn: '👑 ÜCRETSİZ DEVAM ET (VIP)',
+      revivePointsBtn: '★ 250 PUANLA DEVAM ET',
+      reviveSkipBtn: '✕ SONUÇLARI GÖR',
+      reviveAdFallback: 'Reklam şu an hazır değil — 250 puanla devam edebilirsin!',
+      reviveNoPoints: 'Devam etmek için en az 250 puan gerekli.',
+      missionsTitle: '🎯 MİNİ GÖREVLER',
+      missionCompletedToast: (label, reward) => `🎯 GÖREV TAMAM: ${label} (+${reward})`,
+      missionDesc: (type, target) => {
+        const map = {
+          gold_total: `${target} Altın Topla`,
+          combo_run: `Tek turda ${target}x Combo`,
+          perfect_hits: `${target} PERFECT Nota`,
+          fever_trigger: `${target}x FEVER Patlat`,
+          pickups: `${target} Güçlendirme Al`,
+          stage_reach: `Bölüm ${target}'e Ulaş`,
+          score_run: `${target} Skor Yap`,
+          daily_play: `Günün Parkurunu Oyna`,
+        };
+        return map[type] || `${type} (${target})`;
+      },
+      missionReward: (kind, amount) => {
+        if (kind === 'shield') return `${amount}x 🛡️`;
+        if (kind === 'magnet') return `${amount}x 🧲`;
+        if (kind === 'double') return `${amount}x 2x`;
+        return `+${amount} ★`;
+      },
+      resMissionsHeading: '🎯 GÖREV DURUMU',
+      resMissionDone: '✓ TAMAM',
+      rookieProgress: (n) => `🎁 Çaylak Hediyesi: ${n}/3 oyun (+2.500 Puan + 3 Güçlendirici!)`,
+      rookieUnlocked: '🎉 3. OYUN HEDİYESİ! +2.500 PUAN + 1x KALKAN + 1x MIKNATIS + 1x 2x!',
       // Display helpers
       trackDiffLabels: { NORMAL: 'NORMAL', ORTA: 'ORTA', 'ORTA+': 'ORTA+', ZOR: 'ZOR', EXPERT: 'EXPERT' },
       trackRarities: { 'BAŞLANGIÇ': 'BAŞLANGIÇ', 'NADİR': 'NADİR', 'EPİK': 'EPİK', 'EFSANEVİ': 'EFSANEVİ', 'MİTİK': 'MİTİK' },
@@ -465,6 +517,58 @@
       tutSkip: 'SKIP TUTORIAL',
       tutNext: 'NEXT ▶',
       tutStart: '🎮 LET\'S PLAY!',
+      // Fever, Revive, Missions, Daily Challenge, Rival Chaser & Haptics
+      lblOptHaptics: 'Haptic Vibration Feedback',
+      btnDailyChallenge: (modLabel) => `📅 DAILY: ${modLabel}`,
+      dailyModLabels: {
+        turbo: 'TURBO BEAT',
+        twist: 'FLIP WORLD',
+        gold_storm: 'GOLD STORM',
+        fast_fever: 'FAST FEVER',
+        survival: 'SURVIVAL',
+      },
+      dailyBadgeShort: 'DAILY',
+      dailyBonusAdded: '📅 DAILY CHALLENGE COMPLETE! +500 BONUS PTS!',
+      lbTabDaily: '📅 DAILY',
+      lbDayLabel: (d) => `DAY: ${d}`,
+      lbRankNextRival: (rank, rivalRank, rivalName, gap) => `🏆 Ranked #${rank}! Only ${gap} pts behind #${rivalRank} ${rivalName}!`,
+      lbRankChampion: (period) => `👑 #1 CHAMPION! (${period})`,
+      reviveTitle: 'SO CLOSE!',
+      reviveHookPB: (gap) => `Only ${gap} pts away from your personal best!`,
+      reviveHookNewPB: (score) => `ON NEW RECORD PACE (${score})!`,
+      reviveHookRival: (name, gap) => `Only ${gap} pts behind ${name}!`,
+      reviveHookStage: (lap, stage) => `LAP ${lap} · STAGE ${stage} — Keep going!`,
+      reviveWatchAd: '🎬 WATCH AD & CONTINUE',
+      reviveVipBtn: '👑 FREE CONTINUE (VIP)',
+      revivePointsBtn: '★ CONTINUE (250 PTS)',
+      reviveSkipBtn: '✕ GIVE UP',
+      reviveAdFallback: 'No ad right now — you can continue for 250 points!',
+      reviveNoPoints: 'At least 250 points required to continue.',
+      missionsTitle: '🎯 MINI MISSIONS',
+      missionCompletedToast: (label, reward) => `🎯 QUEST DONE: ${label} (+${reward})`,
+      missionDesc: (type, target) => {
+        const map = {
+          gold_total: `Collect ${target} Gold`,
+          combo_run: `Hit ${target}x Combo`,
+          perfect_hits: `Hit ${target} PERFECT Notes`,
+          fever_trigger: `Trigger ${target}x FEVER`,
+          pickups: `Grab ${target} Pickups`,
+          stage_reach: `Reach Stage ${target}`,
+          score_run: `Score ${target} pts`,
+          daily_play: `Play Daily Challenge`,
+        };
+        return map[type] || `${type} (${target})`;
+      },
+      missionReward: (kind, amount) => {
+        if (kind === 'shield') return `${amount}x 🛡️`;
+        if (kind === 'magnet') return `${amount}x 🧲`;
+        if (kind === 'double') return `${amount}x 2x`;
+        return `+${amount} ★`;
+      },
+      resMissionsHeading: '🎯 MISSION PROGRESS',
+      resMissionDone: '✓ DONE',
+      rookieProgress: (n) => `🎁 Starter Gift: ${n}/3 runs (+2,500 Pts + 3 Boosters!)`,
+      rookieUnlocked: '🎉 3-RUN STARTER GIFT! +2,500 PTS + 1x SHIELD + 1x MAGNET + 1x 2x!',
       // Display helpers
       trackDiffLabels: { NORMAL: 'NORMAL', ORTA: 'MEDIUM', 'ORTA+': 'MEDIUM+', ZOR: 'HARD', EXPERT: 'EXPERT' },
       trackRarities: { 'BAŞLANGIÇ': 'STARTER', 'NADİR': 'RARE', 'EPİK': 'EPIC', 'EFSANEVİ': 'LEGENDARY', 'MİTİK': 'MYTHIC' },

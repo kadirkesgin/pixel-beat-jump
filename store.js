@@ -53,6 +53,76 @@
     { day: 7, kind: 'mega', points: 3500, mp3: 1, icon: '👑', labelTr: '+3.500 + 1 MP3', labelEn: '+3.5K + 1 MP3' },
   ];
 
+  const MISSION_TEMPLATES = [
+    { type: 'gold_total', baseTarget: 12, step: 6, maxTarget: 50, rewardKind: 'points', rewardAmount: 300, mode: 'add' },
+    { type: 'combo_run', baseTarget: 10, step: 3, maxTarget: 30, rewardKind: 'points', rewardAmount: 350, mode: 'max' },
+    { type: 'perfect_hits', baseTarget: 8, step: 4, maxTarget: 40, rewardKind: 'shield', rewardAmount: 1, mode: 'add' },
+    { type: 'fever_trigger', baseTarget: 1, step: 1, maxTarget: 3, rewardKind: 'points', rewardAmount: 450, mode: 'add' },
+    { type: 'pickups', baseTarget: 2, step: 1, maxTarget: 6, rewardKind: 'magnet', rewardAmount: 1, mode: 'add' },
+    { type: 'stage_reach', baseTarget: 3, step: 1, maxTarget: 8, rewardKind: 'points', rewardAmount: 400, mode: 'max' },
+    { type: 'score_run', baseTarget: 6000, step: 3000, maxTarget: 35000, rewardKind: 'double', rewardAmount: 1, mode: 'max' },
+    { type: 'daily_play', baseTarget: 1, step: 0, maxTarget: 1, rewardKind: 'points', rewardAmount: 500, mode: 'add' },
+  ];
+
+  const STARTER_MISSIONS = [
+    { id: 'starter_gold', type: 'gold_total', target: 10, progress: 0, rewardKind: 'points', rewardAmount: 300, completed: false },
+    { id: 'starter_combo', type: 'combo_run', target: 8, progress: 0, rewardKind: 'points', rewardAmount: 300, completed: false },
+    { id: 'starter_perfect', type: 'perfect_hits', target: 6, progress: 0, rewardKind: 'shield', rewardAmount: 1, completed: false },
+  ];
+
+  let missionSeq = 1;
+
+  function makeMissionFromTemplate(tpl, completedCount = 0) {
+    const tier = Math.min(5, Math.floor(Math.max(0, completedCount) / 3));
+    const target = Math.min(tpl.maxTarget, tpl.baseTarget + tier * tpl.step);
+    const rewardAmount = tpl.rewardKind === 'points' ? tpl.rewardAmount + tier * 50 : tpl.rewardAmount;
+    return {
+      id: `${tpl.type}_${Date.now().toString(36)}_${missionSeq++}`,
+      type: tpl.type,
+      target,
+      progress: 0,
+      rewardKind: tpl.rewardKind,
+      rewardAmount,
+      completed: false,
+    };
+  }
+
+  function ensureMissions(list, completedCount = 0) {
+    const valid = Array.isArray(list)
+      ? list
+          .filter((m) => m && typeof m === 'object' && MISSION_TEMPLATES.some((t) => t.type === m.type))
+          .slice(0, 3)
+          .map((m) => {
+            const target = Math.max(1, Math.floor(Number(m.target) || 10));
+            const progress = Math.max(0, Math.min(target, Math.floor(Number(m.progress) || 0)));
+            const rewardKind = ['points', 'shield', 'magnet', 'double'].includes(m.rewardKind) ? m.rewardKind : 'points';
+            const rewardAmount = Math.max(1, Math.floor(Number(m.rewardAmount) || (rewardKind === 'points' ? 300 : 1)));
+            return {
+              id: typeof m.id === 'string' && m.id.length > 0 ? m.id.slice(0, 36) : `${m.type}_${missionSeq++}`,
+              type: m.type,
+              target,
+              progress,
+              rewardKind,
+              rewardAmount,
+              completed: Boolean(m.completed || progress >= target),
+            };
+          })
+      : [];
+
+    if (valid.length === 0 && completedCount === 0) {
+      return STARTER_MISSIONS.map((m) => ({ ...m }));
+    }
+
+    const usedTypes = new Set(valid.map((m) => m.type));
+    while (valid.length < 3) {
+      const pool = MISSION_TEMPLATES.filter((t) => !usedTypes.has(t.type));
+      const pick = (pool.length ? pool : MISSION_TEMPLATES)[Math.floor(Math.random() * (pool.length || MISSION_TEMPLATES.length))];
+      valid.push(makeMissionFromTemplate(pick, completedCount));
+      usedTypes.add(pick.type);
+    }
+    return valid;
+  }
+
   function randomSaltHex() {
     const b = new Uint8Array(16);
     if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(b);
@@ -109,6 +179,12 @@
       bestLap: 1,
       clientId: randomSaltHex(),
       dailyStreak: { count: 0, lastClaimDate: null },
+      missions: STARTER_MISSIONS.map((m) => ({ ...m })),
+      missionsCompleted: 0,
+      runsPlayed: 0,
+      rookieGiftClaimed: false,
+      dailyChallengeBest: { date: null, score: 0, claimedBonus: false },
+      hapticsEnabled: true,
       processedSessions: [],
       purchases: [],
     };
@@ -141,6 +217,20 @@
             lastClaimDate: typeof parsed.dailyStreak.lastClaimDate === 'string' ? parsed.dailyStreak.lastClaimDate : null,
           }
         : base.dailyStreak,
+      missionsCompleted: Math.max(0, Math.floor(Number(parsed.missionsCompleted) || 0)),
+      missions: ensureMissions(parsed.missions, Math.max(0, Math.floor(Number(parsed.missionsCompleted) || 0))),
+      runsPlayed: Math.max(0, Math.floor(Number(parsed.runsPlayed) || 0)),
+      rookieGiftClaimed: Boolean(parsed.rookieGiftClaimed),
+      dailyChallengeBest: parsed.dailyChallengeBest && typeof parsed.dailyChallengeBest === 'object'
+        ? {
+            date: typeof parsed.dailyChallengeBest.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.dailyChallengeBest.date)
+              ? parsed.dailyChallengeBest.date
+              : null,
+            score: Math.max(0, Math.floor(Number(parsed.dailyChallengeBest.score) || 0)),
+            claimedBonus: Boolean(parsed.dailyChallengeBest.claimedBonus),
+          }
+        : base.dailyChallengeBest,
+      hapticsEnabled: parsed.hapticsEnabled !== false,
       processedSessions: Array.isArray(parsed.processedSessions) ? parsed.processedSessions : [],
       purchases: Array.isArray(parsed.purchases) ? parsed.purchases : [],
     };
@@ -184,6 +274,17 @@
       dailyStreak: (b.dailyStreak && b.dailyStreak.lastClaimDate && (!a.dailyStreak || !a.dailyStreak.lastClaimDate || b.dailyStreak.lastClaimDate >= a.dailyStreak.lastClaimDate))
         ? b.dailyStreak
         : a.dailyStreak,
+      missionsCompleted: Math.max(a.missionsCompleted || 0, b.missionsCompleted || 0),
+      missions: ensureMissions(
+        (b.missionsCompleted || 0) >= (a.missionsCompleted || 0) && Array.isArray(b.missions) && b.missions.length ? b.missions : a.missions,
+        Math.max(a.missionsCompleted || 0, b.missionsCompleted || 0)
+      ),
+      runsPlayed: Math.max(a.runsPlayed || 0, b.runsPlayed || 0),
+      rookieGiftClaimed: Boolean(a.rookieGiftClaimed || b.rookieGiftClaimed),
+      dailyChallengeBest: (b.dailyChallengeBest && b.dailyChallengeBest.date && (!a.dailyChallengeBest || !a.dailyChallengeBest.date || b.dailyChallengeBest.date > a.dailyChallengeBest.date || (b.dailyChallengeBest.date === a.dailyChallengeBest.date && b.dailyChallengeBest.score >= a.dailyChallengeBest.score)))
+        ? b.dailyChallengeBest
+        : a.dailyChallengeBest,
+      hapticsEnabled: a.hapticsEnabled !== false,
       processedSessions: Array.from(new Set([...a.processedSessions, ...b.processedSessions])).slice(-50),
       purchases: [...a.purchases, ...b.purchases].slice(-80),
       boostersMigratedV6: true,
@@ -1154,6 +1255,133 @@
       this._save();
       this._scheduleCloudSync(true);
       return { ok: true, day: nextDay, reward };
+    }
+
+    getMissions() {
+      this.state.missions = ensureMissions(this.state.missions, this.state.missionsCompleted || 0);
+      return this.state.missions.map((m) => ({ ...m }));
+    }
+
+    recordMissionProgress(type, value = 1, { mode = 'add' } = {}) {
+      this.state.missions = ensureMissions(this.state.missions, this.state.missionsCompleted || 0);
+      const val = Math.max(0, Math.floor(Number(value) || 0));
+      if (val <= 0) return [];
+      const newlyCompleted = [];
+      let changed = false;
+
+      for (const m of this.state.missions) {
+        if (m.completed || m.type !== type) continue;
+        const nextProg = mode === 'max'
+          ? Math.max(m.progress, val)
+          : m.progress + val;
+        if (nextProg !== m.progress) {
+          m.progress = Math.min(m.target, nextProg);
+          changed = true;
+        }
+        if (m.progress >= m.target) {
+          m.completed = true;
+          this.state.missionsCompleted = (this.state.missionsCompleted || 0) + 1;
+          if (m.rewardKind === 'points') {
+            this.state.points += m.rewardAmount;
+          } else if (['shield', 'magnet', 'double'].includes(m.rewardKind)) {
+            this.state.boosters[m.rewardKind] = (this.state.boosters[m.rewardKind] || 0) + m.rewardAmount;
+          }
+          newlyCompleted.push({ ...m });
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        this._save();
+        if (newlyCompleted.length > 0) this._scheduleCloudSync(true);
+      }
+      return newlyCompleted;
+    }
+
+    rotateCompletedMissions() {
+      this.state.missions = ensureMissions(this.state.missions, this.state.missionsCompleted || 0);
+      const kept = this.state.missions.filter((m) => !m.completed);
+      if (kept.length === 3) return kept.map((m) => ({ ...m }));
+      const usedTypes = new Set(kept.map((m) => m.type));
+      while (kept.length < 3) {
+        const pool = MISSION_TEMPLATES.filter((t) => !usedTypes.has(t.type));
+        const pick = (pool.length ? pool : MISSION_TEMPLATES)[Math.floor(Math.random() * (pool.length || MISSION_TEMPLATES.length))];
+        kept.push(makeMissionFromTemplate(pick, this.state.missionsCompleted || 0));
+        usedTypes.add(pick.type);
+      }
+      this.state.missions = kept;
+      this._save();
+      this._scheduleCloudSync(true);
+      return this.state.missions.map((m) => ({ ...m }));
+    }
+
+    recordCompletedRun() {
+      this.state.runsPlayed = (this.state.runsPlayed || 0) + 1;
+      let rookieGiftGranted = false;
+      if (this.state.runsPlayed >= 3 && !this.state.rookieGiftClaimed) {
+        this.state.rookieGiftClaimed = true;
+        this.state.points += 2500;
+        this.state.boosters.shield = (this.state.boosters.shield || 0) + 1;
+        this.state.boosters.magnet = (this.state.boosters.magnet || 0) + 1;
+        this.state.boosters.double = (this.state.boosters.double || 0) + 1;
+        rookieGiftGranted = true;
+      }
+      this._save();
+      this._scheduleCloudSync(true);
+      return {
+        rookieGiftGranted,
+        runsPlayed: this.state.runsPlayed,
+        rookieGiftClaimed: Boolean(this.state.rookieGiftClaimed),
+      };
+    }
+
+    spendPoints(amount) {
+      const clean = Math.max(0, Math.floor(Number(amount) || 0));
+      if (clean <= 0) return false;
+      if (this.state.points < clean) return false;
+      this.state.points -= clean;
+      this._save();
+      this._scheduleCloudSync(true);
+      return true;
+    }
+
+    recordDailyChallengeRun(dateKey, score) {
+      const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
+      const cur = this.state.dailyChallengeBest && typeof this.state.dailyChallengeBest === 'object'
+        ? this.state.dailyChallengeBest
+        : { date: null, score: 0, claimedBonus: false };
+      let firstClearBonus = false;
+      if (cur.date !== dateKey) {
+        cur.date = dateKey;
+        cur.score = cleanScore;
+        cur.claimedBonus = false;
+      } else if (cleanScore > cur.score) {
+        cur.score = cleanScore;
+      }
+      if (!cur.claimedBonus && cleanScore > 0) {
+        cur.claimedBonus = true;
+        this.state.points += 500;
+        firstClearBonus = true;
+      }
+      this.state.dailyChallengeBest = cur;
+      this._save();
+      this._scheduleCloudSync(true);
+      return { firstClearBonus, bestScore: cur.score };
+    }
+
+    getDailyChallengeBest(dateKey) {
+      const cur = this.state.dailyChallengeBest;
+      if (!cur || cur.date !== dateKey) return { score: 0, claimedBonus: false };
+      return { score: cur.score || 0, claimedBonus: Boolean(cur.claimedBonus) };
+    }
+
+    isHapticsEnabled() {
+      return this.state.hapticsEnabled !== false;
+    }
+
+    setHapticsEnabled(val) {
+      this.state.hapticsEnabled = Boolean(val);
+      this._save();
     }
 
     resetAll() {

@@ -2164,3 +2164,198 @@ body.pb-playing .smart-install-bar {
 .ios-share-arrow[hidden] {
   display: none !important;
 }
+
+/* --- Mini Missions Strip, Daily Challenge CTA, Revive Overlay & Rookie Gift --- */
+.mission-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  inline-size: 100%;
+  margin-block-start: 0.1rem;
+}
+
+.mission-pill {
+  display: grid;
+  gap: 0.22rem;
+  padding: 0.36rem 0.46rem;
+  background: rgb(11 8 22 / 0.88);
+  border: 1.5px solid var(--border-pixel);
+  text-align: left;
+}
+
+.mission-pill--done {
+  border-color: #3ce88b;
+  background: rgb(16 42 30 / 0.9);
+  box-shadow: 0 0 10px rgb(60 232 139 / 0.25);
+}
+
+.mission-pill-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.56rem;
+  line-height: 1.25;
+  color: var(--ink-white);
+}
+
+.mission-pill-reward {
+  font-family: var(--font-pixel);
+  font-size: 0.44rem;
+  color: #ffd24c;
+  white-space: nowrap;
+}
+
+.mission-pill-bar {
+  inline-size: 100%;
+  block-size: 4px;
+  background: #1f1930;
+  overflow: hidden;
+}
+
+.mission-pill-fill {
+  block-size: 100%;
+  background: linear-gradient(90deg, #ff3ea8, #ffd24c);
+  transition: width 0.25s ease;
+}
+
+.mission-pill--done .mission-pill-fill {
+  background: #3ce88b;
+}
+
+.mission-pill-meta {
+  font-family: var(--font-pixel);
+  font-size: 0.42rem;
+  color: var(--ink-muted);
+}
+
+#startOverlay .overlay-card {
+  max-block-size: 92vh;
+  max-block-size: 92dvh;
+  overflow-y: auto;
+}
+
+@media (max-width: 600px) {
+  .mission-strip {
+    grid-template-columns: 1fr;
+    gap: 0.3rem;
+  }
+}
+
+.screen-overlay--revive {
+  z-index: 29;
+  background: rgb(10 4 18 / 0.82);
+  backdrop-filter: blur(4px);
+}
+
+.revive-card {
+  max-inline-size: min(440px, 92vw);
+  border-color: #ff3ea8;
+  box-shadow: 0 0 28px rgb(255 62 168 / 0.45), 6px 6px 0 #000;
+  text-align: center;
+  gap: 0.55rem;
+}
+
+@keyframes pbRevivePulse {
+  0%, 100% { transform: scale(1); text-shadow: 0 0 12px rgb(255 62 168 / 0.8); }
+  50% { transform: scale(1.04); text-shadow: 0 0 22px rgb(255 210 76 / 0.9); }
+}
+
+.revive-title {
+  color: #ffd24c;
+  animation: pbRevivePulse 1s ease-in-out infinite;
+}
+
+.revive-hook {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--ink-white);
+  font-weight: 700;
+}
+
+.revive-timer-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  inline-size: 100%;
+}
+
+.revive-timer-track {
+  flex: 1 1 auto;
+  block-size: 10px;
+  background: #1a1228;
+  border: 2px solid #000;
+  overflow: hidden;
+}
+
+.revive-timer-bar {
+  block-size: 100%;
+  inline-size: 100%;
+  background: linear-gradient(90deg, #ff3ea8, #ffd24c, #3ce88b);
+  transition: width 0.08s linear;
+}
+
+.revive-countdown-num {
+  font-family: var(--font-pixel);
+  font-size: 0.9rem;
+  color: #ffd24c;
+  min-inline-size: 1.5ch;
+}
+
+.revive-actions {
+  display: grid;
+  gap: 0.45rem;
+  inline-size: 100%;
+}
+
+.revive-note {
+  margin: 0;
+  font-size: 0.72rem;
+  color: #ffe399;
+}
+
+.rookie-banner {
+  margin: 0;
+  padding: 0.42rem 0.65rem;
+  border: 2px solid #ffd24c;
+  background: rgb(255 210 76 / 0.14);
+  color: #ffe88a;
+  font-family: var(--font-pixel);
+  font-size: 0.56rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.res-missions-box {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.45rem 0.6rem;
+  background: rgb(11 8 22 / 0.85);
+  border: 1.5px solid var(--border-pixel);
+}
+
+.res-missions-head {
+  font-family: var(--font-pixel);
+  font-size: 0.48rem;
+  color: #ffd24c;
+}
+
+.res-mission-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.7rem;
+  color: var(--ink-white);
+}
+
+.res-mission-row--done {
+  color: #3ce88b;
+}
+
+.res-mission-status {
+  font-family: var(--font-pixel);
+  font-size: 0.46rem;
+  white-space: nowrap;
+}

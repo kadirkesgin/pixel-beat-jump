@@ -922,14 +922,19 @@
     ctx.fillText(pillText, pillX + pillW / 2, pillY + 5);
 
     // Top-right compact Combo & Lives / Mode badge
+    const feverActive = Boolean(arguments[10] && arguments[10].feverActive);
+    const feverRainbow = ['#ff3ea8', '#ffd24c', '#5ceeff', '#3ce88b'];
+    const comboBorder = feverActive
+      ? feverRainbow[Math.floor((Date.now() / 110)) % feverRainbow.length]
+      : (combo >= 15 ? '#ffd24c' : THEME.accent);
     ctx.textAlign = 'right';
     if (combo >= 2) {
       ctx.fillStyle = '#000';
       ctx.fillRect(W - 140, 8, 132, 22);
-      ctx.strokeStyle = THEME.accent;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = comboBorder;
+      ctx.lineWidth = feverActive || combo >= 15 ? 3 : 2;
       ctx.strokeRect(W - 140, 8, 132, 22);
-      ctx.fillStyle = THEME.accent;
+      ctx.fillStyle = comboBorder;
       ctx.font = 'bold 10px "Press Start 2P", monospace';
       ctx.fillText(`${combo}x COMBO`, W - 16, 15);
     }
@@ -951,9 +956,37 @@
       ctx.fillText('AUTO (OYNAMAK İÇİN SPACE)', W - 14, combo >= 2 ? 43 : 15);
     }
 
-    // Active Power-Up & Endless Lap Badges (below HYPE bar)
+    // Active Power-Up, FEVER Meter & Endless Lap Badges (below HYPE bar)
     if (typeof arguments[10] === 'object' && arguments[10]) {
       const pw = arguments[10];
+      // Compact FEVER Charge / Active Bar (top-center, safely between HYPE pill & Combo badge)
+      const fx = 224;
+      const fy = 8;
+      const fw = 128;
+      const fh = 15;
+      ctx.fillStyle = 'rgba(10, 8, 18, 0.9)';
+      ctx.fillRect(fx, fy, fw, fh);
+      const fillRatio = pw.feverActive
+        ? Math.max(0, Math.min(1, Number(pw.feverRatio) || 0))
+        : Math.max(0, Math.min(1, (Number(pw.feverCharge) || 0) / 100));
+      const fillW = Math.round((fw - 4) * fillRatio);
+      if (fillW > 0) {
+        const barCol = pw.feverActive
+          ? feverRainbow[Math.floor(Date.now() / 90) % feverRainbow.length]
+          : (fillRatio >= 0.75 ? '#ffd24c' : '#ff3ea8');
+        ctx.fillStyle = barCol;
+        ctx.fillRect(fx + 2, fy + 2, fillW, fh - 4);
+      }
+      ctx.strokeStyle = pw.feverActive ? '#ffd24c' : 'rgba(255,255,255,0.4)';
+      ctx.lineWidth = pw.feverActive ? 2 : 1;
+      ctx.strokeRect(fx, fy, fw, fh);
+      ctx.font = 'bold 7px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#000';
+      ctx.fillText(pw.feverActive ? 'FEVER 3x!' : 'FEVER', fx + fw / 2 + 1, fy + 5);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(pw.feverActive ? 'FEVER 3x!' : 'FEVER', fx + fw / 2, fy + 4);
+
       let pxOff = 224;
       ctx.font = 'bold 7px "Press Start 2P", monospace';
       ctx.textAlign = 'left';
@@ -979,6 +1012,16 @@
         ctx.fillText(`B${pw.stage} ${rateTxt}x`, pxOff + 4, 32);
         pxOff += 82;
       }
+      if (pw.dailyBadge) {
+        ctx.fillStyle = 'rgba(40, 26, 4, 0.94)';
+        ctx.fillRect(pxOff, 28, 66, 14);
+        ctx.strokeStyle = '#ffd24c';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pxOff, 28, 66, 14);
+        ctx.fillStyle = '#ffd24c';
+        ctx.fillText(pw.dailyBadge, pxOff + 4, 32);
+        pxOff += 70;
+      }
       if (pw.twistLabel) {
         ctx.fillStyle = 'rgba(42, 8, 34, 0.92)';
         ctx.fillRect(pxOff, 28, 68, 14);
@@ -999,7 +1042,7 @@
         ctx.fillText(`SHD x${pw.shield}`, pxOff + 5, 32);
         pxOff += 60;
       }
-      if (pw.magnet) {
+      if (pw.magnet || pw.tempMagnet) {
         ctx.fillStyle = 'rgba(38, 28, 6, 0.88)';
         ctx.fillRect(pxOff, 28, 52, 14);
         ctx.strokeStyle = '#ffd24c';
@@ -1339,6 +1382,125 @@
     ctx.restore();
   }
 
+  // Draw Collectibles / Risk-Reward Field Pickups on Playfield
+  function drawFieldPickup(ctx, x, y, kind, animTime) {
+    const bob = Math.sin(animTime * 6 + x * 0.05) * 4;
+    const py = Math.round(y + bob);
+    const pxX = Math.round(x);
+    const colors = {
+      shield: { bg: '#0c2c3d', rim: '#5ceeff', glyph: 'S', text: '#e8fcff' },
+      magnet: { bg: '#3b2806', rim: '#ffd24c', glyph: 'M', text: '#fff8d4' },
+      gold_rain: { bg: '#3a1a08', rim: '#ffe04d', glyph: '★', text: '#fff' },
+      fever_boost: { bg: '#3d082b', rim: '#ff3ea8', glyph: '⚡', text: '#ffd24c' },
+    };
+    const st = colors[kind] || colors.shield;
+    const haloR = 13 + Math.sin(animTime * 9) * 3;
+
+    ctx.save();
+    ctx.strokeStyle = st.rim;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(pxX, py, haloR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(pxX, py, 11, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = st.bg;
+    ctx.beginPath();
+    ctx.arc(pxX, py, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = st.rim;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.font = 'bold 9px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = st.text;
+    ctx.fillText(st.glyph, pxX + 0.5, py + 1);
+    ctx.restore();
+  }
+
+  // Draw FEVER Mode Pulsing Neon Border Glow & Corner Sparks
+  function drawFeverOverlay(ctx, W, H, animTime, feverRatio) {
+    const palette = ['#ff3ea8', '#ffd24c', '#5ceeff', '#3ce88b'];
+    const c1 = palette[Math.floor(animTime * 8) % palette.length];
+    const c2 = palette[(Math.floor(animTime * 8) + 2) % palette.length];
+    const pulse = 0.55 + Math.sin(animTime * 12) * 0.25;
+    const fade = Math.min(1, feverRatio * 4 + 0.25);
+
+    ctx.save();
+    ctx.globalAlpha = 0.26 * pulse * fade;
+    const topG = ctx.createLinearGradient(0, 0, 0, 42);
+    topG.addColorStop(0, c1);
+    topG.addColorStop(1, 'transparent');
+    ctx.fillStyle = topG;
+    ctx.fillRect(0, 0, W, 42);
+
+    const botG = ctx.createLinearGradient(0, H, 0, H - 42);
+    botG.addColorStop(0, c2);
+    botG.addColorStop(1, 'transparent');
+    ctx.fillStyle = botG;
+    ctx.fillRect(0, H - 42, W, 42);
+
+    const leftG = ctx.createLinearGradient(0, 0, 36, 0);
+    leftG.addColorStop(0, c2);
+    leftG.addColorStop(1, 'transparent');
+    ctx.fillStyle = leftG;
+    ctx.fillRect(0, 0, 36, H);
+
+    const rightG = ctx.createLinearGradient(W, 0, W - 36, 0);
+    rightG.addColorStop(0, c1);
+    rightG.addColorStop(1, 'transparent');
+    ctx.fillStyle = rightG;
+    ctx.fillRect(W - 36, 0, 36, H);
+
+    ctx.globalAlpha = 0.65 * fade;
+    ctx.strokeStyle = c1;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, W - 4, H - 4);
+    ctx.restore();
+  }
+
+  // Draw Combo / Fever Afterimage Ribbon Behind Player
+  function drawPlayerTrail(ctx, trailPoints, animTime, feverActive) {
+    if (!trailPoints || trailPoints.length === 0) return;
+    const rainbow = ['#ff3ea8', '#ffd24c', '#5ceeff', '#3ce88b', '#c678ff'];
+    ctx.save();
+    for (let i = 0; i < trailPoints.length; i++) {
+      const tp = trailPoints[i];
+      const frac = Math.max(0, Math.min(1, tp.life / tp.maxLife));
+      const size = Math.round(6 + frac * (feverActive ? 14 : 9));
+      ctx.globalAlpha = frac * (feverActive ? 0.68 : 0.45);
+      ctx.fillStyle = feverActive
+        ? rainbow[(i + Math.floor(animTime * 14)) % rainbow.length]
+        : (tp.color || THEME.accent);
+      ctx.fillRect(Math.round(tp.x - size / 2), Math.round(tp.y - 16 - size / 2), size, size);
+    }
+    ctx.restore();
+  }
+
+  // Draw Shockwave Ring on Fast-Drop Slam Impact
+  function drawSlamRing(ctx, x, y, progress) {
+    const p = Math.max(0, Math.min(1, progress));
+    const rx = 12 + p * 48;
+    const ry = 4 + p * 12;
+    ctx.save();
+    ctx.globalAlpha = (1 - p) * 0.9;
+    ctx.strokeStyle = p < 0.4 ? '#ffffff' : '#5ceeff';
+    ctx.lineWidth = Math.max(1, (1 - p) * 5);
+    ctx.beginPath();
+    ctx.ellipse(Math.round(x), Math.round(y), rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   window.PBSprites = {
     SQUAD_ORDER,
     MEMBERS,
@@ -1359,6 +1521,10 @@
     drawRooftopBackground,
     drawTwistBackdrop,
     drawPowerupAura,
+    drawFieldPickup,
+    drawFeverOverlay,
+    drawPlayerTrail,
+    drawSlamRing,
     drawHud,
     drawSquadHurdle,
     drawGroundHazard,

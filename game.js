@@ -143,7 +143,20 @@
   const btnDailyReward = document.getElementById('btnDailyReward');
   const btnOverlayShop = document.getElementById('btnOverlayShop');
   const btnPlay = document.getElementById('btnPlay');
+  const btnDailyChallenge = document.getElementById('btnDailyChallenge');
+  const missionStrip = document.getElementById('missionStrip');
   const btnPlayIntro = document.getElementById('btnPlayIntro');
+  const reviveOverlay = document.getElementById('reviveOverlay');
+  const reviveTitle = document.getElementById('reviveTitle');
+  const reviveHookText = document.getElementById('reviveHookText');
+  const reviveTimerBar = document.getElementById('reviveTimerBar');
+  const reviveCountdownText = document.getElementById('reviveCountdownText');
+  const btnReviveAd = document.getElementById('btnReviveAd');
+  const btnRevivePoints = document.getElementById('btnRevivePoints');
+  const btnReviveSkip = document.getElementById('btnReviveSkip');
+  const reviveNoteText = document.getElementById('reviveNoteText');
+  const resRookieBanner = document.getElementById('resRookieBanner');
+  const resMissionsBox = document.getElementById('resMissionsBox');
   const btnMenu = document.getElementById('btnMenu');
   const btnPause = document.getElementById('btnPause');
   const pauseOverlay = document.getElementById('pauseOverlay');
@@ -231,6 +244,7 @@
   const optCameraFx = document.getElementById('optCameraFx');
   const optInteractiveNotes = document.getElementById('optInteractiveNotes');
   const optJumpGuide = document.getElementById('optJumpGuide');
+  const optHaptics = document.getElementById('optHaptics');
 
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (prefersReducedMotion) optCameraFx.checked = false;
@@ -332,6 +346,8 @@
     if (btnMute) btnMute.textContent = audio.muted ? I18n.t('btnMuteOff') : I18n.t('btnMuteOn');
     if (btnOverlayShop) btnOverlayShop.textContent = I18n.t('btnOverlayShop');
     if (btnPlay) btnPlay.textContent = I18n.t('btnPlay');
+    updateDailyChallengeButton();
+    renderMissionStrip();
     if (btnOverlayMultiplayer) btnOverlayMultiplayer.textContent = I18n.t('btnOverlayMultiplayer');
     if (btnPlayIntro) btnPlayIntro.textContent = I18n.t('btnPlayIntro');
     if (btnJumpSection) btnJumpSection.textContent = I18n.t('btnJumpSection');
@@ -418,6 +434,14 @@
     setTxt('lblOptCameraFx', 'lblOptCameraFx');
     setTxt('lblOptInteractiveNotes', 'lblOptInteractiveNotes');
     setTxt('lblOptJumpGuide', 'lblOptJumpGuide');
+    setTxt('lblOptHaptics', 'lblOptHaptics');
+    setTxt('reviveTitle', 'reviveTitle');
+    setTxt('btnRevivePoints', 'revivePointsBtn');
+    setTxt('btnReviveSkip', 'reviveSkipBtn');
+    if (lbTrackTabs) {
+      const dailyTab = lbTrackTabs.querySelector('[data-track="daily"]');
+      if (dailyTab) dailyTab.textContent = I18n.t('lbTabDaily');
+    }
     setTxt('lblResetWallet', 'lblResetWallet');
     setTxt('btnResetWallet', 'btnResetWallet');
     setTxt('btnSettingsOk', 'btnOk');
@@ -537,9 +561,38 @@
 
   // Pre-run toggled boosters & active run boosters + Endless Lap Counter + Multiplayer State
   const selectedBoosters = { shield: false, magnet: false, double: false };
-  const runBoosters = { shield: 0, magnet: false, double: false, lap: 1, stage: 1, speedRate: 1, twistLabel: '' };
+  const runBoosters = {
+    shield: 0, magnet: false, double: false, lap: 1, stage: 1, speedRate: 1, twistLabel: '',
+    feverCharge: 0, feverActive: false, feverRatio: 0, tempMagnet: false, dailyBadge: '',
+  };
   let lap = 1;
   let stageNum = 1;
+
+  // Fever, Field Pickups, Juice, Revive, Missions & Daily Challenge State
+  const FEVER_DURATION = 8.0;
+  const REVIVE_COUNTDOWN_MAX = 6.0;
+  let feverCharge = 0;
+  let feverTimer = 0;
+  let feverShield = false;
+  let feverHadMiss = false;
+  let tempMagnetTimer = 0;
+  let trailAccum = 0;
+  let fieldPickups = [];
+  let playerTrail = [];
+  let slamRings = [];
+  let reviveUsedThisRun = false;
+  let reviveTimer = 0;
+  let reviveWaitingAd = false;
+  let cachedTrackLeaderboard = [];
+  let beatenPersonalBestThisRun = false;
+  let passedRivalNames = new Set();
+  let completedMissionsThisRun = [];
+  let isDailyChallengeRun = false;
+  let activeDailyConfig = null;
+  let startingDailyNow = false;
+  let lastSubmittedStageMission = 0;
+  let lastSubmittedScoreMission = 0;
+  let lastSubmittedComboMission = 0;
 
   let mpMode = 'solo'; // 'solo' | 'local2p' | 'online'
   let chosenOnlineMember = 'NOVA';
@@ -596,6 +649,7 @@
     squadJumpsLeft: 2,
     swapFlash: 0,
     squash: 0,
+    slamming: false,
   };
 
   let platforms = [];
@@ -740,8 +794,194 @@
     btnDailyReward.classList.toggle('px-btn--pulse', Boolean(st.canClaim));
   }
 
+  function triggerHaptic(kind) {
+    if (!store.isHapticsEnabled || !store.isHapticsEnabled()) return;
+    if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+    const patterns = {
+      perfect: 12,
+      slam: 18,
+      pickup: [14, 24, 18],
+      fever: [20, 30, 20, 30, 35],
+      quest: [15, 25, 25],
+      damage: [40, 25, 45],
+    };
+    try { navigator.vibrate(patterns[kind] || 12); } catch {}
+  }
+
+  function getUtcTodayKey() {
+    const d = new Date();
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+  }
+
+  function getDailyChallengeConfig(dateKey = getUtcTodayKey()) {
+    let h = 2166136261;
+    for (let i = 0; i < dateKey.length; i++) {
+      h = Math.imul(h ^ dateKey.charCodeAt(i), 16777619) >>> 0;
+    }
+    const tracks = Tracks.TRACKS;
+    const mods = ['turbo', 'twist', 'gold_storm', 'fast_fever', 'survival'];
+    const track = tracks[h % tracks.length];
+    const mod = mods[(h >>> 4) % mods.length];
+    return { dateKey, track, trackId: track.id, mod };
+  }
+
+  function updateDailyChallengeButton() {
+    if (!btnDailyChallenge) return;
+    const cfg = getDailyChallengeConfig();
+    const modLabels = I18n.t('dailyModLabels') || {};
+    btnDailyChallenge.textContent = I18n.t('btnDailyChallenge', modLabels[cfg.mod] || cfg.mod.toUpperCase());
+  }
+
+  function renderMissionStrip() {
+    if (!missionStrip || !store.getMissions) return;
+    const missions = store.getMissions();
+    missionStrip.replaceChildren();
+    for (const m of missions) {
+      const pill = document.createElement('div');
+      pill.className = 'mission-pill' + (m.completed ? ' mission-pill--done' : '');
+
+      const head = document.createElement('div');
+      head.className = 'mission-pill-head';
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = I18n.t('missionDesc', m.type, formatNum(m.target));
+      const rewSpan = document.createElement('span');
+      rewSpan.className = 'mission-pill-reward';
+      rewSpan.textContent = m.completed ? I18n.t('resMissionDone') : I18n.t('missionReward', m.rewardKind, formatNum(m.rewardAmount));
+      head.append(titleSpan, rewSpan);
+
+      const bar = document.createElement('div');
+      bar.className = 'mission-pill-bar';
+      const fill = document.createElement('div');
+      fill.className = 'mission-pill-fill';
+      const pct = Math.max(0, Math.min(100, Math.round((m.progress / Math.max(1, m.target)) * 100)));
+      fill.style.width = `${pct}%`;
+      bar.appendChild(fill);
+
+      const meta = document.createElement('span');
+      meta.className = 'mission-pill-meta';
+      meta.textContent = `${Math.min(m.progress, m.target)} / ${m.target}`;
+
+      pill.append(head, bar, meta);
+      missionStrip.appendChild(pill);
+    }
+  }
+
+  function trackMission(type, value = 1, mode = 'add') {
+    if (gameMode === 'autoplay' || !store.recordMissionProgress) return;
+    const done = store.recordMissionProgress(type, value, { mode });
+    if (!done || done.length === 0) return;
+    for (const m of done) {
+      completedMissionsThisRun.push(m);
+      const label = I18n.t('missionDesc', m.type, formatNum(m.target));
+      const reward = I18n.t('missionReward', m.rewardKind, formatNum(m.rewardAmount));
+      activePopups.push({
+        text: I18n.t('missionCompletedToast', label, reward),
+        style: 'corner',
+        color: '#3ce88b',
+        age: 0,
+        dur: 2.2,
+      });
+      trackEvent('mission_complete', m.type);
+    }
+    if (audio.sfxQuestComplete) audio.sfxQuestComplete();
+    triggerHaptic('quest');
+    renderWalletUI();
+  }
+
+  function activateFeverMode() {
+    feverCharge = 100;
+    feverTimer = FEVER_DURATION;
+    feverShield = true;
+    feverHadMiss = false;
+    if (audio.sfxFeverStart) audio.sfxFeverStart();
+    triggerHaptic('fever');
+    if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 7);
+    const isEn = I18n && I18n.getLang() === 'en';
+    activePopups.push({
+      text: isEn ? '🔥 FEVER MODE 3x!' : '🔥 FEVER MODU 3x!',
+      style: 'corner',
+      color: '#ffd24c',
+      age: 0,
+      dur: 2.0,
+    });
+    spawnParticles(player.x, player.y - 18, 28, '#ffd24c');
+    spawnParticles(player.x, player.y - 18, 20, '#ff3ea8');
+    trackEvent('fever_trigger', isDailyChallengeRun ? 'daily' : activeTrack.id);
+    trackMission('fever_trigger', 1, 'add');
+  }
+
+  function addFeverCharge(amount) {
+    if (gameMode === 'autoplay') return;
+    const modMult = (isDailyChallengeRun && activeDailyConfig && activeDailyConfig.mod === 'fast_fever') ? 1.55 : 1;
+    if (feverTimer > 0) {
+      feverTimer = Math.min(FEVER_DURATION, feverTimer + amount * 0.015 * modMult);
+      return;
+    }
+    feverCharge = Math.min(100, feverCharge + amount * modMult);
+    if (feverCharge >= 100) activateFeverMode();
+  }
+
+  async function prefetchLeaderboardForRun(trackKey) {
+    cachedTrackLeaderboard = [];
+    if (!trackKey || (location.protocol !== 'http:' && location.protocol !== 'https:')) return;
+    try {
+      const resp = await fetch(`/api/leaderboard?track=${encodeURIComponent(trackKey)}`, { cache: 'no-store' });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data && Array.isArray(data.entries)) {
+        cachedTrackLeaderboard = data.entries;
+      }
+    } catch {}
+  }
+
+  function checkLiveMilestones() {
+    if (gameMode === 'autoplay') return;
+    const sInt = Math.floor(score);
+    const prevBest = store.state && store.state.bestScores ? (store.state.bestScores[activeTrack.id] || 0) : 0;
+    if (!beatenPersonalBestThisRun && prevBest > 0 && sInt > prevBest) {
+      beatenPersonalBestThisRun = true;
+      const isEn = I18n && I18n.getLang() === 'en';
+      activePopups.push({
+        text: isEn ? '🏆 NEW PERSONAL BEST!' : '🏆 YENİ KİŞİSEL REKOR!',
+        style: 'corner',
+        color: '#ffd24c',
+        age: 0,
+        dur: 2.0,
+      });
+      if (audio.sfxUnlock) audio.sfxUnlock();
+      triggerHaptic('quest');
+    }
+    if (cachedTrackLeaderboard.length > 0) {
+      const myName = getDisplayName();
+      for (const entry of cachedTrackLeaderboard) {
+        if (!entry || entry.name === myName || passedRivalNames.has(entry.name)) continue;
+        if (sInt > entry.score && entry.score >= 500) {
+          passedRivalNames.add(entry.name);
+          const isEn = I18n && I18n.getLang() === 'en';
+          activePopups.push({
+            text: isEn ? `🔥 PASSED ${entry.name}!` : `🔥 ${entry.name} GEÇİLDİ!`,
+            style: 'corner',
+            color: '#5ceeff',
+            age: 0,
+            dur: 1.8,
+          });
+        }
+      }
+    }
+    if (sInt >= lastSubmittedScoreMission + 500) {
+      lastSubmittedScoreMission = sInt;
+      trackMission('score_run', sInt, 'max');
+    }
+    if (combo > lastSubmittedComboMission && (combo >= 5 || combo % 2 === 0)) {
+      lastSubmittedComboMission = combo;
+      trackMission('combo_run', combo, 'max');
+    }
+  }
+
   function renderWalletUI() {
     refreshDailyBadge();
+    updateDailyChallengeButton();
+    renderMissionStrip();
     const pts = store.getPoints();
     const gld = store.getTotalGold();
     const vip = store.isVip();
@@ -1498,10 +1738,38 @@
     }));
 
     springPads = [];
+    fieldPickups = [];
+    const pickupKinds = ['shield', 'magnet', 'gold_rain', 'fever_boost'];
+    const isGoldStorm = isDailyChallengeRun && activeDailyConfig && activeDailyConfig.mod === 'gold_storm';
+    const pickupStep = isGoldStorm ? 8 : 15;
+    let pkIdx = 0;
     for (const sec of activeChart.sections) {
       if (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt') {
         for (let b = sec.startBeat + 4; b < sec.endBeat - 2; b += 8) {
           springPads.push({ beat: b, used: false });
+        }
+        for (let b = sec.startBeat + 7; b < sec.endBeat - 3; b += pickupStep) {
+          const kind = isGoldStorm && pkIdx % 2 === 0
+            ? 'gold_rain'
+            : pickupKinds[(pkIdx + lap) % pickupKinds.length];
+          const pTier = (pkIdx % 2 === 0) ? 3 : 4;
+          fieldPickups.push({
+            id: pkIdx++,
+            beat: b,
+            y: TIER_Y[pTier] - 12,
+            kind,
+            collected: b < startBeat + 1,
+          });
+        }
+        if (isGoldStorm) {
+          for (let b = sec.startBeat + 2; b < sec.endBeat - 1; b += 2.5) {
+            coins.push({
+              id: coins.length,
+              beat: b,
+              y: TIER_Y[(Math.floor(b) % 4)] - 20,
+              collected: b < startBeat,
+            });
+          }
         }
       }
     }
@@ -1637,7 +1905,30 @@
     runBoosters.stage = initDiff.stage;
     runBoosters.speedRate = initDiff.tempoRate;
     runBoosters.twistLabel = '';
+    runBoosters.feverCharge = 0;
+    runBoosters.feverActive = false;
+    runBoosters.feverRatio = 0;
+    runBoosters.tempMagnet = false;
+    runBoosters.dailyBadge = isDailyChallengeRun ? I18n.t('dailyBadgeShort') : '';
     audio.setPlaybackRate(initDiff.tempoRate);
+    feverCharge = 0;
+    feverTimer = 0;
+    feverShield = false;
+    feverHadMiss = false;
+    tempMagnetTimer = 0;
+    trailAccum = 0;
+    playerTrail = [];
+    slamRings = [];
+    reviveUsedThisRun = false;
+    reviveTimer = 0;
+    reviveWaitingAd = false;
+    beatenPersonalBestThisRun = false;
+    passedRivalNames = new Set();
+    completedMissionsThisRun = [];
+    lastSubmittedStageMission = 0;
+    lastSubmittedScoreMission = 0;
+    lastSubmittedComboMission = 0;
+    hideReviveOverlay();
     lives = 3;
     hype = 100;
     hitsTotal = 0;
@@ -1681,6 +1972,7 @@
     player.squadJumpsLeft = 2;
     player.swapFlash = 0;
     player.squash = 0;
+    player.slamming = false;
     p1Alive = true;
 
     const sec = getSectionAt(currentBeat);
@@ -1743,24 +2035,29 @@
     const stageTempo = stageStep <= 7 ? stageStep * 0.032 : (7 * 0.032 + (stageStep - 7) * 0.022);
     const trackTempo = trackTier * 0.015;
     const peakBonus = (sec && (sec.mode === 'turbo' || sec.mode === 'squad' || sec.mode === 'rooftop')) ? 0.012 : 0;
-    const tempoRate = Number(Math.min(1.48, 1 + trackTempo + stageTempo + peakBonus).toFixed(3));
-    const scrollMult = 1 + Math.min(0.32, trackTier * 0.02 + stageStep * 0.026);
+    const dailyMod = (isDailyChallengeRun && activeDailyConfig) ? activeDailyConfig.mod : null;
+    const dailyTempoBoost = dailyMod === 'turbo' ? 0.14 : (dailyMod === 'survival' ? 0.06 : 0);
+    const tempoRate = Number(Math.min(1.52, 1 + trackTempo + stageTempo + peakBonus + dailyTempoBoost).toFixed(3));
+    const scrollMult = 1 + Math.min(0.36, trackTier * 0.02 + stageStep * 0.026 + (dailyMod === 'turbo' ? 0.08 : 0));
     const isTurbo = sec && sec.mode === 'turbo';
     const pxPerBeat = (isTurbo ? 136 : 122) * scrollMult;
-    const platWidthScale = Math.max(0.66, Number((1 - Math.min(0.34, trackTier * 0.02 + stageStep * 0.024)).toFixed(3)));
-    const hurdleSpeed = Math.round(196 * (1 + Math.min(0.50, trackTier * 0.03 + stageStep * 0.035)));
+    const platWidthScale = Math.max(0.64, Number((1 - Math.min(0.36, trackTier * 0.02 + stageStep * 0.024)).toFixed(3)));
+    const hurdleSpeed = Math.round(196 * (1 + Math.min(0.54, trackTier * 0.03 + stageStep * 0.035 + (dailyMod === 'turbo' ? 0.08 : 0))));
     const gravScale = Math.pow(tempoRate, 0.8);
     const jumpScale = Math.pow(tempoRate, 0.4);
-    const scoreMult = Number((1 + trackTier * 0.15 + stageStep * 0.12).toFixed(2));
-    const hypeDrainPerMiss = Math.min(28, 13 + trackTier + Math.floor(stageStep * 1.1));
+    const scoreMult = Number((1 + trackTier * 0.15 + stageStep * 0.12 + (isDailyChallengeRun ? 0.25 : 0)).toFixed(2));
+    const hypeDrainPerMiss = Math.min(30, 13 + trackTier + Math.floor(stageStep * 1.1) + (dailyMod === 'survival' ? 4 : 0));
     const passiveHypeDrain = stageStep === 0
       ? Number((trackTier * 0.1).toFixed(2))
-      : Number(Math.min(2.4, trackTier * 0.1 + stageStep * 0.16).toFixed(2));
-    const paceKind = (stageStep >= 4 || peakBonus > 0) ? 'hard' : (stageStep >= 1 ? 'normal' : 'calm');
+      : Number(Math.min(2.6, trackTier * 0.1 + stageStep * 0.16 + (dailyMod === 'survival' ? 0.3 : 0)).toFixed(2));
+    const paceKind = (stageStep >= 4 || peakBonus > 0 || dailyMod === 'turbo') ? 'hard' : (stageStep >= 1 ? 'normal' : 'calm');
 
     let twistKind = 'none';
     if (sec && sec.mode !== 'intro' && sec.mode !== 'pan_up' && sec.mode !== 'outro') {
-      if (lap === 1 && sec.id === 'tilt_luna') twistKind = 'none';
+      if (dailyMod === 'twist' && sec.id !== 'intro' && sec.id !== 'pan_up' && sec.id !== 'outro') {
+        const idxMod = secIdx % 4;
+        twistKind = idxMod === 0 ? 'sway' : (idxMod === 1 ? 'tilt_shift' : (idxMod === 2 ? 'upside_down' : 'sideways'));
+      } else if (lap === 1 && sec.id === 'tilt_luna') twistKind = 'none';
       else if (lap >= 2 && sec.id === 'tilt_luna') twistKind = 'upside_down';
       else if (lap >= 2 && sec.id === 'turbo_zara') twistKind = 'sideways_rev';
       else if (lap >= 2 && sec.id === 'v1_luna') twistKind = 'tilt_slight';
@@ -1822,7 +2119,28 @@
     }
   }
 
+  function startDailyChallenge() {
+    const cfg = getDailyChallengeConfig();
+    mpMode = 'solo';
+    isDailyChallengeRun = true;
+    activeDailyConfig = cfg;
+    startingDailyNow = true;
+    loadTrack(cfg.track);
+    setModeUI(cfg.mod === 'survival' ? 'arcade' : 'rhythm');
+    trackEvent('daily_challenge_start', `${cfg.trackId}_${cfg.mod}`);
+    trackMission('daily_play', 1, 'add');
+    startGame(getDefaultPlayBeat());
+    startingDailyNow = false;
+  }
+
   function startGame(startBeat = getDefaultPlayBeat(), countdownSec = 2.25) {
+    if (!startingDailyNow) {
+      if (isDailyChallengeRun) {
+        isDailyChallengeRun = false;
+        activeDailyConfig = null;
+        loadTrack(Tracks.getTrackById(store.getSelectedTrackId()));
+      }
+    }
     if (document.activeElement && typeof document.activeElement.blur === 'function') {
       document.activeElement.blur();
     }
@@ -1832,6 +2150,10 @@
     if (typeof audio.ensureContext === 'function') audio.ensureContext();
     audio.stop();
     resetRun(startBeat);
+    const lbKey = isDailyChallengeRun && activeDailyConfig
+      ? `daily:${activeDailyConfig.dateKey}`
+      : (Tracks.TRACKS.some((t) => t.id === activeTrack.id) ? activeTrack.id : null);
+    if (lbKey) void prefetchLeaderboardForRun(lbKey);
     // Activate toggled pre-run power-up boosters (only in manual play modes)
     runBoosters.shield = 0;
     runBoosters.magnet = false;
@@ -1901,6 +2223,12 @@
       resultsDialog.close('menu');
       closingResultsForMenu = false;
     }
+    hideReviveOverlay();
+    if (isDailyChallengeRun) {
+      isDailyChallengeRun = false;
+      activeDailyConfig = null;
+      loadTrack(Tracks.getTrackById(store.getSelectedTrackId()));
+    }
     audio.stop();
     keys.left = false;
     keys.right = false;
@@ -1913,6 +2241,7 @@
     btnPause.textContent = I18n.t('btnPause');
     if (btnMenu) btnMenu.disabled = true;
     startOverlay.hidden = false;
+    renderWalletUI();
     announce(I18n && I18n.getLang() === 'en' ? 'Returned to main menu.' : 'Ana menüye dönüldü.');
   }
 
@@ -1940,21 +2269,35 @@
   function takeDamage(reasonText) {
     if (invulnTimer > 0 || transitionGraceTimer > 0) return;
 
+    // Active Fever Shield absorbs 1 hit during FEVER without losing combo or lives!
+    if (feverTimer > 0 && feverShield) {
+      feverShield = false;
+      invulnTimer = 0.75;
+      audio.sfxSwap();
+      triggerHaptic('slam');
+      addFloatingText('🔥 FEVER KALKANI!', player.x, Math.min(player.y - 42, 215), '#ffd24c');
+      spawnParticles(player.x, player.y - 16, 16, '#ffd24c');
+      return;
+    }
+
     // Active Shield Booster blocks up to 3 misses / laser hits without losing combo or lives!
     if (runBoosters.shield > 0) {
       runBoosters.shield--;
       invulnTimer = 0.7;
       audio.sfxSwap();
+      triggerHaptic('slam');
       addFloatingText(`🛡️ KALKAN! (${runBoosters.shield})`, player.x, Math.min(player.y - 40, 215), '#5ceeff');
       spawnParticles(player.x, player.y - 16, 14, '#5ceeff');
       return;
     }
 
+    if (feverTimer > 0) feverHadMiss = true;
     missesTotal++;
     combo = 0;
     hurtFlash = 0.35;
     invulnTimer = gameMode === 'arcade' ? 1.3 : 0.52;
     audio.sfxMiss();
+    triggerHaptic('damage');
     if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 8);
     addFloatingText(reasonText, player.x, Math.min(player.y - 36, 220), '#ff4466');
     spawnParticles(player.x, player.y - 12, 12, '#ff4466');
@@ -1967,6 +2310,112 @@
       hype = Math.max(0, hype - missDrain);
       if (hype <= 0) handlePlayer1Eliminated();
     }
+  }
+
+  function hideReviveOverlay() {
+    reviveWaitingAd = false;
+    if (reviveOverlay) reviveOverlay.hidden = true;
+    if (btnRevivePoints) btnRevivePoints.hidden = true;
+    if (reviveNoteText) {
+      reviveNoteText.hidden = true;
+      reviveNoteText.textContent = '';
+    }
+    if (btnReviveAd) btnReviveAd.disabled = false;
+  }
+
+  function buildReviveHookText() {
+    const sInt = Math.floor(score);
+    const pb = store.state && store.state.bestScores ? (store.state.bestScores[activeTrack.id] || 0) : 0;
+    if (pb > 0 && sInt < pb && pb - sInt <= Math.max(1800, pb * 0.45)) {
+      return I18n.t('reviveHookPB', formatNum(pb - sInt));
+    }
+    if (pb > 0 && sInt >= pb) {
+      return I18n.t('reviveHookNewPB', formatNum(sInt));
+    }
+    if (cachedTrackLeaderboard.length > 0) {
+      const myName = getDisplayName();
+      const ahead = cachedTrackLeaderboard
+        .filter((e) => e && e.name !== myName && e.score > sInt)
+        .sort((a, b) => a.score - b.score)[0];
+      if (ahead && ahead.score - sInt <= 4000) {
+        return I18n.t('reviveHookRival', ahead.name, formatNum(ahead.score - sInt));
+      }
+    }
+    return I18n.t('reviveHookStage', lap, stageNum);
+  }
+
+  function openReviveOverlay() {
+    state = 'revive';
+    audio.pause();
+    keys.left = false;
+    keys.right = false;
+    reviveTimer = REVIVE_COUNTDOWN_MAX;
+    reviveWaitingAd = false;
+    if (btnPause) btnPause.disabled = true;
+    if (reviveHookText) reviveHookText.textContent = buildReviveHookText();
+    if (btnReviveAd) {
+      btnReviveAd.disabled = false;
+      btnReviveAd.textContent = store.isAdFree() ? I18n.t('reviveVipBtn') : I18n.t('reviveWatchAd');
+    }
+    if (btnRevivePoints) {
+      btnRevivePoints.hidden = true;
+      btnRevivePoints.disabled = store.getPoints() < 250;
+    }
+    if (reviveNoteText) {
+      reviveNoteText.hidden = true;
+      reviveNoteText.textContent = '';
+    }
+    if (reviveTimerBar) reviveTimerBar.style.width = '100%';
+    if (reviveCountdownText) reviveCountdownText.textContent = String(Math.ceil(reviveTimer));
+    if (reviveOverlay) reviveOverlay.hidden = false;
+  }
+
+  function performRevive() {
+    reviveUsedThisRun = true;
+    hideReviveOverlay();
+    p1Alive = true;
+    if (gameMode === 'arcade') lives = Math.max(lives, 2);
+    else hype = Math.max(hype, 75);
+    invulnTimer = 2.6;
+    transitionGraceTimer = 2.0;
+    runBoosters.shield = Math.max(runBoosters.shield, 1);
+    for (const gh of groundHazards) {
+      if (gh.beat >= currentBeat - 0.5 && gh.beat <= currentBeat + 2.5) gh.cleared = true;
+    }
+    for (const sh of squadHurdles) {
+      if (sh.beat >= currentBeat - 0.5 && sh.beat <= currentBeat + 2.5) sh.cleared = true;
+    }
+    if (audio.sfxRevive) audio.sfxRevive();
+    triggerHaptic('fever');
+    trackEvent('revive_used', isDailyChallengeRun ? 'daily' : activeTrack.id);
+    pendingStartSec = Math.max(0, songTime);
+    countdownTimer = 1.35;
+    countdownStepDur = 0.45;
+    countdownLastDigit = 4;
+    state = 'countdown';
+    lastFrameMs = performance.now();
+    renderWalletUI();
+  }
+
+  function showReviveFallback() {
+    reviveWaitingAd = false;
+    if (btnReviveAd) btnReviveAd.disabled = false;
+    if (btnRevivePoints) {
+      btnRevivePoints.hidden = false;
+      btnRevivePoints.disabled = store.getPoints() < 250;
+    }
+    if (reviveNoteText) {
+      reviveNoteText.textContent = store.getPoints() >= 250
+        ? I18n.t('reviveAdFallback')
+        : I18n.t('reviveNoPoints');
+      reviveNoteText.hidden = false;
+    }
+    if (reviveTimer < 3.0) reviveTimer = 3.0;
+  }
+
+  function skipReviveToResults() {
+    hideReviveOverlay();
+    finishGame(true);
   }
 
   function handlePlayer1Eliminated() {
@@ -1991,12 +2440,17 @@
         name: getDisplayName(),
       });
     }
+    if (mpMode === 'solo' && gameMode !== 'autoplay' && !reviveUsedThisRun && (score >= 1200 || stageNum >= 2 || lap >= 2)) {
+      openReviveOverlay();
+      return;
+    }
     finishGame(true);
   }
 
   function finishGame(isGameOver = false) {
     if (resultsShown) return;
     resultsShown = true;
+    hideReviveOverlay();
     state = 'ended';
     audio.pause();
     if (pauseOverlay) pauseOverlay.hidden = true;
@@ -2024,6 +2478,15 @@
       if (lb.length > 0) titleTxt = I18n.t('resLeader', `${lb[0].name} (${formatNum(lb[0].score)})`);
     }
     const finalScoreInt = Math.floor(score);
+    let dailyBonusGranted = false;
+    if (!runUsedAuto && isDailyChallengeRun && activeDailyConfig && store.recordDailyChallengeRun) {
+      const dRes = store.recordDailyChallengeRun(activeDailyConfig.dateKey, finalScoreInt);
+      dailyBonusGranted = Boolean(dRes && dRes.firstClearBonus);
+    }
+    let rookieInfo = null;
+    if (!runUsedAuto && store.recordCompletedRun) {
+      rookieInfo = store.recordCompletedRun();
+    }
     lastResultSummary = {
       score: finalScoreInt,
       grade,
@@ -2039,8 +2502,11 @@
     if (runUsedAuto) {
       rewardMsg = I18n.t('autoRunNoWalletRewards');
     } else {
+      if (dailyBonusGranted) {
+        rewardMsg = `${I18n.t('dailyBonusAdded')} · `;
+      }
       if (activeChallenge && finalScoreInt > activeChallenge.target) {
-        rewardMsg = `${I18n.t('challengeWon', activeChallenge.from, formatNum(activeChallenge.target))} · `;
+        rewardMsg += `${I18n.t('challengeWon', activeChallenge.from, formatNum(activeChallenge.target))} · `;
       }
       rewardMsg += I18n.t('resPointsAdded', formatNum(earnedPoints), store.isVip());
       if (nextLocked) {
@@ -2052,6 +2518,46 @@
       }
     }
     document.getElementById('resRewardBanner').textContent = rewardMsg;
+
+    if (resRookieBanner) {
+      if (rookieInfo && rookieInfo.rookieGiftGranted) {
+        resRookieBanner.textContent = I18n.t('rookieUnlocked');
+        resRookieBanner.hidden = false;
+      } else if (rookieInfo && !rookieInfo.rookieGiftClaimed && rookieInfo.runsPlayed < 3) {
+        resRookieBanner.textContent = I18n.t('rookieProgress', rookieInfo.runsPlayed);
+        resRookieBanner.hidden = false;
+      } else {
+        resRookieBanner.hidden = true;
+        resRookieBanner.textContent = '';
+      }
+    }
+
+    if (resMissionsBox && store.getMissions) {
+      const currentMissions = store.getMissions();
+      resMissionsBox.replaceChildren();
+      const head = document.createElement('div');
+      head.className = 'res-missions-head';
+      head.textContent = I18n.t('resMissionsHeading');
+      resMissionsBox.appendChild(head);
+      for (const m of currentMissions) {
+        const row = document.createElement('div');
+        row.className = 'res-mission-row' + (m.completed ? ' res-mission-row--done' : '');
+        const txt = document.createElement('span');
+        txt.textContent = I18n.t('missionDesc', m.type, formatNum(m.target));
+        const st = document.createElement('span');
+        st.className = 'res-mission-status';
+        st.textContent = m.completed
+          ? `${I18n.t('resMissionDone')} (${I18n.t('missionReward', m.rewardKind, formatNum(m.rewardAmount))})`
+          : `${Math.min(m.progress, m.target)}/${m.target}`;
+        row.append(txt, st);
+        resMissionsBox.appendChild(row);
+      }
+      resMissionsBox.hidden = runUsedAuto;
+      if (!runUsedAuto && store.rotateCompletedMissions) {
+        store.rotateCompletedMissions();
+      }
+    }
+    renderWalletUI();
     document.getElementById('resScore').textContent = String(Math.floor(score)).padStart(5, '0');
     document.getElementById('resGold').textContent = String(gold).padStart(3, '0');
     document.getElementById('resCombo').textContent = String(maxCombo);
@@ -2074,10 +2580,13 @@
       resRankBanner.hidden = true;
       resRankBanner.textContent = '';
     }
-    const isOfficialTrack = Tracks.TRACKS.some((t) => t.id === activeTrack.id);
+    const lbTargetTrack = (isDailyChallengeRun && activeDailyConfig)
+      ? `daily:${activeDailyConfig.dateKey}`
+      : activeTrack.id;
+    const isOfficialTrack = isDailyChallengeRun || Tracks.TRACKS.some((t) => t.id === activeTrack.id);
     if (!runUsedAuto && isOfficialTrack && finalScoreInt > 0 && (location.protocol === 'http:' || location.protocol === 'https:')) {
       submitScoreToLeaderboard({
-        trackId: activeTrack.id,
+        trackId: lbTargetTrack,
         playerKey: store.getLeaderboardPlayerKey(),
         playerName: getDisplayName(),
         score: finalScoreInt,
@@ -2285,7 +2794,15 @@
       if (!resp.ok) return;
       const data = await resp.json();
       if (data && data.ok && data.rank && resRankBanner) {
-        resRankBanner.textContent = I18n.t('lbRankResult', data.rank, data.week || '');
+        const periodLabel = data.period || data.week || '';
+        if (data.rank === 1) {
+          resRankBanner.textContent = I18n.t('lbRankChampion', periodLabel);
+        } else if (data.nextRival && data.nextRival.name && Number.isFinite(data.nextRival.score)) {
+          const gap = Math.max(1, data.nextRival.score - (data.bestScore || payload.score));
+          resRankBanner.textContent = I18n.t('lbRankNextRival', data.rank, data.nextRival.rank || (data.rank - 1), data.nextRival.name, formatNum(gap));
+        } else {
+          resRankBanner.textContent = I18n.t('lbRankResult', data.rank, periodLabel);
+        }
         resRankBanner.hidden = false;
       }
     } catch {}
@@ -2329,11 +2846,13 @@
   }
 
   async function loadLeaderboardTrack(trackId) {
-    const cleanTrack = Tracks.TRACKS.some((t) => t.id === trackId) ? trackId : 'starlight-hop';
-    activeLbTrackId = cleanTrack;
+    const isDaily = trackId === 'daily' || (typeof trackId === 'string' && trackId.startsWith('daily:'));
+    const tabKey = isDaily ? 'daily' : (Tracks.TRACKS.some((t) => t.id === trackId) ? trackId : 'starlight-hop');
+    const cleanTrack = isDaily ? `daily:${getUtcTodayKey()}` : tabKey;
+    activeLbTrackId = tabKey;
     if (lbTrackTabs) {
       lbTrackTabs.querySelectorAll('.lb-tab').forEach((btn) => {
-        btn.setAttribute('aria-selected', String(btn.dataset.track === cleanTrack));
+        btn.setAttribute('aria-selected', String(btn.dataset.track === tabKey));
       });
     }
     if (lbStatus) lbStatus.textContent = I18n.t('lbLoading');
@@ -2342,8 +2861,10 @@
       const resp = await fetch(`/api/leaderboard?track=${encodeURIComponent(cleanTrack)}`, { cache: 'no-store' });
       if (!resp.ok) throw new Error('lb_failed');
       const data = await resp.json();
-      if (leaderboardWeekBadge && data.week) {
-        leaderboardWeekBadge.textContent = I18n.t('lbWeekLabel', data.week);
+      if (leaderboardWeekBadge && (data.period || data.week)) {
+        leaderboardWeekBadge.textContent = isDaily
+          ? I18n.t('lbDayLabel', data.period || data.week)
+          : I18n.t('lbWeekLabel', data.week);
       }
       renderLeaderboardRows(data.entries || []);
     } catch {
@@ -2353,7 +2874,9 @@
 
   function openLeaderboard(trackId) {
     if (state === 'playing') togglePause();
-    const target = Tracks.TRACKS.some((t) => t.id === trackId) ? trackId : 'starlight-hop';
+    const target = trackId === 'daily' || (typeof trackId === 'string' && trackId.startsWith('daily:'))
+      ? 'daily'
+      : (Tracks.TRACKS.some((t) => t.id === trackId) ? trackId : 'starlight-hop');
     if (leaderboardDialog && !leaderboardDialog.open) leaderboardDialog.showModal();
     void loadLeaderboardTrack(target);
   }
@@ -2416,6 +2939,7 @@
       return;
     }
     if (!player.grounded) {
+      if (player.y < SIDEWALK_Y - 35) player.slamming = true;
       player.vy = Math.max(player.vy, FAST_DROP_VEL);
       spawnParticles(player.x, player.y - 8, 6, activeTrack.accentBright);
     } else if (player.onPlatform) {
@@ -2573,10 +3097,43 @@
       return;
     }
 
+    if (state === 'revive') {
+      if (!reviveWaitingAd) {
+        reviveTimer -= dt;
+        const pct = Math.max(0, Math.min(100, (reviveTimer / REVIVE_COUNTDOWN_MAX) * 100));
+        if (reviveTimerBar) reviveTimerBar.style.width = `${pct}%`;
+        if (reviveCountdownText) reviveCountdownText.textContent = String(Math.max(0, Math.ceil(reviveTimer)));
+        if (reviveTimer <= 0) {
+          skipReviveToResults();
+        }
+      }
+      return;
+    }
+
     if (state !== 'playing') {
       scrollX += dt * 45;
       return;
     }
+
+    if (feverTimer > 0) {
+      feverTimer = Math.max(0, feverTimer - dt);
+      if (feverTimer === 0) {
+        feverCharge = 0;
+        feverShield = false;
+        if (!feverHadMiss && gameMode !== 'autoplay') {
+          score += 500;
+          const isEn = I18n && I18n.getLang() === 'en';
+          addFloatingText(isEn ? '🔥 FEVER BONUS +500!' : '🔥 FEVER BONUSU +500!', player.x, Math.min(player.y - 44, 180), '#ffd24c');
+          spawnParticles(player.x, player.y - 16, 18, '#ffd24c');
+        }
+      }
+    }
+    if (tempMagnetTimer > 0) tempMagnetTimer = Math.max(0, tempMagnetTimer - dt);
+    runBoosters.feverCharge = Math.round(feverCharge);
+    runBoosters.feverActive = feverTimer > 0;
+    runBoosters.feverRatio = feverTimer > 0 ? (feverTimer / FEVER_DURATION) : 0;
+    runBoosters.tempMagnet = tempMagnetTimer > 0;
+    runBoosters.dailyBadge = isDailyChallengeRun ? I18n.t('dailyBadgeShort') : '';
 
     runElapsed += dt;
     songTime = audio.tick();
@@ -2603,6 +3160,10 @@
     stageNum = diff.stage;
     runBoosters.stage = diff.stage;
     runBoosters.speedRate = diff.tempoRate;
+    if (stageNum > lastSubmittedStageMission) {
+      lastSubmittedStageMission = stageNum;
+      trackMission('stage_reach', stageNum, 'max');
+    }
 
     if (sec.id !== currentSectionId) {
       const prevId = currentSectionId;
@@ -2750,7 +3311,7 @@
       if (lasers[i].life <= 0) lasers.splice(i, 1);
     }
 
-    const crowdExcited = sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.lasers;
+    const crowdExcited = feverTimer > 0 || sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.lasers;
     for (const npc of npcs) {
       npc.x -= (npc.speed + (sec.mode === 'turbo' ? 140 : 65)) * dt;
       if (npc.x < -30) npc.x = W + 30 + Math.random() * 60;
@@ -2872,6 +3433,24 @@
       ft.life -= dt;
       if (ft.life <= 0) floatingTexts.splice(i, 1);
     }
+    if (combo >= 5 || feverTimer > 0) {
+      trailAccum += dt;
+      const step = feverTimer > 0 ? 0.025 : 0.04;
+      if (trailAccum >= step) {
+        trailAccum = 0;
+        const tCol = combo >= 15 ? '#ffd24c' : (combo >= 10 ? '#ff3ea8' : '#5ceeff');
+        playerTrail.push({ x: player.x, y: player.y, life: 0.28, maxLife: 0.28, color: tCol });
+        if (playerTrail.length > 16) playerTrail.shift();
+      }
+    }
+    for (let i = playerTrail.length - 1; i >= 0; i--) {
+      playerTrail[i].life -= dt;
+      if (playerTrail[i].life <= 0) playerTrail.splice(i, 1);
+    }
+    for (let i = slamRings.length - 1; i >= 0; i--) {
+      slamRings[i].age += dt;
+      if (slamRings[i].age >= slamRings[i].dur) slamRings.splice(i, 1);
+    }
   }
 
   function updatePlatformerPhysics(dt, diff) {
@@ -2905,6 +3484,28 @@
           player.onPlatform = true;
           player.jumpsLeft = 2;
           player.squash = -0.2;
+          if (player.slamming) {
+            player.slamming = false;
+            slamRings.push({ x: player.x, y: p.y, age: 0, dur: 0.36 });
+            score += 30;
+            if (audio.sfxSlam) audio.sfxSlam();
+            triggerHaptic('slam');
+            if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 3.5);
+            addFloatingText('SLAM! +30', player.x, p.y - 42, '#5ceeff');
+            for (const c of coins) {
+              if (c.collected) continue;
+              const cx = REF_X + (c.beat - currentBeat) * pxPerBeat;
+              if (Math.hypot(player.x - cx, (player.y - 16) - c.y) < 95) {
+                c.collected = true;
+                gold++;
+                score += (runBoosters.double ? 500 : 250) * (feverTimer > 0 ? 3 : 1);
+                addFeverCharge(4);
+                trackMission('gold_total', 1, 'add');
+                audio.sfxCoin();
+                spawnParticles(cx, c.y, 8, activeTrack.accentBright);
+              }
+            }
+          }
 
           if (!p.hit) {
             p.hit = true;
@@ -2917,9 +3518,16 @@
             const isPerfect = Math.abs(playerBeat - p.beat) <= 0.34;
             const isComboMilestone = combo % 10 === 0;
             hype = Math.min(100, hype + (isPerfect ? 4.2 : 3.2) + (isComboMilestone ? 10 : 0));
-            const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1);
+            const feverMult = feverTimer > 0 ? 3 : 1;
+            const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1) * feverMult;
             const pts = Math.round(((isPerfect ? 210 : 150) + p.tier * 25) * mult);
             score += pts;
+            addFeverCharge(isPerfect ? 12 : 8);
+            if (isPerfect) {
+              triggerHaptic('perfect');
+              trackMission('perfect_hits', 1, 'add');
+            }
+            checkLiveMilestones();
 
             audio.playMusicalNote(p.midi, p.dur * BEAT_SEC, isPerfect);
             spawnParticles(player.x, p.y, isPerfect ? 12 : 7, activeTrack.accent);
@@ -2968,6 +3576,26 @@
       player.grounded = true;
       player.onPlatform = false;
       player.jumpsLeft = 2;
+      if (player.slamming) {
+        player.slamming = false;
+        slamRings.push({ x: player.x, y: SIDEWALK_Y, age: 0, dur: 0.36 });
+        if (audio.sfxSlam) audio.sfxSlam();
+        triggerHaptic('slam');
+        if (cameraFxEnabled) shakeMag = Math.max(shakeMag, 3.5);
+        for (const c of coins) {
+          if (c.collected) continue;
+          const cx = REF_X + (c.beat - currentBeat) * pxPerBeat;
+          if (Math.hypot(player.x - cx, (player.y - 16) - c.y) < 95) {
+            c.collected = true;
+            gold++;
+            score += (runBoosters.double ? 500 : 250) * (feverTimer > 0 ? 3 : 1);
+            addFeverCharge(4);
+            trackMission('gold_total', 1, 'add');
+            audio.sfxCoin();
+            spawnParticles(cx, c.y, 8, activeTrack.accentBright);
+          }
+        }
+      }
     }
 
     for (const gh of groundHazards) {
@@ -2985,16 +3613,18 @@
       }
     }
 
+    const magnetActive = runBoosters.magnet || tempMagnetTimer > 0 || feverTimer > 0;
+    const magnetRange = feverTimer > 0 ? 215 : 175;
     for (const c of coins) {
       if (c.collected) continue;
       let cx = REF_X + (c.beat - currentBeat) * pxPerBeat;
-      if (runBoosters.magnet) {
+      if (magnetActive) {
         const mdx = player.x - cx;
         const mdy = (player.y - 16) - c.y;
         const mdist = Math.hypot(mdx, mdy);
-        if (mdist < 170) {
-          c.beat += ((mdx / Math.max(1, mdist)) * 340 * dt) / pxPerBeat;
-          c.y += (mdy / Math.max(1, mdist)) * 340 * dt;
+        if (mdist < magnetRange) {
+          c.beat += ((mdx / Math.max(1, mdist)) * 360 * dt) / pxPerBeat;
+          c.y += (mdy / Math.max(1, mdist)) * 360 * dt;
           cx = REF_X + (c.beat - currentBeat) * pxPerBeat;
         }
       }
@@ -3003,11 +3633,55 @@
       if (dx < 26 && dy < 28) {
         c.collected = true;
         gold++;
-        score += runBoosters.double ? 500 : 250;
+        const fMult = feverTimer > 0 ? 3 : 1;
+        score += (runBoosters.double ? 500 : 250) * fMult;
         hype = Math.min(100, hype + 4);
+        addFeverCharge(4);
+        trackMission('gold_total', 1, 'add');
+        checkLiveMilestones();
         audio.sfxCoin();
         spawnParticles(cx, c.y, 10, activeTrack.accentBright);
-        addFloatingText(runBoosters.double ? '+GOLD x2' : '+GOLD', cx, c.y - 12, activeTrack.accent);
+        addFloatingText(feverTimer > 0 ? '+GOLD x3' : (runBoosters.double ? '+GOLD x2' : '+GOLD'), cx, c.y - 12, activeTrack.accent);
+      }
+    }
+
+    for (const pk of fieldPickups) {
+      if (pk.collected) continue;
+      const pkx = REF_X + (pk.beat - currentBeat) * pxPerBeat;
+      const dx = Math.abs(pkx - player.x);
+      const dy = Math.abs(pk.y - (player.y - 16));
+      if (dx < 26 && dy < 30) {
+        pk.collected = true;
+        if (audio.sfxPowerup) audio.sfxPowerup();
+        triggerHaptic('pickup');
+        trackMission('pickups', 1, 'add');
+        const isEn = I18n && I18n.getLang() === 'en';
+        if (pk.kind === 'shield') {
+          runBoosters.shield = Math.min(5, (runBoosters.shield || 0) + 1);
+          spawnParticles(pkx, pk.y, 16, '#5ceeff');
+          addFloatingText(isEn ? '🛡️ +1 SHIELD!' : '🛡️ +1 KALKAN!', pkx, pk.y - 18, '#5ceeff');
+        } else if (pk.kind === 'magnet') {
+          tempMagnetTimer = Math.max(tempMagnetTimer, 8.0);
+          spawnParticles(pkx, pk.y, 16, '#ffd24c');
+          addFloatingText(isEn ? '🧲 MAGNET 8s!' : '🧲 MIKNATIS 8sn!', pkx, pk.y - 18, '#ffd24c');
+        } else if (pk.kind === 'gold_rain') {
+          score += 250;
+          for (let i = 1; i <= 8; i++) {
+            coins.push({
+              id: coins.length + i,
+              beat: currentBeat + 1.0 + i * 0.45,
+              y: Math.max(92, SIDEWALK_Y - 36 - Math.sin(i * 0.5) * 44),
+              collected: false,
+            });
+          }
+          spawnParticles(pkx, pk.y, 20, '#ffd24c');
+          addFloatingText(isEn ? '★ GOLD RAIN!' : '★ ALTIN YAĞMURU!', pkx, pk.y - 18, '#ffe04d');
+        } else if (pk.kind === 'fever_boost') {
+          if (feverTimer > 0) feverTimer = Math.min(FEVER_DURATION, feverTimer + 3.0);
+          else addFeverCharge(45);
+          spawnParticles(pkx, pk.y, 18, '#ff3ea8');
+          addFloatingText(isEn ? '⚡ FEVER BOOST!' : '⚡ FEVER GÜCÜ!', pkx, pk.y - 18, '#ff3ea8');
+        }
       }
     }
   }
@@ -3055,9 +3729,15 @@
         if (combo > maxCombo) maxCombo = combo;
         const isComboMilestone = combo % 10 === 0;
         hype = Math.min(100, hype + 5 + (isComboMilestone ? 10 : 0));
-        const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1);
+        const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1) * (feverTimer > 0 ? 3 : 1);
         const pts = Math.round((sh.big ? 400 : (sh.aerial ? 300 : 250)) * mult);
         score += pts;
+        addFeverCharge(sh.big ? 12 : 9);
+        if (sh.big || sh.aerial) {
+          triggerHaptic('perfect');
+          trackMission('perfect_hits', 1, 'add');
+        }
+        checkLiveMilestones();
         audio.playMusicalNote(sh.midi || 76, 0.26, sh.big || sh.aerial);
         spawnNoteBurst(hitCenterX, baseY - 26, sh.big || sh.aerial);
         const isEn = I18n && I18n.getLang() === 'en';
@@ -3290,6 +3970,13 @@
         const cx = REF_X + (c.beat - currentBeat) * pxPerBeat;
         if (cx >= -30 && cx <= W + 30) Sprites.drawCoin(ctx, cx, c.y, animClock);
       }
+      if (Sprites.drawFieldPickup) {
+        for (const pk of fieldPickups) {
+          if (pk.collected) continue;
+          const pkx = REF_X + (pk.beat - currentBeat) * pxPerBeat;
+          if (pkx >= -30 && pkx <= W + 30) Sprites.drawFieldPickup(ctx, pkx, pk.y, pk.kind, animClock);
+        }
+      }
     }
 
     if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
@@ -3351,6 +4038,9 @@
       }
     } else if (sec.mode !== 'outro') {
       if (!blinkHide) {
+        if (Sprites.drawPlayerTrail && playerTrail.length > 0) {
+          Sprites.drawPlayerTrail(ctx, playerTrail, animClock, feverTimer > 0);
+        }
         if (sec.mode !== 'pan_up') {
           ctx.fillStyle = 'rgba(0,0,0,0.24)';
           ctx.fillRect(player.x - 10, SIDEWALK_Y - 2, 20, 4);
@@ -3360,8 +4050,13 @@
         ctx.scale(1 - player.squash * 0.35, 1 + player.squash * 0.35);
         Sprites.drawMember(ctx, player.member, 0, 0, animClock, !player.grounded, true, false);
         ctx.restore();
-        if (runBoosters.shield > 0 || runBoosters.magnet) {
-          Sprites.drawPowerupAura(ctx, player.x, player.y, animClock, runBoosters.shield, runBoosters.magnet);
+        if (Sprites.drawSlamRing && slamRings.length > 0) {
+          for (const sr of slamRings) {
+            Sprites.drawSlamRing(ctx, sr.x, sr.y, sr.age / sr.dur);
+          }
+        }
+        if (runBoosters.shield > 0 || runBoosters.magnet || tempMagnetTimer > 0) {
+          Sprites.drawPowerupAura(ctx, player.x, player.y, animClock, runBoosters.shield, runBoosters.magnet || tempMagnetTimer > 0);
         }
       }
       if (player.swapFlash > 0) {
@@ -3416,6 +4111,10 @@
     }
 
     ctx.restore();
+
+    if (feverTimer > 0 && Sprites.drawFeverOverlay) {
+      Sprites.drawFeverOverlay(ctx, W, H, animClock, feverTimer / FEVER_DURATION);
+    }
 
     if (hurtFlash > 0) {
       ctx.fillStyle = `rgba(255, 40, 80, ${hurtFlash * 0.7})`;
@@ -3599,6 +4298,30 @@
   btnShop.addEventListener('click', () => openShop('tracks'));
   btnOverlayShop.addEventListener('click', () => openShop('tracks'));
   btnPlay.addEventListener('click', () => { mpMode = 'solo'; startGame(getDefaultPlayBeat()); });
+  btnDailyChallenge?.addEventListener('click', () => startDailyChallenge());
+  btnReviveSkip?.addEventListener('click', () => skipReviveToResults());
+  btnRevivePoints?.addEventListener('click', () => {
+    if (state !== 'revive' || !store.spendPoints) return;
+    if (store.spendPoints(250)) {
+      performRevive();
+    } else if (reviveNoteText) {
+      reviveNoteText.textContent = I18n.t('reviveNoPoints');
+      reviveNoteText.hidden = false;
+    }
+  });
+  btnReviveAd?.addEventListener('click', () => {
+    if (state !== 'revive' || reviveWaitingAd) return;
+    reviveWaitingAd = true;
+    btnReviveAd.disabled = true;
+    ads.showRewardedAd({
+      placement: 'run-revive',
+      allowAdFreeBonus: true,
+      onUnavailable: () => showReviveFallback(),
+      onReward: () => {
+        if (state === 'revive') performRevive();
+      },
+    });
+  });
   btnPlayIntro.addEventListener('click', () => { mpMode = 'solo'; startGame(0); });
   if (btnMenu) btnMenu.addEventListener('click', () => {
     if (state !== 'menu') returnToMenu();
@@ -3663,8 +4386,9 @@
       returnToMenu();
       openShop('tracks');
     } else if (action === 'leaderboard') {
+      const lbTarget = isDailyChallengeRun ? 'daily' : activeTrack.id;
       returnToMenu();
-      openLeaderboard(activeTrack.id);
+      openLeaderboard(lbTarget);
     } else {
       // 'menu', 'close', '', X button, outside tap, Escape, or Android Back always returns safely to main menu
       returnToMenu();
@@ -3677,6 +4401,12 @@
   optCameraFx.addEventListener('change', () => { cameraFxEnabled = optCameraFx.checked; });
   optInteractiveNotes.addEventListener('change', () => audio.setInteractiveNotes(optInteractiveNotes.checked));
   optJumpGuide.addEventListener('change', () => { jumpGuideEnabled = optJumpGuide.checked; });
+  if (optHaptics) {
+    optHaptics.checked = store.isHapticsEnabled ? store.isHapticsEnabled() : true;
+    optHaptics.addEventListener('change', () => {
+      if (store.setHapticsEnabled) store.setHapticsEnabled(optHaptics.checked);
+    });
+  }
 
   document.getElementById('btnResetWallet').addEventListener('click', () => {
     store.resetAll();
@@ -4119,6 +4849,10 @@
       const top = openDialogs[openDialogs.length - 1];
       if (top === resultsDialog) returnToMenu();
       else top.close('close');
+      return true;
+    }
+    if (state === 'revive') {
+      skipReviveToResults();
       return true;
     }
     if (state === 'playing') {

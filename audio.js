@@ -573,6 +573,71 @@
       osc.start(now);
       osc.stop(now + 0.21);
     }
+
+    sfxPowerup() {
+      if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;
+      const now = this.ctx.currentTime;
+      const notes = [1046.5, 1318.51, 1567.98, 2093.0];
+      notes.forEach((hz, i) => {
+        this._playTone(hz, 'square', now + i * 0.045, 0.09, 0.24, this.sfxGain);
+      });
+    }
+
+    sfxFeverStart() {
+      if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;
+      const now = this.ctx.currentTime;
+      const chord = [523.25, 659.25, 783.99, 1046.5];
+      chord.forEach((hz) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(hz, now);
+        osc.frequency.exponentialRampToValueAtTime(hz * 1.5, now + 0.28);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(now);
+        osc.stop(now + 0.36);
+      });
+      this._playNoise(now + 0.02, 0.14, 0.2, this.sfxGain);
+      this._playTone(1567.98, 'square', now + 0.12, 0.12, 0.2, this.sfxGain);
+      this._playTone(2093.0, 'square', now + 0.2, 0.2, 0.24, this.sfxGain);
+    }
+
+    sfxQuestComplete() {
+      if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;
+      const now = this.ctx.currentTime;
+      this._playTone(659.25, 'triangle', now, 0.08, 0.3, this.sfxGain);
+      this._playTone(880.0, 'triangle', now + 0.08, 0.08, 0.3, this.sfxGain);
+      this._playTone(1318.51, 'square', now + 0.16, 0.22, 0.28, this.sfxGain);
+    }
+
+    sfxRevive() {
+      if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;
+      const now = this.ctx.currentTime;
+      const melody = [659.25, 783.99, 1318.51, 1046.5, 1174.66, 1567.98];
+      melody.forEach((hz, i) => {
+        this._playTone(hz, 'square', now + i * 0.065, 0.1, 0.24, this.sfxGain);
+      });
+    }
+
+    sfxSlam() {
+      if (!this.ctx || this.muted || this.sfxVol <= 0.01) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(48, now + 0.13);
+      gain.gain.setValueAtTime(0.42, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.15);
+      this._playNoise(now, 0.055, 0.24, this.sfxGain);
+    }
   }
 
   window.PBAudioEngine = PBAudioEngine;

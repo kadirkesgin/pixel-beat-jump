@@ -379,7 +379,17 @@ const ALLOWED_SKINS = new Set(['skin-classic', 'skin-cyber', 'skin-gold']);
 const ALLOWED_ANALYTICS_EVENTS = new Set([
   'page_view', 'game_start', 'game_finish', 'shop_open', 'checkout_click',
   'purchase_complete', 'daily_claim', 'mp3_upload', 'mp_room_create', 'share_click', 'ad_reward',
+  'fever_trigger', 'revive_used', 'mission_complete', 'daily_challenge_start',
 ]);
+
+function isAllowedLeaderboardTrack(track) {
+  if (OFFICIAL_TRACK_IDS.has(track)) return true;
+  if (typeof track === 'string' && /^daily:\d{4}-\d{2}-\d{2}$/.test(track)) {
+    const day = track.slice(6);
+    return day === utcDayKey(0) || day === utcDayKey(1) || day === utcDayKey(-1);
+  }
+  return false;
+}
 
 function isoWeekKey(date = new Date()) {
   const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
@@ -465,12 +475,24 @@ export class LeaderboardDO extends DurableObject {
       'SELECT COUNT(*) + 1 AS rank FROM scores WHERE score > ?',
       bestScore
     ).one();
+    const totalRow = this.ctx.storage.sql.exec(
+      'SELECT COUNT(*) AS cnt FROM scores'
+    ).one();
+    const rivalRow = this.ctx.storage.sql.exec(
+      'SELECT player_name AS name, score FROM scores WHERE score > ? ORDER BY score ASC, updated_at ASC LIMIT 1',
+      bestScore
+    ).toArray()[0];
+    const rank = Number(rankRow.rank) || 1;
     return {
       ok: true,
-      rank: Number(rankRow.rank) || 1,
+      rank,
       bestScore,
       isNewBest,
       rateLimited,
+      totalPlayers: Number(totalRow.cnt) || 1,
+      nextRival: rivalRow
+        ? { name: String(rivalRow.name), score: Number(rivalRow.score), rank: Math.max(1, rank - 1) }
+        : null,
     };
   }
 
@@ -537,12 +559,14 @@ async function handleLeaderboardRequest(request, url, env) {
 
   if (request.method === 'GET') {
     const track = String(url.searchParams.get('track') || 'starlight-hop').trim();
-    if (!OFFICIAL_TRACK_IDS.has(track)) {
+    if (!isAllowedLeaderboardTrack(track)) {
       return jsonResponse({ error: 'Unknown track' }, 400, cors);
     }
-    const stub = env.LEADERBOARD.getByName(`${track}:${week}`);
+    const isDaily = track.startsWith('daily:');
+    const period = isDaily ? track.slice(6) : week;
+    const stub = env.LEADERBOARD.getByName(isDaily ? track : `${track}:${week}`);
     const entries = await stub.getTop(20);
-    return jsonResponse({ ok: true, trackId: track, week, entries }, 200, cors);
+    return jsonResponse({ ok: true, trackId: track, week: period, period, entries }, 200, cors);
   }
 
   const origin = request.headers.get('origin') || '';
@@ -573,11 +597,11 @@ async function handleLeaderboardRequest(request, url, env) {
     .slice(0, 16);
 
   if (
-    !OFFICIAL_TRACK_IDS.has(trackId) ||
+    !isAllowedLeaderboardTrack(trackId) ||
     isAuto ||
     !Number.isFinite(score) || score < 1 || score > 5000000 ||
     !Number.isFinite(lap) || lap < 1 || lap > 50 ||
-    score > lap * 120000 ||
+    score > lap * 300000 ||
     !Number.isFinite(acc) || acc < 0 || acc > 100 ||
     !ALLOWED_GRADES.has(grade) ||
     !/^[a-zA-Z0-9_:-]{4,48}$/.test(playerKey) ||
@@ -586,9 +610,11 @@ async function handleLeaderboardRequest(request, url, env) {
     return jsonResponse({ error: 'Invalid leaderboard entry' }, 400, cors);
   }
 
-  const stub = env.LEADERBOARD.getByName(`${trackId}:${week}`);
+  const isDaily = trackId.startsWith('daily:');
+  const period = isDaily ? trackId.slice(6) : week;
+  const stub = env.LEADERBOARD.getByName(isDaily ? trackId : `${trackId}:${week}`);
   const result = await stub.submitScore({ playerKey, playerName, score, lap, acc, grade, skin });
-  return jsonResponse({ trackId, week, ...result }, 200, cors);
+  return jsonResponse({ trackId, week: period, period, ...result }, 200, cors);
 }
 
 async function handleAnalyticsEvent(request, url, env) {
@@ -1390,6 +1416,28 @@ function sanitizeCloudAccountData(raw) {
       count: Math.floor(clampRoomNum(streakRaw.count, 0, 7, 0)),
       lastClaimDate,
     },
+    missionsCompleted: Math.floor(clampRoomNum(src.missionsCompleted, 0, 999999, 0)),
+    runsPlayed: Math.floor(clampRoomNum(src.runsPlayed, 0, 999999, 0)),
+    rookieGiftClaimed: Boolean(src.rookieGiftClaimed),
+    dailyChallengeBest: {
+      date: src.dailyChallengeBest && typeof src.dailyChallengeBest.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.dailyChallengeBest.date)
+        ? src.dailyChallengeBest.date
+        : null,
+      score: Math.floor(clampRoomNum(src.dailyChallengeBest && src.dailyChallengeBest.score, 0, 50000000, 0)),
+      claimedBonus: Boolean(src.dailyChallengeBest && src.dailyChallengeBest.claimedBonus),
+    },
+    missions: (Array.isArray(src.missions) ? src.missions : [])
+      .filter((m) => m && typeof m === 'object' && typeof m.type === 'string')
+      .slice(0, 3)
+      .map((m) => ({
+        id: String(m.id || m.type).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 36),
+        type: String(m.type).replace(/[^a-z_]/g, '').slice(0, 24),
+        target: Math.floor(clampRoomNum(m.target, 1, 1000000, 10)),
+        progress: Math.floor(clampRoomNum(m.progress, 0, 1000000, 0)),
+        rewardKind: ['points', 'shield', 'magnet', 'double'].includes(m.rewardKind) ? m.rewardKind : 'points',
+        rewardAmount: Math.floor(clampRoomNum(m.rewardAmount, 1, 50000, 300)),
+        completed: Boolean(m.completed),
+      })),
     processedSessions,
     purchases,
   };
