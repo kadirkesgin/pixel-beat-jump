@@ -13,6 +13,7 @@
   let ysdk = null;
   let activeAudioRef = null;
   let hiddenWasMuted = null;
+  let pendingCrazyMute = null;
 
   // 1. Silence relative /api/* requests inside sandboxed portal iframes so DevTools stays 100% clean
   if (typeof window.fetch === 'function') {
@@ -128,6 +129,7 @@
   }
 
   function applyPortalMuteFromCrazy(muteAudio) {
+    if (typeof muteAudio === 'boolean') pendingCrazyMute = muteAudio;
     if (!activeAudioRef || typeof activeAudioRef.setMuted !== 'function') return;
     if (typeof muteAudio === 'boolean') activeAudioRef.setMuted(muteAudio);
   }
@@ -136,9 +138,9 @@
     try {
       const sdk = window.CrazyGames && window.CrazyGames.SDK;
       if (!sdk) return;
-      try { sdk.game && sdk.game.loadingStart && sdk.game.loadingStart(); } catch {}
       await sdk.init();
       cgReady = true;
+      try { sdk.game && sdk.game.loadingStart && sdk.game.loadingStart(); } catch {}
       if (sdk.game && sdk.game.settings) {
         applyPortalMuteFromCrazy(sdk.game.settings.muteAudio);
       }
@@ -220,6 +222,9 @@
       this.store = store;
       this.audio = audio;
       activeAudioRef = audio;
+      if (typeof pendingCrazyMute === 'boolean' && audio && typeof audio.setMuted === 'function') {
+        audio.setMuted(pendingCrazyMute);
+      }
       this.bannerEl = document.getElementById('adBannerSlot');
       this.busy = false;
       if (this.bannerEl) this.bannerEl.hidden = true;

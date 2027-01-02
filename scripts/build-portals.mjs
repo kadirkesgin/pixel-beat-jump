@@ -27,6 +27,8 @@ const PORTALS = [
   {
     name: 'crazygames',
     zipName: 'pixel-beat-jump-crazygames.zip',
+    flattenAssets: true,
+    unpackedDir: path.join(downloadsDir, 'pixel-beat-jump-crazygames'),
     headSnippet: `<script>window.PB_PORTAL="crazygames";</script>\n  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>`,
     expectSdk: 'crazygames-sdk-v3.js',
   },
@@ -42,7 +44,7 @@ fs.rmSync(distRoot, { recursive: true, force: true });
 
 for (const portal of PORTALS) {
   const outDir = path.join(distRoot, portal.name);
-  const assetsOut = path.join(outDir, 'assets');
+  const assetsOut = portal.flattenAssets ? outDir : path.join(outDir, 'assets');
   fs.mkdirSync(assetsOut, { recursive: true });
 
   for (const file of CORE_FILES) {
@@ -52,6 +54,17 @@ for (const portal of PORTALS) {
   for (const f of fs.readdirSync(assetsSrc)) {
     if (f.endsWith('.mp3')) {
       fs.copyFileSync(path.join(assetsSrc, f), path.join(assetsOut, f));
+    }
+  }
+
+  if (portal.flattenAssets) {
+    for (const jsFile of ['tracks.js', 'audio.js']) {
+      const target = path.join(outDir, jsFile);
+      const updated = fs.readFileSync(target, 'utf8').replaceAll("'assets/", "'");
+      if (updated.includes("'assets/")) {
+        throw new Error(`${portal.name}: 'assets/ reference remained in ${jsFile}`);
+      }
+      fs.writeFileSync(target, updated);
     }
   }
 
@@ -81,6 +94,12 @@ for (const portal of PORTALS) {
   if (!html.includes('portal-bridge.js')) throw new Error(`${portal.name}: portal-bridge.js missing`);
 
   fs.writeFileSync(path.join(outDir, 'index.html'), html);
+
+  if (portal.unpackedDir) {
+    fs.rmSync(portal.unpackedDir, { recursive: true, force: true });
+    fs.cpSync(outDir, portal.unpackedDir, { recursive: true });
+    console.log(`Unpacked ${portal.name} -> ${portal.unpackedDir}`);
+  }
 
   const zipPath = path.join(downloadsDir, portal.zipName);
   fs.rmSync(zipPath, { force: true });
