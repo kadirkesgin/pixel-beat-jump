@@ -120,10 +120,14 @@ function getPaddleConfig(env) {
   const token = env.PADDLE_CLIENT_TOKEN || '';
   const tokenPattern = live ? /^live_[a-z0-9]+$/i : /^test_[a-z0-9]+$/i;
   if (!env.PADDLE_API_KEY || !tokenPattern.test(token) || (!live && !/^pri_[a-z0-9]+$/i.test(env.PADDLE_NEON_RUSH_PRICE_ID || ''))) return null;
+  const prices = live ? { ...PADDLE_LIVE_PRICES } : { 'neon-rush': env.PADDLE_NEON_RUSH_PRICE_ID };
+  if (live && env.PADDLE_CITY_BUILDER_PRICE_ID && /^pri_[a-z0-9]+$/i.test(env.PADDLE_CITY_BUILDER_PRICE_ID)) {
+    prices['stage-custom'] = env.PADDLE_CITY_BUILDER_PRICE_ID;
+  }
   return {
     mode: env.PADDLE_MODE,
     token,
-    prices: live ? PADDLE_LIVE_PRICES : { 'neon-rush': env.PADDLE_NEON_RUSH_PRICE_ID },
+    prices,
     api: live ? 'https://api.paddle.com' : 'https://sandbox-api.paddle.com',
   };
 }
@@ -1292,7 +1296,10 @@ export class RoomDO extends DurableObject {
 }
 
 // === Global Cloud Player Accounts (PBKDF2-SHA256 + Bearer Sessions + SQLite Durable Object) ===
-const ALLOWED_COSMETIC_IDS = new Set(['skin-classic', 'skin-cyber', 'skin-gold', 'stage-classic', 'stage-tokyo']);
+const ALLOWED_COSMETIC_IDS = new Set([
+  'skin-classic', 'skin-cyber', 'skin-gold',
+  'stage-classic', 'stage-istanbul', 'stage-miami', 'stage-cairo', 'stage-tokyo', 'stage-custom',
+]);
 const ACCOUNT_SESSION_TTL_MS = 90 * 86400 * 1000;
 
 function normalizeAccountUsername(raw) {
@@ -1417,6 +1424,18 @@ function sanitizeCloudAccountData(raw) {
       lastClaimDate,
     },
     missionsCompleted: Math.floor(clampRoomNum(src.missionsCompleted, 0, 999999, 0)),
+    customCity: {
+      name: String((src.customCity && src.customCity.name) || 'MY CITY')
+        .replace(/[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ _-]/g, '')
+        .trim()
+        .toUpperCase()
+        .slice(0, 12) || 'MY CITY',
+      sky: ['sunset', 'aurora', 'desert', 'ocean', 'bloodmoon'].includes(src.customCity && src.customCity.sky) ? src.customCity.sky : 'sunset',
+      arch: ['istanbul', 'towers', 'palms', 'pyramids', 'fantasy'].includes(src.customCity && src.customCity.arch) ? src.customCity.arch : 'istanbul',
+      neon: ['#ff3ea8', '#5ceeff', '#ffd24c', '#3ce88b', '#c678ff'].includes(src.customCity && src.customCity.neon) ? src.customCity.neon : '#ff3ea8',
+      weather: ['stars', 'snow', 'fireflies', 'rain'].includes(src.customCity && src.customCity.weather) ? src.customCity.weather : 'stars',
+      road: ['midnight', 'neon_grid', 'boardwalk'].includes(src.customCity && src.customCity.road) ? src.customCity.road : 'midnight',
+    },
     runsPlayed: Math.floor(clampRoomNum(src.runsPlayed, 0, 999999, 0)),
     rookieGiftClaimed: Boolean(src.rookieGiftClaimed),
     dailyChallengeBest: {

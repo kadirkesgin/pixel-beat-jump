@@ -2359,3 +2359,82 @@ body.pb-playing .smart-install-bar {
   font-size: 0.46rem;
   white-space: nowrap;
 }
+
+/* --- Boss Note-Throw Floating Button & Custom City Builder Studio --- */
+@keyframes pbBossFirePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(255 62 168 / 0.7), 3px 3px 0 #000; }
+  50% { box-shadow: 0 0 18px 4px rgb(255 210 76 / 0.65), 3px 3px 0 #000; }
+}
+
+.boss-fire-btn {
+  position: absolute;
+  right: 14px;
+  bottom: 36px;
+  z-index: 22;
+  min-block-size: 38px;
+  padding: 0.45rem 0.78rem;
+  font-size: 0.54rem;
+  border-color: #ffd24c;
+  animation: pbBossFirePulse 1.1s ease-in-out infinite;
+}
+
+.boss-fire-btn[hidden] {
+  display: none !important;
+}
+
+.city-preview-canvas {
+  inline-size: 100%;
+  max-inline-size: 460px;
+  block-size: auto;
+  margin-inline: auto;
+  display: block;
+  border: 2px solid #5ceeff;
+  background: #0a0618;
+  image-rendering: pixelated;
+}
+
+.city-form-grid {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.city-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-pixel);
+  font-size: 0.52rem;
+  color: var(--gold-accent);
+}
+
+.city-name-row input {
+  flex: 1 1 140px;
+  padding: 0.35rem 0.55rem;
+  background: #0d0a16;
+  border: 2px solid #5ceeff;
+  color: #fff;
+  font-family: var(--font-pixel);
+  font-size: 0.62rem;
+  text-transform: uppercase;
+}
+
+.city-option-group {
+  display: grid;
+  gap: 0.28rem;
+  font-family: var(--font-pixel);
+  font-size: 0.48rem;
+  color: var(--ink-muted);
+}
+
+.city-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.34rem;
+}
+
+.city-pill-row .px-btn[aria-pressed="true"] {
+  background: var(--pb-accent);
+  color: #090612;
+  border-color: #fff;
+}

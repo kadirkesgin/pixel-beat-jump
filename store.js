@@ -72,6 +72,37 @@
     { id: 'starter_perfect', type: 'perfect_hits', target: 6, progress: 0, rewardKind: 'shield', rewardAmount: 1, completed: false },
   ];
 
+  const DEFAULT_CUSTOM_CITY = {
+    name: 'MY CITY',
+    sky: 'sunset',
+    arch: 'istanbul',
+    neon: '#ff3ea8',
+    weather: 'stars',
+    road: 'midnight',
+  };
+
+  function sanitizeCustomCity(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const validSkies = new Set(['sunset', 'aurora', 'desert', 'ocean', 'bloodmoon']);
+    const validArch = new Set(['istanbul', 'towers', 'palms', 'pyramids', 'fantasy']);
+    const validNeons = new Set(['#ff3ea8', '#5ceeff', '#ffd24c', '#3ce88b', '#c678ff']);
+    const validWeather = new Set(['stars', 'snow', 'fireflies', 'rain']);
+    const validRoads = new Set(['midnight', 'neon_grid', 'boardwalk']);
+    const cleanName = String(src.name || DEFAULT_CUSTOM_CITY.name)
+      .replace(/[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ _-]/g, '')
+      .trim()
+      .toUpperCase()
+      .slice(0, 12) || DEFAULT_CUSTOM_CITY.name;
+    return {
+      name: cleanName,
+      sky: validSkies.has(src.sky) ? src.sky : DEFAULT_CUSTOM_CITY.sky,
+      arch: validArch.has(src.arch) ? src.arch : DEFAULT_CUSTOM_CITY.arch,
+      neon: validNeons.has(src.neon) ? src.neon : DEFAULT_CUSTOM_CITY.neon,
+      weather: validWeather.has(src.weather) ? src.weather : DEFAULT_CUSTOM_CITY.weather,
+      road: validRoads.has(src.road) ? src.road : DEFAULT_CUSTOM_CITY.road,
+    };
+  }
+
   let missionSeq = 1;
 
   function makeMissionFromTemplate(tpl, completedCount = 0) {
@@ -164,6 +195,7 @@
       unlockedCosmetics: ['skin-classic', 'stage-classic'],
       equippedSkin: 'skin-classic',
       equippedStage: 'stage-classic',
+      customCity: { ...DEFAULT_CUSTOM_CITY },
       vip: false,
       djUnlimited: false,
       noAds: false,
@@ -233,6 +265,7 @@
           }
         : base.dailyChallengeBest,
       hapticsEnabled: parsed.hapticsEnabled !== false,
+      customCity: sanitizeCustomCity(parsed.customCity),
       processedSessions: Array.isArray(parsed.processedSessions) ? parsed.processedSessions : [],
       purchases: Array.isArray(parsed.purchases) ? parsed.purchases : [],
     };
@@ -262,6 +295,7 @@
       unlockedCosmetics: Array.from(new Set([...a.unlockedCosmetics, ...b.unlockedCosmetics])),
       equippedSkin: b.equippedSkin !== 'skin-classic' ? b.equippedSkin : a.equippedSkin,
       equippedStage: b.equippedStage !== 'stage-classic' ? b.equippedStage : a.equippedStage,
+      customCity: sanitizeCustomCity(b.customCity && b.customCity.name !== DEFAULT_CUSTOM_CITY.name ? b.customCity : a.customCity),
       vip: Boolean(a.vip || b.vip),
       djUnlimited: Boolean(a.djUnlimited || b.djUnlimited),
       noAds: Boolean(a.noAds || b.noAds),
@@ -906,6 +940,19 @@
     getSelectedTrackId() { return this.state.selectedTrackId || 'starlight-hop'; }
     getEquippedSkin() { return this.state.equippedSkin || 'skin-classic'; }
     getEquippedStage() { return this.state.equippedStage || 'stage-classic'; }
+    getCustomCity() { return sanitizeCustomCity(this.state.customCity); }
+    isCustomCityUnlocked() {
+      return Boolean(this.state.vip || (Array.isArray(this.state.unlockedCosmetics) && this.state.unlockedCosmetics.includes('stage-custom')));
+    }
+    saveCustomCity(cfg) {
+      this.state.customCity = sanitizeCustomCity(cfg);
+      if (this.isCustomCityUnlocked()) {
+        this.state.equippedStage = 'stage-custom';
+      }
+      this._save();
+      this._scheduleCloudSync(true);
+      return this.getCustomCity();
+    }
     getBoosterCount(kind) { return Math.max(0, Number(this.state.boosters[kind] || 0)); }
 
     // Daily Free Custom MP3 Quota
@@ -1118,7 +1165,10 @@
         for (const t of window.PB_TRACKS.TRACKS) {
           if (!this.state.unlocked.includes(t.id)) this.state.unlocked.push(t.id);
         }
-        message = 'VIP ALL-ACCESS PASS aktif! Tüm şarkılar, ∞ Sınırsız MP3, Reklamsız mod ve +%50 puan bonusu açıldı!';
+        for (const cid of ['stage-istanbul', 'stage-miami', 'stage-cairo', 'stage-tokyo', 'stage-custom']) {
+          if (!this.state.unlockedCosmetics.includes(cid)) this.state.unlockedCosmetics.push(cid);
+        }
+        message = 'VIP ALL-ACCESS PASS aktif! Tüm şarkılar, Özel Şehir Stüdyosu, ∞ MP3, Reklamsız mod ve +%50 puan bonusu açıldı!';
       } else if (item.kind === 'dj_pass') {
         this.state.djUnlimited = true;
         message = 'SINIRSIZ DJ PASS aktif! Artık günlük sınır olmadan ∞ sınırsız kendi MP3 şarkını oynayabilirsin!';

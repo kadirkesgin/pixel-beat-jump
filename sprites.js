@@ -88,11 +88,20 @@
   }
 
   // Draw one of the 4 Chibi Characters (origin = bottom-center of feet!)
-  function drawMember(ctx, memberKey, cx, footY, animTime, isAir, showTag = true, showArrow = false) {
+  function drawMember(ctx, memberKey, cx, footY, animTime, isAir, showTag = true, showArrow = false, isDucking = false) {
     const m = MEMBERS[memberKey] || MEMBERS.NOVA;
     const S = PIXEL;
     const step = isAir ? 1 : Math.floor(animTime * 11) % 4;
-    const bob = isAir ? -2 : (step % 2 === 1 ? -2 : 0);
+    const duckActive = Boolean(isDucking && !isAir);
+    const bob = isAir ? -2 : (duckActive ? 0 : (step % 2 === 1 ? -2 : 0));
+
+    if (duckActive) {
+      // Crisp crouched slide pose (head stays low below high laser beams!)
+      ctx.save();
+      ctx.translate(Math.round(cx), Math.round(footY));
+      ctx.scale(1.16, 0.56);
+      ctx.translate(-Math.round(cx), -Math.round(footY));
+    }
 
     const ox = Math.round(cx - 8 * S);
     const oy = Math.round(footY - 17 * S + bob);
@@ -192,6 +201,17 @@
     }
 
     // --- Floating Pixel Name Tag ---
+    if (duckActive) {
+      ctx.restore();
+      // Tiny slide dust sparks when ducking
+      ctx.fillStyle = '#5ceeff';
+      ctx.fillRect(Math.round(cx - 16), Math.round(footY - 4), 4, 2);
+      ctx.fillRect(Math.round(cx - 22), Math.round(footY - 6), 3, 2);
+      if (showTag) {
+        drawNameTag(ctx, m.label, cx, Math.round(footY - 26), COSMETIC.skin === 'skin-gold' ? '#ffd24c' : m.signature);
+      }
+      return;
+    }
     const tagY = COSMETIC.skin === 'skin-gold' ? oy - 12 : oy - 6;
     if (showTag) {
       drawNameTag(ctx, m.label, cx, tagY, COSMETIC.skin === 'skin-gold' ? '#ffd24c' : m.signature);
@@ -429,8 +449,8 @@
     }
   }
 
-  // Draw Vibrant Twilight Arcade City OR Premium Neon Tokyo & Galaxy Stage!
-  function drawStreetBackground(ctx, scrollX, W, H, turboIntensity = 0) {
+  // Draw Multi-City World Tour & Custom City Backgrounds!
+  function drawStreetBackground(ctx, scrollX, W, H, turboIntensity = 0, animTime = 0, stageOverride = null, customCity = null) {
     const sidewalkTop = 212;
     const curbY = 236;
     const roadTop = 244;
@@ -440,8 +460,25 @@
       return;
     }
 
-    if (COSMETIC.stage === 'stage-tokyo') {
+    const activeStage = stageOverride || COSMETIC.stage || 'stage-classic';
+    if (activeStage === 'stage-tokyo') {
       drawNeonTokyoBackground(ctx, scrollX, W, H, sidewalkTop, curbY, roadTop);
+      return;
+    }
+    if (activeStage === 'stage-istanbul') {
+      drawIstanbulBackground(ctx, scrollX, W, H, sidewalkTop, curbY, roadTop, animTime);
+      return;
+    }
+    if (activeStage === 'stage-miami') {
+      drawMiamiBackground(ctx, scrollX, W, H, sidewalkTop, curbY, roadTop, animTime);
+      return;
+    }
+    if (activeStage === 'stage-cairo') {
+      drawCairoBackground(ctx, scrollX, W, H, sidewalkTop, curbY, roadTop, animTime);
+      return;
+    }
+    if (activeStage === 'stage-custom') {
+      drawCustomCityBackground(ctx, scrollX, W, H, animTime, customCity);
       return;
     }
 
@@ -708,6 +745,464 @@
       ctx.fillRect(fx + 2, fenceTop + 2, 6, 48);
       ctx.fillStyle = fx % 32 === 0 ? '#ff6ec7' : '#5ceeff';
       ctx.fillRect(fx + 3, fenceTop, 4, 3);
+    }
+  }
+
+  // City 1: Istanbul Bosphorus (Bridge, Galata Tower, Crescent Moon, Lanterns, Shimmering Water)
+  function drawIstanbulBackground(ctx, scrollX, W, H, sidewalkTop, curbY, roadTop, animTime = 0) {
+    const sky = ctx.createLinearGradient(0, 0, 0, sidewalkTop);
+    sky.addColorStop(0, '#09112b');
+    sky.addColorStop(0.55, '#1e2c5c');
+    sky.addColorStop(0.85, '#6b3563');
+    sky.addColorStop(1, '#d46b7a');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, sidewalkTop);
+
+    // Stars & glowing crescent moon
+    for (let i = 0; i < 36; i++) {
+      const sx = ((i * 89 - Math.floor(scrollX * 0.05)) % W + W) % W;
+      const sy = 10 + ((i * 29) % 72);
+      ctx.fillStyle = i % 4 === 0 ? '#5ceeff' : '#fff8d4';
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+    ctx.fillStyle = '#fff5cc';
+    ctx.beginPath();
+    ctx.arc(520, 56, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#142045';
+    ctx.beginPath();
+    ctx.arc(529, 52, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bosphorus water band at horizon
+    const waterY = sidewalkTop - 44;
+    ctx.fillStyle = '#0e2d4f';
+    ctx.fillRect(0, waterY, W, 44);
+    for (let i = 0; i < 18; i++) {
+      const wx = ((i * 44 - Math.floor(scrollX * 0.4 + animTime * 18)) % W + W) % W;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(92,238,255,0.45)' : 'rgba(255,210,76,0.35)';
+      ctx.fillRect(wx, waterY + 8 + (i % 4) * 9, 20, 2);
+    }
+
+    // Distant iconic silhouettes: Galata Tower + Mosque dome + Minarets + Bosphorus Bridge
+    const SPAN = 640;
+    const startB = Math.floor((scrollX * 0.35) / SPAN) - 1;
+    for (let b = startB; b <= startB + 2; b++) {
+      const ox = Math.round(b * SPAN - scrollX * 0.35);
+
+      // Suspension Bridge Deck & Pylons
+      ctx.fillStyle = '#1c2440';
+      ctx.fillRect(ox + 260, waterY - 12, 340, 6);
+      ctx.fillStyle = '#ff6ec7';
+      ctx.fillRect(ox + 260, waterY - 10, 340, 2);
+      const p1 = ox + 320;
+      const p2 = ox + 520;
+      ctx.fillStyle = '#d6e4f0';
+      ctx.fillRect(p1, waterY - 82, 8, 86);
+      ctx.fillRect(p1 + 12, waterY - 82, 8, 86);
+      ctx.fillRect(p1, waterY - 60, 20, 6);
+      ctx.fillRect(p2, waterY - 82, 8, 86);
+      ctx.fillRect(p2 + 12, waterY - 82, 8, 86);
+      ctx.fillRect(p2, waterY - 60, 20, 6);
+      // Glowing bridge cables
+      ctx.strokeStyle = '#5ceeff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(ox + 260, waterY - 12);
+      ctx.quadraticCurveTo(p1 - 10, waterY - 36, p1 + 10, waterY - 78);
+      ctx.quadraticCurveTo((p1 + p2) / 2, waterY - 22, p2 + 10, waterY - 78);
+      ctx.quadraticCurveTo(p2 + 30, waterY - 36, ox + 600, waterY - 12);
+      ctx.stroke();
+
+      // Galata Tower
+      ctx.fillStyle = '#2b2447';
+      ctx.fillRect(ox + 44, waterY - 88, 28, 92);
+      ctx.fillStyle = '#ffd24c';
+      ctx.fillRect(ox + 40, waterY - 92, 36, 6);
+      ctx.beginPath();
+      ctx.moveTo(ox + 40, waterY - 92);
+      ctx.lineTo(ox + 58, waterY - 118);
+      ctx.lineTo(ox + 76, waterY - 92);
+      ctx.closePath();
+      ctx.fillStyle = '#383059';
+      ctx.fill();
+      ctx.fillStyle = '#ffd24c';
+      ctx.fillRect(ox + 52, waterY - 78, 4, 8);
+      ctx.fillRect(ox + 62, waterY - 78, 4, 8);
+
+      // Dome & Twin Minarets
+      ctx.fillStyle = '#1d1c38';
+      ctx.beginPath();
+      ctx.arc(ox + 160, waterY - 30, 34, Math.PI, 0);
+      ctx.fill();
+      ctx.fillRect(ox + 126, waterY - 30, 68, 34);
+      ctx.fillRect(ox + 110, waterY - 78, 8, 82);
+      ctx.fillRect(ox + 202, waterY - 78, 8, 82);
+      ctx.fillStyle = '#ffd24c';
+      ctx.fillRect(ox + 112, waterY - 84, 4, 6);
+      ctx.fillRect(ox + 204, waterY - 84, 4, 6);
+    }
+
+    // Coastal stone promenade & glowing teal trim
+    ctx.fillStyle = '#2a2e47';
+    ctx.fillRect(0, sidewalkTop, W, curbY - sidewalkTop);
+    ctx.fillStyle = '#5ceeff';
+    ctx.fillRect(0, sidewalkTop, W, 3);
+    ctx.fillStyle = '#ffd24c';
+    ctx.fillRect(0, curbY, W, 2);
+    ctx.fillStyle = '#161b2e';
+    ctx.fillRect(0, curbY + 2, W, H - curbY - 2);
+    const lanternPeriod = 128;
+    const lStart = -((Math.round(scrollX * 0.8) % lanternPeriod) + lanternPeriod) % lanternPeriod;
+    for (let lx = lStart; lx < W; lx += lanternPeriod) {
+      ctx.fillStyle = '#120d22';
+      ctx.fillRect(lx, sidewalkTop - 44, 3, 44);
+      ctx.fillStyle = '#ffd24c';
+      ctx.fillRect(lx - 4, sidewalkTop - 48, 11, 8);
+    }
+    const dashPeriod = 64;
+    const dashStart = -((Math.round(scrollX) % dashPeriod) + dashPeriod) % dashPeriod;
+    ctx.fillStyle = '#5ceeff';
+    for (let dx = dashStart; dx < W; dx += dashPeriod) {
+      ctx.fillRect(dx, roadTop + 50, 28, 5);
+    }
+  }
+
+  // City 2: Miami Beach Sunset (Art Deco Pastel Hotels, Palms, Turquoise Ocean!)
+  function drawMiamiBackground(ctx, scrollX, W, H, sidewalkTop, curbY, roadTop, animTime = 0) {
+    const sky = ctx.createLinearGradient(0, 0, 0, sidewalkTop);
+    sky.addColorStop(0, '#2a1859');
+    sky.addColorStop(0.45, '#ff5f9e');
+    sky.addColorStop(0.78, '#ff9c7a');
+    sky.addColorStop(1, '#ffe08a');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, sidewalkTop);
+
+    // Big retro beach sun
+    ctx.fillStyle = '#fff5bd';
+    ctx.beginPath();
+    ctx.arc(320, 128, 42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff9c7a';
+    ctx.fillRect(272, 134, 96, 4);
+    ctx.fillRect(272, 144, 96, 5);
+    ctx.fillRect(272, 155, 96, 6);
+
+    // Ocean shimmer
+    ctx.fillStyle = '#0e7ea8';
+    ctx.fillRect(0, sidewalkTop - 32, W, 32);
+    for (let i = 0; i < 16; i++) {
+      const wx = ((i * 52 - Math.floor(scrollX * 0.5 + animTime * 22)) % W + W) % W;
+      ctx.fillStyle = '#99fff3';
+      ctx.fillRect(wx, sidewalkTop - 22 + (i % 3) * 8, 22, 2);
+    }
+
+    // Pastel Art Deco Hotels + Palm Trees
+    const SPAN = 540;
+    const startB = Math.floor((scrollX * 0.55) / SPAN) - 1;
+    for (let b = startB; b <= startB + 3; b++) {
+      const ox = Math.round(b * SPAN - scrollX * 0.55);
+      // Hotel 1
+      ctx.fillStyle = '#ffe5f1';
+      ctx.fillRect(ox + 20, sidewalkTop - 102, 86, 102);
+      ctx.fillStyle = '#36e6d8';
+      ctx.fillRect(ox + 20, sidewalkTop - 102, 86, 6);
+      ctx.fillRect(ox + 58, sidewalkTop - 118, 10, 16);
+      // Hotel 2
+      ctx.fillStyle = '#c4fff8';
+      ctx.fillRect(ox + 210, sidewalkTop - 118, 92, 118);
+      ctx.fillStyle = '#ff5ebc';
+      ctx.fillRect(ox + 210, sidewalkTop - 118, 92, 6);
+      for (let wy = sidewalkTop - 96; wy < sidewalkTop - 16; wy += 20) {
+        ctx.fillStyle = '#1b5075';
+        ctx.fillRect(ox + 226, wy, 20, 12);
+        ctx.fillRect(ox + 266, wy, 20, 12);
+      }
+      // Swaying Palm Trees
+      [ox + 145, ox + 365, ox + 455].forEach((tx, idx) => {
+        const sway = Math.sin(animTime * 2.5 + idx) * 4;
+        ctx.fillStyle = '#5c2e38';
+        ctx.fillRect(tx, sidewalkTop - 76, 7, 76);
+        ctx.fillStyle = '#2ad49c';
+        ctx.fillRect(tx - 24 + sway, sidewalkTop - 82, 28, 7);
+        ctx.fillRect(tx + 4 + sway, sidewalkTop - 82, 28, 7);
+        ctx.fillRect(tx - 16 + sway, sidewalkTop - 90, 36, 7);
+      });
+    }
+
+    // Pink-Teal Boardwalk
+    ctx.fillStyle = '#f2d3e4';
+    ctx.fillRect(0, sidewalkTop, W, curbY - sidewalkTop);
+    ctx.fillStyle = '#36e6d8';
+    ctx.fillRect(0, sidewalkTop, W, 3);
+    ctx.fillStyle = '#ff3ea8';
+    ctx.fillRect(0, curbY, W, 3);
+    ctx.fillStyle = '#2d1b4a';
+    ctx.fillRect(0, curbY + 3, W, H - curbY - 3);
+    const dashPeriod = 64;
+    const dashStart = -((Math.round(scrollX) % dashPeriod) + dashPeriod) % dashPeriod;
+    ctx.fillStyle = '#ff99d6';
+    for (let dx = dashStart; dx < W; dx += dashPeriod) {
+      ctx.fillRect(dx, roadTop + 50, 30, 5);
+    }
+  }
+
+  // City 3: Neon Pyramids (Desert Starlight, Golden Moon, Monumental Pyramids!)
+  function drawCairoBackground(ctx, scrollX, W, H, sidewalkTop, curbY, roadTop, animTime = 0) {
+    const sky = ctx.createLinearGradient(0, 0, 0, sidewalkTop);
+    sky.addColorStop(0, '#09061f');
+    sky.addColorStop(0.6, '#261447');
+    sky.addColorStop(1, '#5e2b4d');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, sidewalkTop);
+
+    // Stars & giant golden moon
+    for (let i = 0; i < 42; i++) {
+      const sx = ((i * 73 - Math.floor(scrollX * 0.05)) % W + W) % W;
+      const sy = 10 + ((i * 33) % 85);
+      ctx.fillStyle = i % 3 === 0 ? '#ffd24c' : '#fff';
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+    ctx.fillStyle = 'rgba(255, 210, 76, 0.25)';
+    ctx.beginPath();
+    ctx.arc(480, 66, 42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffe58a';
+    ctx.beginPath();
+    ctx.arc(480, 66, 26, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing monumental pyramids
+    const SPAN = 640;
+    const startB = Math.floor((scrollX * 0.35) / SPAN) - 1;
+    for (let b = startB; b <= startB + 2; b++) {
+      const ox = Math.round(b * SPAN - scrollX * 0.35);
+      const drawPyr = (cx, baseW, h) => {
+        ctx.fillStyle = '#d99838';
+        ctx.beginPath();
+        ctx.moveTo(cx, sidewalkTop - h);
+        ctx.lineTo(cx - baseW / 2, sidewalkTop);
+        ctx.lineTo(cx + baseW / 2, sidewalkTop);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#99601d';
+        ctx.beginPath();
+        ctx.moveTo(cx, sidewalkTop - h);
+        ctx.lineTo(cx + baseW / 2, sidewalkTop);
+        ctx.lineTo(cx + baseW * 0.08, sidewalkTop);
+        ctx.closePath();
+        ctx.fill();
+        // Glowing neon apex capstone
+        ctx.fillStyle = '#ffd24c';
+        ctx.beginPath();
+        ctx.moveTo(cx, sidewalkTop - h);
+        ctx.lineTo(cx - baseW * 0.12, sidewalkTop - h * 0.78);
+        ctx.lineTo(cx + baseW * 0.12, sidewalkTop - h * 0.78);
+        ctx.closePath();
+        ctx.fill();
+      };
+      drawPyr(ox + 150, 210, 128);
+      drawPyr(ox + 340, 160, 96);
+      drawPyr(ox + 520, 240, 146);
+    }
+
+    // Golden sandstone road with cyan temple trim
+    ctx.fillStyle = '#4f3224';
+    ctx.fillRect(0, sidewalkTop, W, curbY - sidewalkTop);
+    ctx.fillStyle = '#ffd24c';
+    ctx.fillRect(0, sidewalkTop, W, 3);
+    ctx.fillStyle = '#5ceeff';
+    ctx.fillRect(0, curbY, W, 2);
+    ctx.fillStyle = '#291a16';
+    ctx.fillRect(0, curbY + 2, W, H - curbY - 2);
+    const dashPeriod = 64;
+    const dashStart = -((Math.round(scrollX) % dashPeriod) + dashPeriod) % dashPeriod;
+    ctx.fillStyle = '#ffd24c';
+    for (let dx = dashStart; dx < W; dx += dashPeriod) {
+      ctx.fillRect(dx, roadTop + 50, 28, 5);
+    }
+    // Floating golden dust sparkles
+    for (let i = 0; i < 10; i++) {
+      const fx = ((i * 68 - Math.floor(scrollX * 0.7 + animTime * 28)) % W + W) % W;
+      const fy = 120 + (i % 4) * 24;
+      ctx.fillStyle = 'rgba(255, 224, 120, 0.55)';
+      ctx.fillRect(fx, fy, 3, 3);
+    }
+  }
+
+  // City 4: Paid / VIP Custom City Studio Background (Player chooses Sky, Arch, Neon, Weather, Road & Name!)
+  function drawCustomCityBackground(ctx, scrollX, W, H, animTime = 0, cfg = null) {
+    const sidewalkTop = 212;
+    const curbY = 236;
+    const roadTop = 244;
+    const c = cfg && typeof cfg === 'object' ? cfg : {};
+    const neon = c.neon || '#ff3ea8';
+    const skyStops = {
+      sunset: ['#180b36', '#611e68', '#eb6b93'],
+      aurora: ['#041326', '#0c4d5e', '#32d49a'],
+      desert: ['#0d061f', '#3d1c45', '#cc773b'],
+      ocean: ['#061333', '#0d477a', '#2cc8e8'],
+      bloodmoon: ['#170412', '#4a0d22', '#b02447'],
+    }[c.sky] || ['#180b36', '#611e68', '#eb6b93'];
+
+    const sky = ctx.createLinearGradient(0, 0, 0, sidewalkTop);
+    sky.addColorStop(0, skyStops[0]);
+    sky.addColorStop(0.55, skyStops[1]);
+    sky.addColorStop(1, skyStops[2]);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, sidewalkTop);
+
+    // Moon / Sun
+    ctx.fillStyle = '#fff5d4';
+    ctx.beginPath();
+    ctx.arc(490, 62, 24, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Custom Architecture Silhouettes + Player's Own City Name on Billboards!
+    const SPAN = 520;
+    const startB = Math.floor((scrollX * 0.45) / SPAN) - 1;
+    const cityName = String(c.name || 'MY CITY').slice(0, 12).toUpperCase();
+    for (let b = startB; b <= startB + 3; b++) {
+      const ox = Math.round(b * SPAN - scrollX * 0.45);
+      if (c.arch === 'pyramids') {
+        [ox + 120, ox + 300, ox + 440].forEach((pxX, i) => {
+          const h = 95 + (i % 2) * 35;
+          ctx.fillStyle = '#241838';
+          ctx.beginPath();
+          ctx.moveTo(pxX, sidewalkTop - h);
+          ctx.lineTo(pxX - 88, sidewalkTop);
+          ctx.lineTo(pxX + 88, sidewalkTop);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = neon;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        });
+      } else if (c.arch === 'palms') {
+        for (let i = 0; i < 4; i++) {
+          const pxX = ox + 50 + i * 125;
+          ctx.fillStyle = '#211536';
+          ctx.fillRect(pxX - 24, sidewalkTop - 88, 56, 88);
+          ctx.fillStyle = neon;
+          ctx.fillRect(pxX - 24, sidewalkTop - 88, 56, 3);
+          const sway = Math.sin(animTime * 2.5 + i) * 4;
+          ctx.fillStyle = '#3b2436';
+          ctx.fillRect(pxX + 46, sidewalkTop - 74, 6, 74);
+          ctx.fillStyle = '#2ad49c';
+          ctx.fillRect(pxX + 24 + sway, sidewalkTop - 80, 50, 7);
+        }
+      } else if (c.arch === 'istanbul') {
+        ctx.fillStyle = '#1b1d3d';
+        ctx.fillRect(ox + 34, sidewalkTop - 104, 28, 104);
+        ctx.beginPath();
+        ctx.arc(ox + 190, sidewalkTop - 38, 34, Math.PI, 0);
+        ctx.fill();
+        ctx.fillRect(ox + 156, sidewalkTop - 38, 68, 38);
+        ctx.fillRect(ox + 320, sidewalkTop - 86, 12, 86);
+        ctx.fillRect(ox + 450, sidewalkTop - 86, 12, 86);
+        ctx.strokeStyle = neon;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(ox + 260, sidewalkTop - 18);
+        ctx.quadraticCurveTo(ox + 390, sidewalkTop - 62, ox + 500, sidewalkTop - 18);
+        ctx.stroke();
+      } else if (c.arch === 'fantasy') {
+        for (let i = 0; i < 4; i++) {
+          const tx = ox + 40 + i * 125;
+          const th = 95 + (i % 2) * 40;
+          ctx.fillStyle = '#23144a';
+          ctx.fillRect(tx, sidewalkTop - th, 44, th);
+          ctx.fillStyle = neon;
+          ctx.beginPath();
+          ctx.moveTo(tx - 6, sidewalkTop - th);
+          ctx.lineTo(tx + 22, sidewalkTop - th - 30);
+          ctx.lineTo(tx + 50, sidewalkTop - th);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else {
+        // Futuristic Neon Towers
+        for (let i = 0; i < 4; i++) {
+          const bx = ox + 20 + i * 126;
+          const bh = 104 + ((i * 33) % 64);
+          ctx.fillStyle = '#15102d';
+          ctx.fillRect(bx, sidewalkTop - bh, 96, bh);
+          ctx.fillStyle = neon;
+          ctx.fillRect(bx, sidewalkTop - bh, 96, 3);
+        }
+      }
+
+      // Giant Personalized City Billboard
+      ctx.fillStyle = '#090414';
+      ctx.fillRect(ox + 180, 56, 170, 32);
+      ctx.strokeStyle = neon;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(ox + 180, 56, 170, 32);
+      ctx.font = 'bold 9px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(cityName, ox + 265, 73);
+    }
+
+    // Weather FX (stars / snow / fireflies / rain)
+    const wMode = c.weather || 'stars';
+    for (let i = 0; i < 28; i++) {
+      if (wMode === 'snow') {
+        const sx = ((i * 47 + Math.sin(animTime + i) * 14) % W + W) % W;
+        const sy = ((i * 31 + animTime * 42) % sidewalkTop);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(sx, sy, 3, 3);
+      } else if (wMode === 'rain') {
+        const rx = ((i * 38 - animTime * 80) % W + W) % W;
+        const ry = ((i * 53 + animTime * 210) % sidewalkTop);
+        ctx.fillStyle = '#8ef6ff';
+        ctx.fillRect(rx, ry, 2, 10);
+      } else if (wMode === 'fireflies') {
+        const fx = ((i * 59 + Math.sin(animTime * 1.8 + i) * 20) % W + W) % W;
+        const fy = 40 + ((i * 29 + Math.cos(animTime * 1.5 + i) * 12) % (sidewalkTop - 48));
+        ctx.fillStyle = i % 2 === 0 ? '#ffd24c' : neon;
+        ctx.fillRect(fx, fy, 3, 3);
+      } else {
+        const sx = ((i * 79 - Math.floor(scrollX * 0.06)) % W + W) % W;
+        const sy = 10 + ((i * 27) % 88);
+        ctx.fillStyle = i % 4 === 0 ? neon : '#ffffff';
+        ctx.fillRect(sx, sy, 2, 2);
+      }
+    }
+
+    // Custom Road Surface
+    if (c.road === 'boardwalk') {
+      ctx.fillStyle = '#5c3c40';
+      ctx.fillRect(0, sidewalkTop, W, curbY - sidewalkTop);
+      ctx.fillStyle = neon;
+      ctx.fillRect(0, sidewalkTop, W, 3);
+      ctx.fillStyle = '#2d1c24';
+      ctx.fillRect(0, curbY, W, H - curbY);
+    } else if (c.road === 'neon_grid') {
+      ctx.fillStyle = '#180c2e';
+      ctx.fillRect(0, sidewalkTop, W, H - sidewalkTop);
+      ctx.fillStyle = neon;
+      ctx.fillRect(0, sidewalkTop, W, 3);
+      const cell = 36;
+      const gx0 = -((Math.round(scrollX) % cell) + cell) % cell;
+      ctx.globalAlpha = 0.45;
+      for (let x = gx0; x < W; x += cell) ctx.fillRect(x, sidewalkTop + 2, 1, H - sidewalkTop);
+      for (let y = sidewalkTop + 22; y < H; y += 22) ctx.fillRect(0, y, W, 1);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = '#2a2244';
+      ctx.fillRect(0, sidewalkTop, W, curbY - sidewalkTop);
+      ctx.fillStyle = neon;
+      ctx.fillRect(0, sidewalkTop, W, 3);
+      ctx.fillStyle = '#120d26';
+      ctx.fillRect(0, curbY, W, H - curbY);
+    }
+    const dashPeriod = 64;
+    const dashStart = -((Math.round(scrollX) % dashPeriod) + dashPeriod) % dashPeriod;
+    ctx.fillStyle = neon;
+    for (let dx = dashStart; dx < W; dx += dashPeriod) {
+      ctx.fillRect(dx, roadTop + 50, 28, 5);
     }
   }
 
@@ -1639,14 +2134,51 @@
     ctx.restore();
   }
 
-  // Draw Bouncing Side-Pouring Balls (golden bonus spheres vs red spiky boss plasma orbs)
-  function drawBouncingBall(ctx, ball, animTime) {
+  // Draw Crystal-Clear Bouncing Balls & Boss Attacks with Unmistakable Action Badges!
+  function drawBouncingBall(ctx, ball, animTime, lang = 'tr') {
     const bx = Math.round(ball.x);
     const by = Math.round(ball.y);
     const r = ball.radius || 9;
+    const isEn = lang === 'en';
+    const drawActionBadge = (label, rim) => {
+      ctx.font = 'bold 6px "Press Start 2P", monospace';
+      const tw = Math.ceil(ctx.measureText(label).width) + 8;
+      const tx = Math.round(bx - tw / 2);
+      const ty = Math.round(by - r - 18);
+      ctx.fillStyle = 'rgba(8, 4, 16, 0.9)';
+      ctx.fillRect(tx, ty, tw, 11);
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(tx, ty, tw, 11);
+      ctx.fillStyle = rim;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx, ty + 6);
+    };
+
     ctx.save();
-    if (ball.kind === 'hazard') {
-      // Crimson-orange spiky plasma orb
+    if (ball.kind === 'hazard_high') {
+      // High-altitude horizontal laser drone: player MUST DUCK!
+      ctx.globalAlpha = 0.25 + Math.sin(animTime * 22) * 0.12;
+      ctx.strokeStyle = '#ff9f1c';
+      ctx.setLineDash([6, 6]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(bx - 16, by);
+      ctx.lineTo(Math.max(0, bx - 120), by);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = '#0c0512';
+      ctx.fillRect(bx - 16, by - 8, 32, 16);
+      ctx.fillStyle = '#ff521c';
+      ctx.fillRect(bx - 14, by - 6, 28, 12);
+      ctx.fillStyle = '#ffd24c';
+      ctx.fillRect(bx - 10, by - 2, 20, 4);
+      drawActionBadge(isEn ? '▼ DUCK!' : '▼ EĞİL!', '#ffd24c');
+    } else if (ball.kind === 'hazard' || ball.kind === 'hazard_low') {
+      // Low red-black spiky bomb orb: player MUST JUMP!
       ctx.globalAlpha = 0.35 + Math.sin(animTime * 16) * 0.15;
       ctx.fillStyle = '#ff2a5f';
       ctx.beginPath();
@@ -1669,32 +2201,35 @@
       ctx.beginPath();
       ctx.arc(bx, by, r - 1, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffd24c';
-      ctx.beginPath();
-      ctx.arc(bx - 2, by - 2, Math.max(2, r - 5), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 8px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('✕', bx, by + 1);
+      drawActionBadge(isEn ? '▲ JUMP!' : '▲ ATLA!', '#ff5577');
     } else {
-      // Shiny bouncing bonus ball (gold / cyan / mint)
-      const rim = ball.color || '#ffd24c';
-      ctx.globalAlpha = 0.28 + Math.sin(animTime * 10 + bx * 0.05) * 0.1;
-      ctx.fillStyle = rim;
+      // Friendly emerald-gold star gift orb: GRAB IT!
+      ctx.globalAlpha = 0.32 + Math.sin(animTime * 10 + bx * 0.05) * 0.1;
+      ctx.fillStyle = '#3ce88b';
       ctx.beginPath();
       ctx.arc(bx, by, r + 5, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
 
-      ctx.fillStyle = '#0c0618';
+      ctx.fillStyle = '#072115';
       ctx.beginPath();
       ctx.arc(bx, by, r + 1, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = rim;
+      ctx.fillStyle = '#3ce88b';
       ctx.beginPath();
       ctx.arc(bx, by, r - 1, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(bx - 3, by - 3, 2.5, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = '#fff7cc';
+      ctx.font = 'bold 9px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('+', bx, by + 1);
+      drawActionBadge(isEn ? 'GET! ★' : 'AL! ★', '#3ce88b');
     }
     ctx.restore();
   }
@@ -1768,16 +2303,16 @@
     ctx.restore();
   }
 
-  // Draw Upright Screen-Space Boss HP Bar (always crisp & centered even during world spins!)
-  function drawBossHpBar(ctx, boss) {
+  // Draw Upright Screen-Space Boss HP Bar + Collected Note Ammo Counter!
+  function drawBossHpBar(ctx, boss, noteAmmo = 0, lang = 'tr') {
     if (!boss || boss.retreating) return;
     const W = 640;
     const H = 360;
     const trims = ['#ff3ea8', '#5ceeff', '#ffd24c'];
     const trim = trims[boss.variant % 3];
-    const bw = 240;
+    const bw = 220;
     const bh = 12;
-    const hx = Math.round((W - bw) / 2);
+    const hx = Math.round((W - bw) / 2 - 42);
     const hy = H - 46;
     const hpPct = Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp)));
     ctx.save();
@@ -1798,19 +2333,47 @@
     ctx.fillRect(hx, hy, bw, bh);
     ctx.fillStyle = hpPct < 0.3 ? '#ff2a5f' : trim;
     ctx.fillRect(hx, hy, Math.round(bw * hpPct), bh);
+
+    // Note Ammo Badge next to HP bar
+    const ax = hx + bw + 8;
+    const aw = 88;
+    ctx.fillStyle = noteAmmo > 0 ? 'rgba(42, 12, 34, 0.94)' : 'rgba(16, 12, 26, 0.9)';
+    ctx.fillRect(ax, hy - 14, aw, bh + 18);
+    ctx.strokeStyle = noteAmmo > 0 ? '#ffd24c' : '#554d66';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(ax, hy - 14, aw, bh + 18);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = noteAmmo > 0 ? '#ffd24c' : '#9c92b0';
+    ctx.fillText(`NOTE x${noteAmmo}`, ax + aw / 2, hy - 9);
+    ctx.fillStyle = noteAmmo > 0 ? '#3ce88b' : '#7b738f';
+    ctx.fillText(lang === 'en' ? '[F] FIRE!' : '[F] AT!', ax + aw / 2, hy + 2);
     ctx.restore();
   }
 
-  // Draw Musical Energy Bolt Flying From Player Into Boss
+  // Draw Musical Note Energy Bolt Flying From Player Into Boss
   function drawBossProjectile(ctx, proj) {
     ctx.save();
-    ctx.fillStyle = proj.dmg >= 3 ? '#ffd24c' : '#5ceeff';
-    const s = proj.dmg >= 3 ? 10 : 7;
-    ctx.globalAlpha = 0.45;
-    ctx.fillRect(Math.round(proj.x - s - 5), Math.round(proj.y - s / 2), s + 6, s);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(Math.round(proj.x - s / 2), Math.round(proj.y - s / 2), s, s);
+    if (proj.fromAmmo) {
+      // Sparkling pink-gold thrown musical note!
+      ctx.fillStyle = 'rgba(255, 62, 168, 0.45)';
+      ctx.beginPath();
+      ctx.arc(Math.round(proj.x), Math.round(proj.y), 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd24c';
+      ctx.fillRect(Math.round(proj.x - 5), Math.round(proj.y - 2), 8, 7);
+      ctx.fillRect(Math.round(proj.x + 1), Math.round(proj.y - 10), 3, 12);
+      ctx.fillRect(Math.round(proj.x + 2), Math.round(proj.y - 10), 7, 3);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(Math.round(proj.x - 3), Math.round(proj.y - 1), 3, 3);
+    } else {
+      ctx.fillStyle = proj.dmg >= 3 ? '#ffd24c' : '#5ceeff';
+      const s = proj.dmg >= 3 ? 10 : 7;
+      ctx.globalAlpha = 0.45;
+      ctx.fillRect(Math.round(proj.x - s - 5), Math.round(proj.y - s / 2), s + 6, s);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(Math.round(proj.x - s / 2), Math.round(proj.y - s / 2), s, s);
+    }
     ctx.restore();
   }
 
@@ -1831,6 +2394,7 @@
     drawMusicNoteParticle,
     drawCoin,
     drawStreetBackground,
+    drawCustomCityBackground,
     drawRooftopBackground,
     drawTwistBackdrop,
     drawPowerupAura,

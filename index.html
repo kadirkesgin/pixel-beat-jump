@@ -57,7 +57,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=22">
+  <link rel="stylesheet" href="styles.css?v=23">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6504052384002004" crossorigin="anonymous"></script>
 </head>
 <body>
@@ -167,6 +167,9 @@
               <button type="button" id="btnDailyChallenge" class="px-btn px-btn--gold px-btn--large">
                 📅 GÜNLÜK: TURBO RİTİM
               </button>
+              <button type="button" id="btnCityBuilder" class="px-btn px-btn--cyan px-btn--large">
+                🏙️ KENDİ ŞEHRİN
+              </button>
               <button type="button" id="btnOverlayMultiplayer" class="px-btn px-btn--cyan px-btn--large">
                 👥 ARKADAŞINI DAVET ET
               </button>
@@ -249,6 +252,11 @@
             <p class="revive-note" id="reviveNoteText" hidden></p>
           </div>
         </div>
+
+        <!-- Floating Boss Note-Throw Action Button (Shown ONLY during Boss battle!) -->
+        <button type="button" id="btnBossFire" class="px-btn px-btn--pink boss-fire-btn" hidden>
+          🎵 NOTA AT! (0)
+        </button>
       </div>
 
       <!-- Music Timeline -->
@@ -284,7 +292,7 @@
           ▲ ZIPLA / NOTA ÇAL (SPACE)
         </button>
         <button type="button" id="btnTouchDrop" class="px-btn touch-drop-btn">
-          ▼ HIZLI İN
+          ▼ İN / EĞİL
         </button>
       </div>
 
@@ -359,6 +367,7 @@
           <div class="preview-stage-head">
             <span id="previewHeaderLabel">👁️ CANLI GÖRÜNÜM ÖNİZLEMESİ (ALINCA OYUNDA BÖYLE GÖRÜNÜR!)</span>
             <div class="preview-fx-pills">
+              <button type="button" id="btnShopCityBuilder" class="px-btn px-btn--mini px-btn--cyan">🏙️ KENDİ ŞEHRİN</button>
               <button type="button" id="btnPreviewShield" class="px-btn px-btn--mini" aria-pressed="false">🛡️ Kalkanı Dene</button>
               <button type="button" id="btnPreviewMagnet" class="px-btn px-btn--mini" aria-pressed="false">🧲 Mıknatısı Dene</button>
             </div>
@@ -915,14 +924,86 @@
     </div>
   </div>
 
-  <script src="i18n.js?v=23"></script>
-  <script src="tracks.js?v=12"></script>
-  <script src="store.js?v=21"></script>
+  <!-- CUSTOM CITY BUILDER STUDIO DIALOG -->
+  <dialog id="cityBuilderDialog" class="arcade-dialog arcade-dialog--wide" closedby="any" aria-labelledby="cityBuilderTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="cityBuilderTitle">🏙️ KENDİ ŞEHRİNİ OLUŞTUR</h1>
+        <form method="dialog">
+          <button type="submit" class="px-btn" value="close" aria-label="Kapat">X</button>
+        </form>
+      </div>
+      <canvas id="cityPreviewCanvas" class="city-preview-canvas" width="460" height="156" aria-label="Özel şehir canlı önizlemesi"></canvas>
+      <div class="city-form-grid">
+        <label class="city-name-row">
+          <span id="cityNameLabel">ŞEHİR ADI (Billboard'da görünür):</span>
+          <input id="cityNameInput" type="text" maxlength="12" placeholder="MY CITY">
+        </label>
+        <div class="city-option-group">
+          <span id="citySkyLabel">GÖKYÜZÜ:</span>
+          <div class="city-pill-row">
+            <button type="button" class="px-btn px-btn--mini" data-city-sky="sunset">🌅 Sunset</button>
+            <button type="button" class="px-btn px-btn--mini" data-city-sky="aurora">🌌 Aurora</button>
+            <button type="button" class="px-btn px-btn--mini" data-city-sky="desert">🌙 Desert</button>
+            <button type="button" class="px-btn px-btn--mini" data-city-sky="ocean">🌊 Ocean</button>
+            <button type="button" class="px-btn px-btn--mini" data-city-sky="bloodmoon">🔴 Moon</button>
+          </div>
+        </div>
+        <div class="city-option-group">
+          <span id="cityArchLabel">MİMARİ:</span>
+          <div class="city-pill-row">
+            <button type="button" class="px-btn px-btn--mini" data-city-arch="istanbul">🌉 İstanbul</button>
+            <button type="button" class="px-btn px-btn--mini" data-city-arch="towers">🏙️ Towers</button>
+            <button type="button" class="px-btn px-btn--mini" data-city-arch="palms">🌴 Palms</button>
+            <button type="button" class="px-btn px-btn--mini" data-city-arch="pyramids">🔺 Pyramids</button>
+            <button type="button" class="px-btn px-btn--mini" data-city-arch="fantasy">🏰 Fantasy</button>
+          </div>
+        </div>
+        <div class="city-option-group">
+          <span id="cityNeonLabel">NEON RENGİ:</span>
+          <div class="city-pill-row">
+            <button type="button" class="px-btn px-btn--mini city-swatch" data-city-neon="#ff3ea8" style="border-color:#ff3ea8;color:#ff3ea8">● Pembe</button>
+            <button type="button" class="px-btn px-btn--mini city-swatch" data-city-neon="#5ceeff" style="border-color:#5ceeff;color:#5ceeff">● Cyan</button>
+            <button type="button" class="px-btn px-btn--mini city-swatch" data-city-neon="#ffd24c" style="border-color:#ffd24c;color:#ffd24c">● Altın</button>
+            <button type="button" class="px-btn px-btn--mini city-swatch" data-city-neon="#3ce88b" style="border-color:#3ce88b;color:#3ce88b">● Yeşil</button>
+            <button type="button" class="px-btn px-btn--mini city-swatch" data-city-neon="#c678ff" style="border-color:#c678ff;color:#c678ff">● Mor</button>
+          </div>
+        </div>
+        <div class="city-option-group">
+          <span id="cityWeatherLabel">HAVA DURUMU:</span>
+          <div class="city-pill-row">
+            <button type="button" class="px-btn px-btn--mini" data-city-weather="stars">⭐ Stars</button>
+            <button type="button" class="px-btn px-btn--mini" data-city-weather="snow">❄️ Snow</button>
+            <button type="button" class="px-btn px-btn--mini" data-city-weather="fireflies">✨ Fireflies</button>
+            <button type="button" class="px-btn px-btn--mini" data-city-weather="rain">🌧️ Rain</button>
+          </div>
+        </div>
+        <div class="city-option-group">
+          <span id="cityRoadLabel">ZEMİN:</span>
+          <div class="city-pill-row">
+            <button type="button" class="px-btn px-btn--mini" data-city-road="midnight">Asphalt</button>
+            <button type="button" class="px-btn px-btn--mini" data-city-road="neon_grid">Neon Grid</button>
+            <button type="button" class="px-btn px-btn--mini" data-city-road="boardwalk">Boardwalk</button>
+          </div>
+        </div>
+      </div>
+      <p id="cityBuilderStatus" class="studio-desc"></p>
+      <div class="dialog-actions results-actions">
+        <button type="button" id="btnCityUnlockPts" class="px-btn px-btn--gold">★ 120.000 PUANLA AÇ</button>
+        <button type="button" id="btnCityUnlockVip" class="px-btn px-btn--pink">👑 VIP İLE ANINDA AÇ (₺349,90)</button>
+        <button type="button" id="btnCitySavePlay" class="px-btn px-btn--cyan px-btn--large" hidden>✓ KAYDET VE OYNA!</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="i18n.js?v=24"></script>
+  <script src="tracks.js?v=13"></script>
+  <script src="store.js?v=22"></script>
   <script src="ads.js?v=14"></script>
   <script src="multiplayer.js?v=12"></script>
-  <script src="audio.js?v=24"></script>
-  <script src="sprites.js?v=24"></script>
-  <script src="game.js?v=33"></script>
+  <script src="audio.js?v=25"></script>
+  <script src="sprites.js?v=25"></script>
+  <script src="game.js?v=34"></script>
   <script src="pwa.js?v=12"></script>
 </body>
 </html>

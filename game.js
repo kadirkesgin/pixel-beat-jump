@@ -144,6 +144,18 @@
   const btnOverlayShop = document.getElementById('btnOverlayShop');
   const btnPlay = document.getElementById('btnPlay');
   const btnDailyChallenge = document.getElementById('btnDailyChallenge');
+  const btnCityBuilder = document.getElementById('btnCityBuilder');
+  const btnShopCityBuilder = document.getElementById('btnShopCityBuilder');
+  const btnBossFire = document.getElementById('btnBossFire');
+  const cityBuilderDialog = document.getElementById('cityBuilderDialog');
+  const cityPreviewCanvas = document.getElementById('cityPreviewCanvas');
+  const cityPreviewCtx = cityPreviewCanvas ? cityPreviewCanvas.getContext('2d') : null;
+  if (cityPreviewCtx) cityPreviewCtx.imageSmoothingEnabled = false;
+  const cityNameInput = document.getElementById('cityNameInput');
+  const cityBuilderStatus = document.getElementById('cityBuilderStatus');
+  const btnCityUnlockPts = document.getElementById('btnCityUnlockPts');
+  const btnCityUnlockVip = document.getElementById('btnCityUnlockVip');
+  const btnCitySavePlay = document.getElementById('btnCitySavePlay');
   const missionStrip = document.getElementById('missionStrip');
   const btnPlayIntro = document.getElementById('btnPlayIntro');
   const reviveOverlay = document.getElementById('reviveOverlay');
@@ -281,7 +293,7 @@
     const scaleY = PH / 290;
     pctx.scale(scaleY, scaleY);
     const vW = PW / scaleY;
-    Sprites.drawStreetBackground(pctx, animClock * 85, vW, 290, 0);
+    Sprites.drawStreetBackground(pctx, animClock * 85, vW, 290, 0, animClock, previewState.stage, store.getCustomCity());
 
     // Sample pink musical note platform + spinning coin
     const platX = 520;
@@ -347,6 +359,8 @@
     if (btnMute) btnMute.textContent = audio.muted ? I18n.t('btnMuteOff') : I18n.t('btnMuteOn');
     if (btnOverlayShop) btnOverlayShop.textContent = I18n.t('btnOverlayShop');
     if (btnPlay) btnPlay.textContent = I18n.t('btnPlay');
+    if (btnCityBuilder) btnCityBuilder.textContent = I18n.t('btnOpenCityBuilder');
+    if (btnShopCityBuilder) btnShopCityBuilder.textContent = I18n.t('btnOpenCityBuilder');
     updateDailyChallengeButton();
     renderMissionStrip();
     if (btnOverlayMultiplayer) btnOverlayMultiplayer.textContent = I18n.t('btnOverlayMultiplayer');
@@ -436,6 +450,16 @@
     setTxt('lblOptInteractiveNotes', 'lblOptInteractiveNotes');
     setTxt('lblOptJumpGuide', 'lblOptJumpGuide');
     setTxt('lblOptHaptics', 'lblOptHaptics');
+    setTxt('cityBuilderTitle', 'cityBuilderTitle');
+    setTxt('cityNameLabel', 'cityNameLabel');
+    setTxt('citySkyLabel', 'citySkyLabel');
+    setTxt('cityArchLabel', 'cityArchLabel');
+    setTxt('cityNeonLabel', 'cityNeonLabel');
+    setTxt('cityWeatherLabel', 'cityWeatherLabel');
+    setTxt('cityRoadLabel', 'cityRoadLabel');
+    setTxt('btnCitySavePlay', 'btnCitySavePlay');
+    setTxt('btnCityUnlockPts', 'btnCityUnlockPts');
+    setTxt('btnCityUnlockVip', 'btnCityUnlockVip');
     setTxt('reviveTitle', 'reviveTitle');
     setTxt('btnRevivePoints', 'revivePointsBtn');
     setTxt('btnReviveSkip', 'reviveSkipBtn');
@@ -589,6 +613,12 @@
   let bossProjectiles = [];
   let bossesDefeatedInRun = 0;
   let bossSpawnedSections = new Set();
+  let noteAmmo = 0;
+  let bossFireCooldown = 0;
+  let bossAttackCount = 0;
+  let lastWorldStage = '';
+  let cityDraft = store.getCustomCity ? store.getCustomCity() : { name: 'MY CITY', sky: 'sunset', arch: 'istanbul', neon: '#ff3ea8', weather: 'stars', road: 'midnight' };
+  const WORLD_TOUR_STAGES = ['stage-classic', 'stage-istanbul', 'stage-miami', 'stage-cairo', 'stage-tokyo'];
   let playerTrail = [];
   let slamRings = [];
   let reviveUsedThisRun = false;
@@ -642,7 +672,7 @@
     return (I18n && I18n.getLang() === 'en') ? 'Player' : 'Oyuncu';
   }
 
-  const keys = { left: false, right: false };
+  const keys = { left: false, right: false, down: false };
 
   const player = {
     x: REF_X,
@@ -661,6 +691,7 @@
     swapFlash: 0,
     squash: 0,
     slamming: false,
+    ducking: false,
   };
 
   let platforms = [];
@@ -1879,14 +1910,86 @@
     });
   }
 
-  function firePlayerBoltAtBoss(dmg = 1) {
+  function getActiveWorldStage() {
+    const equipped = store.getEquippedStage();
+    if (equipped && equipped !== 'stage-classic') return equipped;
+    const tIdx = Math.max(0, Tracks.TRACKS.findIndex((t) => t.id === activeTrack.id));
+    return WORLD_TOUR_STAGES[(tIdx + Math.max(1, stageNum) - 1) % WORLD_TOUR_STAGES.length];
+  }
+
+  function syncCityBuilderUI() {
+    const unlocked = store.isCustomCityUnlocked ? store.isCustomCityUnlocked() : false;
+    if (cityNameInput && document.activeElement !== cityNameInput) {
+      cityNameInput.value = cityDraft.name || 'MY CITY';
+    }
+    document.querySelectorAll('[data-city-sky]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.citySky === cityDraft.sky)));
+    document.querySelectorAll('[data-city-arch]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cityArch === cityDraft.arch)));
+    document.querySelectorAll('[data-city-neon]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cityNeon === cityDraft.neon)));
+    document.querySelectorAll('[data-city-weather]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cityWeather === cityDraft.weather)));
+    document.querySelectorAll('[data-city-road]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cityRoad === cityDraft.road)));
+    if (btnCitySavePlay) btnCitySavePlay.hidden = !unlocked;
+    if (btnCityUnlockPts) btnCityUnlockPts.hidden = unlocked;
+    if (btnCityUnlockVip) btnCityUnlockVip.hidden = unlocked;
+    if (cityBuilderStatus) {
+      cityBuilderStatus.textContent = unlocked ? I18n.t('cityUnlockedHint') : I18n.t('cityLockedHint');
+    }
+  }
+
+  function openCityBuilder() {
+    if (state === 'playing') togglePause();
+    cityDraft = store.getCustomCity();
+    syncCityBuilderUI();
+    if (cityBuilderDialog && !cityBuilderDialog.open) cityBuilderDialog.showModal();
+  }
+
+  function renderCityBuilderPreview() {
+    if (!cityBuilderDialog || !cityBuilderDialog.open || !cityPreviewCtx || !Sprites.drawCustomCityBackground) return;
+    const PW = cityPreviewCanvas.width;
+    const PH = cityPreviewCanvas.height;
+    cityPreviewCtx.clearRect(0, 0, PW, PH);
+    cityPreviewCtx.save();
+    const scaleY = PH / 290;
+    cityPreviewCtx.scale(scaleY, scaleY);
+    Sprites.drawCustomCityBackground(cityPreviewCtx, animClock * 85, PW / scaleY, 290, animClock, cityDraft);
+    Sprites.drawMember(cityPreviewCtx, 'NOVA', 140, 212, animClock, false, true, false, false);
+    Sprites.drawMember(cityPreviewCtx, 'LUNA', 210, 212, animClock + 0.2, false, true, false, false);
+    cityPreviewCtx.restore();
+  }
+
+  function firePlayerBoltAtBoss(dmg = 1, fromAmmo = false) {
     if (!activeBoss || activeBoss.retreating || activeBoss.hp <= 0) return;
     bossProjectiles.push({
       x: player.x + 14,
       y: player.y - 18,
       dmg,
+      fromAmmo,
       life: 1.5,
     });
+  }
+
+  function fireCollectedNotesAtBoss() {
+    if (state !== 'playing' || !activeBoss || activeBoss.retreating || activeBoss.hp <= 0) return;
+    if (noteAmmo > 0) {
+      const volley = Math.min(4, noteAmmo);
+      noteAmmo -= volley;
+      for (let i = 0; i < volley; i++) {
+        bossProjectiles.push({
+          x: player.x + 12 + i * 10,
+          y: player.y - 16 - (i % 2) * 14,
+          dmg: 2,
+          fromAmmo: true,
+          life: 1.5,
+        });
+      }
+      score += volley * 80;
+      if (audio.sfxNoteThrow) audio.sfxNoteThrow();
+      triggerHaptic('perfect');
+      spawnParticles(player.x + 14, player.y - 18, 10, '#ffd24c');
+    } else if (bossFireCooldown <= 0) {
+      bossFireCooldown = 0.45;
+      firePlayerBoltAtBoss(1, true);
+      if (audio.sfxNoteThrow) audio.sfxNoteThrow();
+    }
   }
 
   function updateBouncingBalls(dt, sec) {
@@ -1906,16 +2009,40 @@
 
     for (let i = bouncingBalls.length - 1; i >= 0; i--) {
       const b = bouncingBalls[i];
+      if (b.kind === 'hazard_high') {
+        // Horizontal flying laser beam at head height — DUCK with ↓ to dodge!
+        b.x += b.vx * dt;
+        if (Math.abs(b.x - px) < 22) {
+          if (player.ducking) {
+            if (!b.dodged) {
+              b.dodged = true;
+              score += 150 * (feverTimer > 0 ? 3 : 1);
+              if (audio.sfxDuckDodge) audio.sfxDuckDodge();
+              triggerHaptic('perfect');
+              addFloatingText(I18n.t('bossDuckDodge'), px, py - 24, '#3ce88b');
+              spawnParticles(px, py + 8, 8, '#3ce88b');
+            }
+          } else if (Math.abs(b.y - py) < 22) {
+            bouncingBalls.splice(i, 1);
+            takeDamage(I18n.t('bossBeamHit'));
+            if (state !== 'playing') return;
+            continue;
+          }
+        }
+        if (b.x < -60 || b.x > W + 60) bouncingBalls.splice(i, 1);
+        continue;
+      }
+
       b.vy += 880 * dt;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
 
       if (b.y + b.radius >= floorY) {
         b.y = floorY - b.radius;
-        b.vy = -Math.abs(b.vy) * (b.kind === 'hazard' ? 0.84 : 0.78);
+        b.vy = -Math.abs(b.vy) * ((b.kind === 'hazard' || b.kind === 'hazard_low') ? 0.84 : 0.78);
         b.bounces = (b.bounces || 0) + 1;
         if (b.bounces <= 4) {
-          spawnParticles(b.x, floorY - 2, 4, b.kind === 'hazard' ? '#ff2a5f' : (b.color || '#ffd24c'));
+          spawnParticles(b.x, floorY - 2, 4, (b.kind === 'hazard' || b.kind === 'hazard_low') ? '#ff2a5f' : (b.color || '#ffd24c'));
         }
       }
 
@@ -1927,16 +2054,17 @@
           const pts = 150 * fMult * (runBoosters.double ? 2 : 1);
           score += pts;
           gold++;
+          noteAmmo = Math.min(12, noteAmmo + 2);
           addFeverCharge(6);
           if (audio.sfxBallPop) audio.sfxBallPop();
           triggerHaptic('perfect');
-          spawnParticles(b.x, b.y, 12, b.color || '#ffd24c');
+          spawnParticles(b.x, b.y, 12, '#3ce88b');
           trackMission('balls_pop', 1, 'add');
           if (activeBoss && !activeBoss.retreating && activeBoss.hp > 0) {
-            firePlayerBoltAtBoss(3);
+            firePlayerBoltAtBoss(3, true);
             addFloatingText(I18n.t('bossCounter'), b.x, b.y - 18, '#ffd24c');
           } else {
-            addFloatingText(`+${pts}`, b.x, b.y - 16, b.color || '#ffd24c');
+            addFloatingText(`+${pts}`, b.x, b.y - 16, '#3ce88b');
           }
           continue;
         }
@@ -2028,18 +2156,35 @@
     if (activeBoss.chargeTimer > 0) {
       activeBoss.chargeTimer -= dt;
       if (activeBoss.chargeTimer <= 0) {
-        // Fire red spiky plasma orb leftward + drop a golden counter ball from upper-left!
+        bossAttackCount++;
         const speedBoost = Math.min(65, (lap - 1) * 18);
-        bouncingBalls.push({
-          kind: 'hazard',
-          x: activeBoss.x - 28,
-          y: activeBoss.y + 8,
-          vx: -(165 + speedBoost),
-          vy: -135,
-          radius: 10,
-          bounces: 0,
-          dodged: false,
-        });
+        const isSquad = sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop';
+        const fY = sec.mode === 'rooftop' ? SKYBRIDGE_Y : (isSquad ? ROAD_RUN_Y : SIDEWALK_Y);
+        if (bossAttackCount % 2 === 0) {
+          // HIGH horizontal laser beam — player MUST DUCK (↓)!
+          bouncingBalls.push({
+            kind: 'hazard_high',
+            x: activeBoss.x - 28,
+            y: fY - 29,
+            vx: -(190 + speedBoost),
+            vy: 0,
+            radius: 10,
+            bounces: 0,
+            dodged: false,
+          });
+        } else {
+          // LOW spiky bomb orb — player MUST JUMP (▲)!
+          bouncingBalls.push({
+            kind: 'hazard_low',
+            x: activeBoss.x - 28,
+            y: activeBoss.y + 8,
+            vx: -(165 + speedBoost),
+            vy: -135,
+            radius: 10,
+            bounces: 0,
+            dodged: false,
+          });
+        }
         spawnSideBonusBall('left');
       }
     } else {
@@ -2170,6 +2315,13 @@
     bonusBallTimer = 2.2;
     bossesDefeatedInRun = 0;
     bossSpawnedSections = new Set();
+    noteAmmo = 0;
+    bossFireCooldown = 0;
+    bossAttackCount = 0;
+    lastWorldStage = '';
+    keys.down = false;
+    player.ducking = false;
+    if (btnBossFire) btnBossFire.hidden = true;
     reviveUsedThisRun = false;
     reviveTimer = 0;
     reviveWaitingAd = false;
@@ -2486,8 +2638,11 @@
     audio.stop();
     keys.left = false;
     keys.right = false;
+    keys.down = false;
+    player.ducking = false;
     keys2.left = false;
     keys2.right = false;
+    if (btnBossFire) btnBossFire.hidden = true;
     countdownTimer = 0;
     state = 'menu';
     if (pauseOverlay) pauseOverlay.hidden = true;
@@ -2503,6 +2658,9 @@
     if (state === 'playing') {
       keys.left = false;
       keys.right = false;
+      keys.down = false;
+      player.ducking = false;
+      if (btnBossFire) btnBossFire.hidden = true;
       keys2.left = false;
       keys2.right = false;
       state = 'paused';
@@ -2607,6 +2765,9 @@
     reviveTimer = REVIVE_COUNTDOWN_MAX;
     reviveWaitingAd = false;
     if (btnPause) btnPause.disabled = true;
+    keys.down = false;
+    player.ducking = false;
+    if (btnBossFire) btnBossFire.hidden = true;
     if (reviveHookText) reviveHookText.textContent = buildReviveHookText();
     if (btnReviveAd) {
       btnReviveAd.disabled = false;
@@ -3366,8 +3527,15 @@
     }
 
     if (state !== 'playing') {
+      if (btnBossFire) btnBossFire.hidden = true;
       scrollX += dt * 45;
       return;
+    }
+    if (bossFireCooldown > 0) bossFireCooldown = Math.max(0, bossFireCooldown - dt);
+    const bossLive = Boolean(activeBoss && !activeBoss.retreating && activeBoss.hp > 0);
+    if (btnBossFire) {
+      btnBossFire.hidden = !bossLive;
+      if (bossLive) btnBossFire.textContent = I18n.t('bossFireBtn', noteAmmo);
     }
 
     if (feverTimer > 0) {
@@ -3568,6 +3736,27 @@
     for (let i = lasers.length - 1; i >= 0; i--) {
       lasers[i].life -= dt;
       if (lasers[i].life <= 0) lasers.splice(i, 1);
+    }
+
+    const isGroundedNow = (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop')
+      ? player.squadJumpY >= -2
+      : player.grounded;
+    player.ducking = Boolean(keys.down && isGroundedNow && gameMode !== 'autoplay');
+
+    const curCity = getActiveWorldStage();
+    if (curCity !== lastWorldStage && sec.mode !== 'intro' && sec.mode !== 'pan_up' && sec.mode !== 'outro') {
+      const hadPrev = lastWorldStage !== '';
+      lastWorldStage = curCity;
+      if (hadPrev && store.getEquippedStage() === 'stage-classic') {
+        const cNames = I18n.t('cityNames') || {};
+        activePopups.push({
+          text: I18n.t('cityArrived', cNames[curCity] || curCity),
+          style: 'corner',
+          color: '#5ceeff',
+          age: 0,
+          dur: 1.9,
+        });
+      }
     }
 
     const crowdExcited = feverTimer > 0 || sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.lasers;
@@ -3783,6 +3972,7 @@
             const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1) * feverMult;
             const pts = Math.round(((isPerfect ? 210 : 150) + p.tier * 25) * mult);
             score += pts;
+            noteAmmo = Math.min(12, noteAmmo + (isPerfect ? 2 : 1));
             addFeverCharge(isPerfect ? 12 : 8);
             if (isPerfect) {
               triggerHaptic('perfect');
@@ -4186,7 +4376,7 @@
         : 1;
       Sprites.drawRooftopBackground(ctx, scrollX, panProgress, W, H, animClock);
     } else {
-      Sprites.drawStreetBackground(ctx, scrollX, W, H, currentTurbo);
+      Sprites.drawStreetBackground(ctx, scrollX, W, H, currentTurbo, animClock, getActiveWorldStage(), store.getCustomCity());
     }
 
     if (sec.mode !== 'pan_up' && sec.mode !== 'rooftop' && sec.mode !== 'outro' && currentTurbo < 0.5) {
@@ -4292,7 +4482,7 @@
           const mx = 165 + i * 54 + squadShift;
           ctx.fillStyle = 'rgba(0,0,0,0.28)';
           ctx.fillRect(mx - 10, baseY - 2, 20, 4);
-          Sprites.drawMember(ctx, squadOrder[i], mx, baseY + player.squadJumpY, animClock + i * 0.08, player.squadJumpY < -2, false, squadOrder[i] === 'KAI');
+          Sprites.drawMember(ctx, squadOrder[i], mx, baseY + player.squadJumpY, animClock + i * 0.08, player.squadJumpY < -2, false, squadOrder[i] === 'KAI', player.ducking);
         }
       }
     } else if (sec.mode === 'squad_solo') {
@@ -4301,7 +4491,7 @@
       if (!blinkHide) {
         ctx.fillStyle = 'rgba(0,0,0,0.28)';
         ctx.fillRect(jx - 10, baseY - 2, 20, 4);
-        Sprites.drawMember(ctx, player.member, jx, baseY + player.squadJumpY, animClock, player.squadJumpY < -2, false, true);
+        Sprites.drawMember(ctx, player.member, jx, baseY + player.squadJumpY, animClock, player.squadJumpY < -2, false, true, player.ducking);
       }
     } else if (sec.mode !== 'outro') {
       if (!blinkHide) {
@@ -4315,7 +4505,7 @@
         ctx.save();
         ctx.translate(player.x, player.y);
         ctx.scale(1 - player.squash * 0.35, 1 + player.squash * 0.35);
-        Sprites.drawMember(ctx, player.member, 0, 0, animClock, !player.grounded, true, false);
+        Sprites.drawMember(ctx, player.member, 0, 0, animClock, !player.grounded, true, false, player.ducking);
         ctx.restore();
         if (Sprites.drawSlamRing && slamRings.length > 0) {
           for (const sr of slamRings) {
@@ -4378,8 +4568,9 @@
     }
 
     if (Sprites.drawBouncingBall && bouncingBalls.length > 0) {
+      const bLang = I18n ? I18n.getLang() : 'tr';
       for (const b of bouncingBalls) {
-        Sprites.drawBouncingBall(ctx, b, animClock);
+        Sprites.drawBouncingBall(ctx, b, animClock, bLang);
       }
     }
     if (Sprites.drawBossProjectile && bossProjectiles.length > 0) {
@@ -4418,7 +4609,7 @@
 
     Sprites.drawHud(ctx, score, gold, combo, lives, hype, gameMode, W, player.member, isSquadMode, runBoosters);
     if (Sprites.drawBossHpBar && activeBoss) {
-      Sprites.drawBossHpBar(ctx, activeBoss);
+      Sprites.drawBossHpBar(ctx, activeBoss, noteAmmo, I18n ? I18n.getLang() : 'tr');
     }
 
     // Live Multiplayer Leaderboard Overlay
@@ -4435,7 +4626,9 @@
 
     if (state === 'playing' && gameMode !== 'autoplay') {
       const isEnHint = I18n && I18n.getLang() === 'en';
-      if (runElapsed < 3.5 && (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt')) {
+      if (activeBoss && !activeBoss.retreating && activeBoss.hp > 0) {
+        drawBottomBanner(I18n.t('bossBattleHint'));
+      } else if (runElapsed < 3.5 && (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt')) {
         drawBottomBanner(isEnHint
           ? '← → MOVE · SPACE / TAP: JUMP (x2) · HIT NOTES FOR POINTS!'
           : '← → HAREKET · SPACE / TIKLA: ZIPLA (x2) · NOTALARA BAS VE PUAN TOPLA!');
@@ -4547,6 +4740,7 @@
       update(dt);
       render();
       renderCosmeticPreview();
+      renderCityBuilderPreview();
     } catch (err) {
       console.error('[PBJ loop error]', err);
     }
@@ -4588,6 +4782,34 @@
   btnOverlayShop.addEventListener('click', () => openShop('tracks'));
   btnPlay.addEventListener('click', () => { mpMode = 'solo'; startGame(getDefaultPlayBeat()); });
   btnDailyChallenge?.addEventListener('click', () => startDailyChallenge());
+  btnCityBuilder?.addEventListener('click', () => openCityBuilder());
+  btnShopCityBuilder?.addEventListener('click', () => { if (shopDialog.open) shopDialog.close(); openCityBuilder(); });
+  btnBossFire?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fireCollectedNotesAtBoss(); });
+  cityNameInput?.addEventListener('input', () => { cityDraft.name = cityNameInput.value; });
+  document.querySelectorAll('[data-city-sky]').forEach((b) => b.addEventListener('click', () => { cityDraft.sky = b.dataset.citySky; syncCityBuilderUI(); }));
+  document.querySelectorAll('[data-city-arch]').forEach((b) => b.addEventListener('click', () => { cityDraft.arch = b.dataset.cityArch; syncCityBuilderUI(); }));
+  document.querySelectorAll('[data-city-neon]').forEach((b) => b.addEventListener('click', () => { cityDraft.neon = b.dataset.cityNeon; syncCityBuilderUI(); }));
+  document.querySelectorAll('[data-city-weather]').forEach((b) => b.addEventListener('click', () => { cityDraft.weather = b.dataset.cityWeather; syncCityBuilderUI(); }));
+  document.querySelectorAll('[data-city-road]').forEach((b) => b.addEventListener('click', () => { cityDraft.road = b.dataset.cityRoad; syncCityBuilderUI(); }));
+  btnCitySavePlay?.addEventListener('click', () => {
+    const saved = store.saveCustomCity(cityDraft);
+    previewState.stage = 'stage-custom';
+    renderWalletUI();
+    showPaymentBanner(I18n.t('citySavedToast', saved.name));
+    if (cityBuilderDialog && cityBuilderDialog.open) cityBuilderDialog.close();
+  });
+  btnCityUnlockPts?.addEventListener('click', () => {
+    store.saveCustomCity(cityDraft);
+    const res = store.buyCosmeticWithPoints('stage-custom');
+    syncCityBuilderUI();
+    renderWalletUI();
+    showPaymentBanner(res.ok ? I18n.t('citySavedToast', cityDraft.name) : res.reason);
+  });
+  btnCityUnlockVip?.addEventListener('click', () => {
+    store.saveCustomCity(cityDraft);
+    const vipItem = Tracks.getItemById('vip-pass');
+    if (vipItem) void openCheckout(vipItem);
+  });
   btnReviveSkip?.addEventListener('click', () => skipReviveToResults());
   btnRevivePoints?.addEventListener('click', () => {
     if (state !== 'revive' || !store.spendPoints) return;
@@ -5339,7 +5561,11 @@
       if (!e.repeat) triggerJumpPress();
     } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
       e.preventDefault();
+      keys.down = true;
       if (!e.repeat) triggerFastDrop();
+    } else if (e.code === 'KeyF' || e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      e.preventDefault();
+      fireCollectedNotesAtBoss();
     } else if (e.code === 'KeyP') {
       e.preventDefault();
       if (state === 'playing' || state === 'paused') togglePause();
@@ -5364,12 +5590,14 @@
     }
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') triggerJumpRelease();
   });
 
   window.addEventListener('blur', () => {
     keys.left = false;
     keys.right = false;
+    keys.down = false;
     keys2.left = false;
     keys2.right = false;
   });
@@ -5421,8 +5649,13 @@
 
   btnTouchDrop.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    keys.down = true;
     triggerFastDrop();
   });
+  const stopDrop = () => { keys.down = false; };
+  btnTouchDrop.addEventListener('pointerup', stopDrop);
+  btnTouchDrop.addEventListener('pointerleave', stopDrop);
+  btnTouchDrop.addEventListener('pointercancel', stopDrop);
 
   // Boot Sequence: Cloud Account Sync + Anti-Cheat Payment Return + ?room= Invite Link!
   store.syncFromCloud().then((syncResult) => {
