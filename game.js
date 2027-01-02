@@ -2236,6 +2236,7 @@
   }
 
   function continueToNextStage() {
+    if (state !== 'stage_clear') return;
     hideStageClearOverlay();
     stageStartScore = Math.floor(score);
     stageStartGold = gold;
@@ -2255,7 +2256,7 @@
     transitionGraceTimer = Math.max(transitionGraceTimer, 1.6);
 
     if (wasEndOfLap) {
-      advanceToNextLap();
+      advanceToNextLap({ withCountdown: true });
     } else {
       songTime = arenaFrozenSongTime + 0.05;
       currentBeat = (songTime - BEAT_OFFSET) / BEAT_SEC;
@@ -2265,6 +2266,8 @@
       countdownStepDur = 0.32;
       countdownLastDigit = 4;
       state = 'countdown';
+      btnPause.disabled = true;
+      btnPause.textContent = I18n.t('btnPause');
       lastFrameMs = performance.now();
     }
     renderWalletUI();
@@ -2798,7 +2801,7 @@
     }
   }
 
-  function advanceToNextLap() {
+  function advanceToNextLap({ withCountdown = false } = {}) {
     lap++;
     runBoosters.lap = lap;
     const lapBonus = 1000 * (lap - 1) * (runBoosters.double ? 2 : 1);
@@ -2833,7 +2836,7 @@
     worldScale = 1;
     worldFocusX = W / 2;
     worldFocusY = H / 2;
-    transitionGraceTimer = 0;
+    transitionGraceTimer = withCountdown ? 1.6 : 0;
     activeTwistKind = 'none';
     runBoosters.twistLabel = '';
     lasers = [];
@@ -2846,7 +2849,7 @@
     bossArenaEndOfLap = false;
     lapEndBossFought = false;
     if (audio.setLooping) audio.setLooping(false);
-    invulnTimer = Math.max(invulnTimer, 0.9);
+    invulnTimer = Math.max(invulnTimer, withCountdown ? 2.2 : 0.9);
     player.y = SIDEWALK_Y;
     player.vy = 0;
     player.grounded = true;
@@ -2870,8 +2873,23 @@
 
     audio.stop();
     audio.setPlaybackRate(nextDiff.tempoRate);
-    audio.start(loopSec);
-    lastFrameMs = performance.now();
+    if (withCountdown) {
+      pendingStartSec = loopSec;
+      countdownTimer = 0.95;
+      countdownStepDur = 0.32;
+      countdownLastDigit = 4;
+      state = 'countdown';
+      btnPause.disabled = true;
+      btnPause.textContent = I18n.t('btnPause');
+      lastFrameMs = performance.now();
+    } else {
+      state = 'playing';
+      btnPause.disabled = false;
+      btnPause.textContent = I18n.t('btnPause');
+      audio.setManualMode(gameMode !== 'autoplay');
+      audio.start(loopSec);
+      lastFrameMs = performance.now();
+    }
     audio.sfxUnlock();
     activePopups.push({ text: `TUR ${lap} · ${nextDiff.tempoRate.toFixed(2)}x`, style: 'corner', color: '#ffd24c', age: 0, dur: 1.5 });
     activePopups.push({ text: `+${formatNum(lapBonus)} TUR BONUSU`, style: 'corner', color: '#3ce88b', age: 0, dur: 1.5 });
