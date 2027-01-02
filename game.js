@@ -156,6 +156,14 @@
   const btnCityUnlockPts = document.getElementById('btnCityUnlockPts');
   const btnCityUnlockVip = document.getElementById('btnCityUnlockVip');
   const btnCitySavePlay = document.getElementById('btnCitySavePlay');
+  const btnCityShare = document.getElementById('btnCityShare');
+  const charSelectBar = document.getElementById('charSelectBar');
+  const heroPowerDesc = document.getElementById('heroPowerDesc');
+  const bossLootBox = document.getElementById('bossLootBox');
+  const bossLootSub = document.getElementById('bossLootSub');
+  const btnBossLootAd = document.getElementById('btnBossLootAd');
+  const lbLeagueCard = document.getElementById('lbLeagueCard');
+  const lbTrophyShelf = document.getElementById('lbTrophyShelf');
   const stageClearOverlay = document.getElementById('stageClearOverlay');
   const stageClearTitle = document.getElementById('stageClearTitle');
   const stageClearSub = document.getElementById('stageClearSub');
@@ -473,8 +481,12 @@
     setTxt('cityWeatherLabel', 'cityWeatherLabel');
     setTxt('cityRoadLabel', 'cityRoadLabel');
     setTxt('btnCitySavePlay', 'btnCitySavePlay');
+    setTxt('btnCityShare', 'btnCityShare');
     setTxt('btnCityUnlockPts', 'btnCityUnlockPts');
     setTxt('btnCityUnlockVip', 'btnCityUnlockVip');
+    setTxt('bossLootTitle', 'bossLootTitle');
+    setTxt('btnBossLootAd', 'bossLootAdBtn');
+    syncHeroSelectUI();
     setTxt('scLblScore', 'scStatScore');
     setTxt('scLblGold', 'scStatGold');
     setTxt('scLblCombo', 'scStatCombo');
@@ -660,6 +672,13 @@
   let bossFireCooldown = 0;
   let bossAttackCount = 0;
   let lastWorldStage = '';
+  let sharedCityConfig = null;
+  let myCoopBossDmg = 0;
+  const peerBossDmgBaseline = new Map();
+  let coopToastCooldown = 0;
+  let bossLootCards = [];
+  let bossLootPicks = 0;
+  let bossLootAdUsed = false;
   let cityDraft = store.getCustomCity ? store.getCustomCity() : { name: 'MY CITY', sky: 'sunset', arch: 'istanbul', neon: '#ff3ea8', weather: 'stars', road: 'midnight' };
   const WORLD_TOUR_STAGES = ['stage-classic', 'stage-istanbul', 'stage-miami', 'stage-cairo', 'stage-tokyo'];
   let playerTrail = [];
@@ -973,6 +992,143 @@
     renderWalletUI();
   }
 
+  function getMaxJumps(member) {
+    return member === 'KAI' ? 3 : 2;
+  }
+
+  function syncHeroSelectUI() {
+    if (!charSelectBar) return;
+    const selected = store.getSelectedCharacter ? store.getSelectedCharacter() : 'NOVA';
+    const tags = (I18n && I18n.t('heroPowerShort')) || {};
+    const descs = (I18n && I18n.t('heroPowerDesc')) || {};
+    charSelectBar.querySelectorAll('.hero-chip').forEach((btn) => {
+      const hero = btn.dataset.hero;
+      btn.setAttribute('aria-pressed', String(hero === selected));
+      const tagEl = btn.querySelector('.hero-chip-tag');
+      if (tagEl && tags[hero]) tagEl.textContent = tags[hero];
+    });
+    if (heroPowerDesc && descs[selected]) heroPowerDesc.textContent = descs[selected];
+  }
+
+  function awardTrophy(id) {
+    if (!store.unlockTrophy || !store.unlockTrophy(id)) return false;
+    const tNames = (I18n && I18n.t('trophyNames')) || {};
+    const label = tNames[id] || id;
+    if (audio.sfxUnlock) audio.sfxUnlock();
+    triggerHaptic('quest');
+    activePopups.push({
+      text: I18n.t('trophyUnlocked', label),
+      style: 'corner',
+      color: '#ffd24c',
+      age: 0,
+      dur: 2.3,
+    });
+    return true;
+  }
+
+  function generateBossLootCards() {
+    const pool = [
+      { kind: 'points', amount: 1200 },
+      { kind: 'points', amount: 2000 },
+      { kind: 'shield', amount: 1 },
+      { kind: 'magnet', amount: 1 },
+      { kind: 'double', amount: 1 },
+      { kind: 'power', amount: 1 },
+    ];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, 3);
+  }
+
+  function grantBossLootPrize(prize) {
+    if (!prize) return;
+    if (prize.kind === 'points' && store.grantRewardedPoints) {
+      store.grantRewardedPoints(prize.amount);
+    } else if (prize.kind === 'shield') {
+      runBoosters.shield = Math.min(5, (runBoosters.shield || 0) + prize.amount);
+    } else if (prize.kind === 'magnet') {
+      tempMagnetTimer = Math.max(tempMagnetTimer, 10.0);
+    } else if (prize.kind === 'double') {
+      runBoosters.double = true;
+    } else if (prize.kind === 'power') {
+      bossBonusDamage += prize.amount;
+    }
+    renderWalletUI();
+    refreshStageClearWalletUI();
+  }
+
+  function resetBossLootUI() {
+    bossLootCards = generateBossLootCards();
+    bossLootPicks = 0;
+    bossLootAdUsed = false;
+    if (bossLootSub) bossLootSub.textContent = I18n.t('bossLootSubFree');
+    if (btnBossLootAd) btnBossLootAd.hidden = true;
+    if (bossLootBox) {
+      bossLootBox.querySelectorAll('.loot-card').forEach((btn) => {
+        btn.disabled = false;
+        btn.classList.remove('loot-card--revealed', 'loot-card--dim');
+        const back = btn.querySelector('.loot-card-back');
+        if (back) back.textContent = '';
+      });
+    }
+  }
+
+  function revealBossLootCard(idx) {
+    if (!bossLootBox || idx < 0 || idx >= bossLootCards.length) return;
+    const btn = bossLootBox.querySelector(`.loot-card[data-loot-idx="${idx}"]`);
+    if (!btn || btn.classList.contains('loot-card--revealed')) return;
+    const prize = bossLootCards[idx];
+    btn.classList.add('loot-card--revealed');
+    btn.disabled = true;
+    const back = btn.querySelector('.loot-card-back');
+    if (back) back.textContent = I18n.t('bossLootPrize', prize);
+    grantBossLootPrize(prize);
+    bossLootPicks++;
+    if (audio.sfxUnlock) audio.sfxUnlock();
+    triggerHaptic('quest');
+    if (bossLootPicks === 1) {
+      if (bossLootSub) bossLootSub.textContent = I18n.t('bossLootSubAd');
+      if (btnBossLootAd) btnBossLootAd.hidden = false;
+    } else {
+      bossLootAdUsed = true;
+      if (bossLootSub) bossLootSub.textContent = I18n.t('bossLootDone');
+      if (btnBossLootAd) btnBossLootAd.hidden = true;
+      bossLootBox.querySelectorAll('.loot-card').forEach((c) => {
+        if (!c.classList.contains('loot-card--revealed')) {
+          c.disabled = true;
+          c.classList.add('loot-card--dim');
+        }
+      });
+    }
+  }
+
+  function openSecondBossLootCard(targetIdx = -1) {
+    if (bossLootPicks !== 1 || bossLootAdUsed || !bossLootBox) return;
+    const pickIdx = targetIdx >= 0
+      ? targetIdx
+      : Array.from(bossLootBox.querySelectorAll('.loot-card'))
+        .findIndex((c) => !c.classList.contains('loot-card--revealed'));
+    if (pickIdx < 0) return;
+    const reveal = () => {
+      revealBossLootCard(pickIdx);
+    };
+    if (btnBossLootAd) btnBossLootAd.disabled = true;
+    ads.showRewardedAd({
+      placement: 'boss-bonus-card',
+      allowAdFreeBonus: true,
+      onReward: () => {
+        if (btnBossLootAd) btnBossLootAd.disabled = false;
+        reveal();
+      },
+      onUnavailable: () => {
+        if (btnBossLootAd) btnBossLootAd.disabled = false;
+        if (bossLootSub) bossLootSub.textContent = I18n.t('bossLootAdUnavailable');
+      },
+    });
+  }
+
   function activateFeverMode() {
     feverCharge = 100;
     feverTimer = FEVER_DURATION;
@@ -993,16 +1149,30 @@
     spawnParticles(player.x, player.y - 18, 20, '#ff3ea8');
     trackEvent('fever_trigger', isDailyChallengeRun ? 'daily' : activeTrack.id);
     trackMission('fever_trigger', 1, 'add');
+    if (gameMode !== 'autoplay' && store.incrementFeverCount) {
+      const fRes = store.incrementFeverCount();
+      if (fRes && fRes.unlockedMaster) {
+        const tNames = (I18n && I18n.t('trophyNames')) || {};
+        activePopups.push({
+          text: I18n.t('trophyUnlocked', tNames.fever_master || 'FEVER Master'),
+          style: 'corner',
+          color: '#ffd24c',
+          age: 0,
+          dur: 2.3,
+        });
+      }
+    }
   }
 
   function addFeverCharge(amount) {
     if (gameMode === 'autoplay') return;
     const modMult = (isDailyChallengeRun && activeDailyConfig && activeDailyConfig.mod === 'fast_fever') ? 1.55 : 1;
+    const heroMult = player.member === 'ZARA' ? 1.25 : 1;
     if (feverTimer > 0) {
-      feverTimer = Math.min(FEVER_DURATION, feverTimer + amount * 0.015 * modMult);
+      feverTimer = Math.min(FEVER_DURATION, feverTimer + amount * 0.015 * modMult * heroMult);
       return;
     }
-    feverCharge = Math.min(100, feverCharge + amount * modMult);
+    feverCharge = Math.min(100, feverCharge + amount * modMult * heroMult);
     if (feverCharge >= 100) activateFeverMode();
   }
 
@@ -1988,11 +2158,31 @@
     player.vy = 0;
     player.grounded = true;
     player.onPlatform = false;
-    player.jumpsLeft = 2;
+    player.jumpsLeft = getMaxJumps(player.member);
     player.squadJumpY = 0;
     player.squadJumpVy = 0;
     player.ducking = false;
     player.slamming = false;
+
+    myCoopBossDmg = 0;
+    peerBossDmgBaseline.clear();
+    if (mpMode === 'online' && mp.getCoopPeerDamages) {
+      for (const peer of mp.getCoopPeerDamages()) {
+        peerBossDmgBaseline.set(peer.id, peer.bossDmg || 0);
+      }
+    }
+    let coopCount = 1;
+    if (mpMode === 'local2p' && player2.alive) {
+      coopCount = 2;
+      player2.x = 160;
+      player2.y = SIDEWALK_Y;
+      player2.vy = 0;
+      player2.grounded = true;
+      player2.onPlatform = false;
+      player2.jumpsLeft = getMaxJumps(player2.member);
+    } else if (mpMode === 'online' && mp.isConnected()) {
+      coopCount = Math.max(1, mp.players.size);
+    }
 
     const defs = [
       { name: 'DJ MECHA-BEAT', variant: 0 },
@@ -2000,10 +2190,12 @@
       { name: 'KING BASS-BOT', variant: 2 },
     ];
     const def = defs[(bossesDefeatedInRun + cityLevelIndex) % defs.length];
-    const maxHp = 40 + Math.min(48, cityLevelIndex * 12);
+    const baseHp = 40 + Math.min(48, cityLevelIndex * 12);
+    const maxHp = Math.round(baseHp * (1 + (coopCount - 1) * 0.55));
     activeBoss = {
       name: def.name,
       variant: def.variant,
+      coopCount,
       sectionId: 'ARENA',
       x: W + 85,
       targetX: 548,
@@ -2056,6 +2248,9 @@
 
     if (gameMode === 'rhythm') hype = Math.min(100, hype + 20);
     else if (gameMode === 'arcade') lives = Math.min(3, lives + 1);
+    if (gameMode !== 'autoplay' && player.member === 'NOVA') {
+      runBoosters.shield = Math.max(runBoosters.shield || 0, 1);
+    }
     invulnTimer = Math.max(invulnTimer, 2.2);
     transitionGraceTimer = Math.max(transitionGraceTimer, 1.6);
 
@@ -2077,6 +2272,7 @@
 
   function onBossDefeated() {
     const beatenName = activeBoss ? activeBoss.name : 'BOSS';
+    const beatenVariant = activeBoss ? activeBoss.variant : 0;
     const rewardPts = 2500 * (runBoosters.double ? 2 : 1);
     score += rewardPts;
     bossesDefeatedInRun++;
@@ -2088,6 +2284,12 @@
       spawnParticles(activeBoss.x, activeBoss.y, 28, '#ff3ea8');
     }
     trackMission('boss_defeat', 1, 'add');
+    if (gameMode !== 'autoplay') {
+      if (beatenVariant === 0) awardTrophy('boss_mecha');
+      else if (beatenVariant === 1) awardTrophy('boss_octo');
+      else if (beatenVariant === 2) awardTrophy('boss_king');
+      if (store.addWeeklyLeaguePoints) store.addWeeklyLeaguePoints(1500);
+    }
 
     const stScore = Math.max(0, Math.floor(score - stageStartScore));
     const stGold = Math.max(0, gold - stageStartGold);
@@ -2114,10 +2316,16 @@
     cityLevelIndex++;
     const nextCityId = getActiveWorldStage();
     lastWorldStage = nextCityId;
+    if (gameMode !== 'autoplay') {
+      if (nextCityId === 'stage-istanbul') awardTrophy('city_istanbul');
+      else if (nextCityId === 'stage-miami') awardTrophy('city_miami');
+      else if (nextCityId === 'stage-cairo') awardTrophy('city_cairo');
+    }
     const cNames = I18n.t('cityNames') || {};
     const nextName = cNames[nextCityId] || nextCityId;
 
     if (stageClearOverlay) {
+      resetBossLootUI();
       if (stageClearTitle) stageClearTitle.textContent = I18n.t('stageClearTitle', cityLevelIndex);
       if (stageClearSub) stageClearSub.textContent = I18n.t('stageClearSub', beatenName, formatNum(walletBonus));
       if (scStageScore) scStageScore.textContent = formatNum(stScore);
@@ -2157,7 +2365,7 @@
       player.vy = 0;
       player.grounded = true;
       player.onPlatform = false;
-      player.jumpsLeft = 2;
+      player.jumpsLeft = getMaxJumps(player.member);
       if (player.slamming) {
         player.slamming = false;
         slamRings.push({ x: player.x, y: SIDEWALK_Y, age: 0, dur: 0.36 });
@@ -2189,6 +2397,89 @@
     }
 
     updateArenaPlayerPhysics(dt);
+
+    // Local 2P Co-Op Boss Arena controls & physics
+    if (mpMode === 'local2p' && player2.alive) {
+      const dir2 = (keys2.right ? 1 : 0) - (keys2.left ? 1 : 0);
+      if (dir2 !== 0) {
+        player2.x = Math.max(MIN_PLAYER_X, Math.min(370, player2.x + dir2 * MOVE_SPEED * dt));
+      }
+      if (player2.grounded) player2.coyote = COYOTE_MAX;
+      else player2.coyote = Math.max(0, player2.coyote - dt);
+      player2.jumpBuffer = Math.max(0, player2.jumpBuffer - dt);
+      if (player2.jumpBuffer > 0) {
+        if (player2.coyote > 0) {
+          player2.vy = JUMP_VEL; player2.grounded = false; player2.coyote = 0; player2.jumpBuffer = 0; player2.jumpsLeft = getMaxJumps(player2.member) - 1;
+          audio.sfxJump(false);
+        } else if (player2.jumpsLeft > 0) {
+          player2.vy = DOUBLE_JUMP_VEL; player2.grounded = false; player2.jumpBuffer = 0; player2.jumpsLeft = Math.max(0, player2.jumpsLeft - 1);
+          audio.sfxJump(true);
+        }
+      }
+      player2.vy += GRAVITY * dt;
+      player2.y += player2.vy * dt;
+      if (player2.y >= SIDEWALK_Y) {
+        player2.y = SIDEWALK_Y; player2.vy = 0; player2.grounded = true; player2.jumpsLeft = getMaxJumps(player2.member);
+      } else {
+        player2.grounded = false;
+      }
+      for (let i = bouncingBalls.length - 1; i >= 0; i--) {
+        const bb = bouncingBalls[i];
+        if (bb.kind === 'bonus' && Math.hypot(bb.x - player2.x, bb.y - (player2.y - 16)) < 28) {
+          bouncingBalls.splice(i, 1);
+          player2.score += 150;
+          player2.gold++;
+          if (audio.sfxBallPop) audio.sfxBallPop();
+          if (activeBoss && !activeBoss.retreating && activeBoss.hp > 0) {
+            bossProjectiles.push({ x: player2.x + 14, y: player2.y - 18, dmg: 3, fromAmmo: true, isTeammate: true, color: '#5ceeff', life: 1.5 });
+            addFloatingText(I18n.t('bossCounter'), bb.x, bb.y - 18, '#5ceeff');
+          }
+        }
+      }
+    }
+
+    // Online Co-Op Boss sync: send own damage & apply teammate deltas without double-counting
+    coopToastCooldown = Math.max(0, coopToastCooldown - dt);
+    if (mpMode === 'online' && mp.isConnected()) {
+      mp.sendLocalState({
+        x: Math.round(player.x),
+        y: Math.round(player.y),
+        grounded: player.grounded,
+        member: player.member,
+        skin: store.getEquippedSkin(),
+        score: Math.floor(score),
+        gold,
+        lap,
+        hype: Math.round(hype),
+        bossDmg: myCoopBossDmg,
+        alive: p1Alive,
+        name: getDisplayName(),
+      });
+      if (mp.getCoopPeerDamages && activeBoss && activeBoss.hp > 0) {
+        for (const peer of mp.getCoopPeerDamages()) {
+          const base = peerBossDmgBaseline.get(peer.id) || 0;
+          if (peer.bossDmg < base) {
+            peerBossDmgBaseline.set(peer.id, peer.bossDmg);
+          } else if (peer.bossDmg > base) {
+            const delta = Math.min(30, peer.bossDmg - base);
+            peerBossDmgBaseline.set(peer.id, peer.bossDmg);
+            bossProjectiles.push({
+              x: 160,
+              y: SIDEWALK_Y - 22,
+              dmg: delta,
+              fromAmmo: true,
+              isTeammate: true,
+              color: '#5ceeff',
+              life: 1.5,
+            });
+            if (coopToastCooldown <= 0) {
+              coopToastCooldown = 2.4;
+              activePopups.push({ text: I18n.t('coopBossToast', peer.name), style: 'corner', color: '#5ceeff', age: 0, dur: 1.6 });
+            }
+          }
+        }
+      }
+    }
 
     // Pour green AL! ★ bonus ammo balls regularly so player always has counter-shots
     arenaAmmoDropTimer -= dt;
@@ -2230,6 +2521,7 @@
   }
 
   function getActiveWorldStage() {
+    if (sharedCityConfig) return 'stage-custom';
     const equipped = store.getEquippedStage();
     if (equipped && equipped !== 'stage-classic') return equipped;
     const tIdx = Math.max(0, Tracks.TRACKS.findIndex((t) => t.id === activeTrack.id));
@@ -2277,10 +2569,11 @@
 
   function firePlayerBoltAtBoss(dmg = 1, fromAmmo = false) {
     if (!activeBoss || activeBoss.retreating || activeBoss.hp <= 0) return;
+    const heroBonus = player.member === 'ZARA' ? 1 : 0;
     bossProjectiles.push({
       x: player.x + 14,
       y: player.y - 18,
-      dmg,
+      dmg: dmg + heroBonus,
       fromAmmo,
       life: 1.5,
     });
@@ -2417,6 +2710,7 @@
         bossProjectiles.splice(i, 1);
         if (activeBoss.hp > 0 && !activeBoss.retreating) {
           activeBoss.hp -= pr.dmg;
+          if (!pr.isTeammate) myCoopBossDmg += pr.dmg;
           activeBoss.hitFlash = 0.2;
           activeBoss.recoilX = 10;
           if (activeBoss.phase === 1 && activeBoss.hp > 0 && activeBoss.hp <= activeBoss.maxHp * 0.5) {
@@ -2557,12 +2851,12 @@
     player.vy = 0;
     player.grounded = true;
     player.onPlatform = false;
-    player.jumpsLeft = 2;
+    player.jumpsLeft = getMaxJumps(player.member);
     player.coyote = 0;
     player.jumpBuffer = 0;
     player.squadJumpY = 0;
     player.squadJumpVy = 0;
-    player.squadJumpsLeft = 2;
+    player.squadJumpsLeft = getMaxJumps(player.member);
 
     if (mpMode === 'local2p') {
       player2.hitPlatforms.clear();
@@ -2571,7 +2865,7 @@
       player2.y = SIDEWALK_Y;
       player2.vy = 0;
       player2.grounded = true;
-      player2.jumpsLeft = 2;
+      player2.jumpsLeft = getMaxJumps(player2.member);
     }
 
     audio.stop();
@@ -2693,21 +2987,20 @@
     player.vy = 0;
     player.grounded = true;
     player.onPlatform = false;
-    player.jumpsLeft = 2;
+    const heroChosen = mpMode === 'online'
+      ? chosenOnlineMember
+      : (mpMode === 'local2p' ? local2pCfg.p1Member : (store.getSelectedCharacter ? store.getSelectedCharacter() : 'NOVA'));
+    player.member = heroChosen;
+    player.jumpsLeft = getMaxJumps(player.member);
     player.coyote = 0;
     player.jumpBuffer = 0;
     player.squadJumpY = 0;
     player.squadJumpVy = 0;
-    player.squadJumpsLeft = 2;
+    player.squadJumpsLeft = getMaxJumps(player.member);
     player.swapFlash = 0;
     player.squash = 0;
     player.slamming = false;
     p1Alive = true;
-
-    const sec = getSectionAt(currentBeat);
-    if (mpMode === 'online') player.member = chosenOnlineMember;
-    else if (mpMode === 'local2p') player.member = local2pCfg.p1Member;
-    else player.member = sec.member === 'SQUAD' ? (sec.lead || 'NOVA') : sec.member;
 
     // Reset Local Player 2 state
     player2.x = REF_X - 48;
@@ -2715,13 +3008,13 @@
     player2.vy = 0;
     player2.grounded = true;
     player2.onPlatform = false;
-    player2.jumpsLeft = 2;
+    player2.member = local2pCfg.p2Member;
+    player2.jumpsLeft = getMaxJumps(player2.member);
     player2.coyote = 0;
     player2.jumpBuffer = 0;
-    player2.member = local2pCfg.p2Member;
     player2.squadJumpY = 0;
     player2.squadJumpVy = 0;
-    player2.squadJumpsLeft = 2;
+    player2.squadJumpsLeft = getMaxJumps(player2.member);
     player2.invulnTimer = 0;
     player2.score = 0;
     player2.gold = 0;
@@ -2849,6 +3142,7 @@
   }
 
   function startDailyChallenge() {
+    if (window.__pbForceUpdateActive) return;
     const cfg = getDailyChallengeConfig();
     mpMode = 'solo';
     isDailyChallengeRun = true;
@@ -2863,6 +3157,7 @@
   }
 
   function startGame(startBeat = getDefaultPlayBeat(), countdownSec = 1.15) {
+    if (window.__pbForceUpdateActive) return;
     if (!startingDailyNow) {
       if (isDailyChallengeRun) {
         isDailyChallengeRun = false;
@@ -2900,6 +3195,15 @@
         runBoosters.double = true;
         selectedBoosters.double = false;
       }
+      if (player.member === 'NOVA') {
+        runBoosters.shield = Math.min(5, (runBoosters.shield || 0) + 1);
+      }
+    }
+    const startCity = getActiveWorldStage();
+    if (gameMode !== 'autoplay') {
+      if (startCity === 'stage-istanbul') awardTrophy('city_istanbul');
+      else if (startCity === 'stage-miami') awardTrophy('city_miami');
+      else if (startCity === 'stage-cairo') awardTrophy('city_cairo');
     }
     renderWalletUI();
     startOverlay.hidden = true;
@@ -3234,6 +3538,9 @@
     let rookieInfo = null;
     if (!runUsedAuto && store.recordCompletedRun) {
       rookieInfo = store.recordCompletedRun();
+    }
+    if (!runUsedAuto && store.addWeeklyLeaguePoints && finalScoreInt > 0) {
+      store.addWeeklyLeaguePoints(Math.round(finalScoreInt * 0.1));
     }
     lastResultSummary = {
       score: finalScoreInt,
@@ -3620,11 +3927,64 @@
     }
   }
 
+  function renderLeagueAndTrophies() {
+    if (lbLeagueCard && store.getWeeklyLeagueStatus) {
+      const wl = store.getWeeklyLeagueStatus();
+      const lNames = (I18n && I18n.t('leagueNames')) || {};
+      const tierName = lNames[wl.tier.id] || wl.tier.id.toUpperCase();
+      lbLeagueCard.replaceChildren();
+      const top = document.createElement('div');
+      top.className = 'lb-league-top';
+      const tierEl = document.createElement('span');
+      tierEl.className = 'lb-league-tier';
+      tierEl.textContent = `${wl.tier.icon} ${I18n.t('leagueTitle')}: ${tierName}`;
+      const ptsEl = document.createElement('span');
+      ptsEl.className = 'lb-league-pts';
+      ptsEl.textContent = `${formatNum(wl.points)} ${I18n.t('walletPoints')}`;
+      top.append(tierEl, ptsEl);
+      const track = document.createElement('div');
+      track.className = 'lb-league-track';
+      const fill = document.createElement('div');
+      fill.className = 'lb-league-fill';
+      fill.style.inlineSize = `${wl.progressPct}%`;
+      track.appendChild(fill);
+      const gap = document.createElement('div');
+      gap.className = 'lb-league-gap';
+      gap.textContent = wl.nextTier
+        ? I18n.t('leagueNextGap', wl.neededForNext, lNames[wl.nextTier.id] || wl.nextTier.id)
+        : I18n.t('leagueMaxed');
+      lbLeagueCard.append(top, track, gap);
+    }
+    if (lbTrophyShelf && store.getTrophyDefs && store.getTrophies) {
+      const defs = store.getTrophyDefs();
+      const unlocked = new Set(store.getTrophies());
+      const tNames = (I18n && I18n.t('trophyNames')) || {};
+      lbTrophyShelf.replaceChildren();
+      const head = document.createElement('div');
+      head.className = 'lb-trophy-title';
+      head.textContent = `${I18n.t('trophyShelfTitle')} (${unlocked.size}/${defs.length})`;
+      const grid = document.createElement('div');
+      grid.className = 'lb-trophy-grid';
+      for (const td of defs) {
+        const badge = document.createElement('div');
+        badge.className = 'lb-trophy-badge' + (unlocked.has(td.id) ? ' lb-trophy-badge--unlocked' : '');
+        const ic = document.createElement('span');
+        ic.textContent = td.icon;
+        const lbl = document.createElement('span');
+        lbl.textContent = tNames[td.id] || td.id;
+        badge.append(ic, lbl);
+        grid.appendChild(badge);
+      }
+      lbTrophyShelf.append(head, grid);
+    }
+  }
+
   function openLeaderboard(trackId) {
     if (state === 'playing') togglePause();
     const target = trackId === 'daily' || (typeof trackId === 'string' && trackId.startsWith('daily:'))
       ? 'daily'
       : (Tracks.TRACKS.some((t) => t.id === trackId) ? trackId : 'starlight-hop');
+    renderLeagueAndTrophies();
     if (leaderboardDialog && !leaderboardDialog.open) leaderboardDialog.showModal();
     void loadLeaderboardTrack(target);
   }
@@ -3649,6 +4009,7 @@
   }
 
   function triggerJumpPress() {
+    if (window.__pbForceUpdateActive) return;
     if (state === 'menu') {
       startGame(getDefaultPlayBeat());
       return;
@@ -3705,7 +4066,7 @@
     player.onPlatform = false;
     player.coyote = 0;
     player.jumpBuffer = 0;
-    player.jumpsLeft = isDouble ? 0 : 1;
+    player.jumpsLeft = isDouble ? Math.max(0, player.jumpsLeft - 1) : (getMaxJumps(player.member) - 1);
     player.squash = 0.25;
     audio.sfxJump(isDouble);
     spawnParticles(player.x, player.y, isDouble ? 12 : 7, isDouble ? '#ffffff' : activeTrack.accent);
@@ -3717,7 +4078,7 @@
     const isDouble = !isGround;
     const diff = getDifficultyMetrics(getSectionAt(currentBeat));
     player.squadJumpVy = (isDouble ? -455 : -540) * diff.jumpScale;
-    player.squadJumpsLeft = isDouble ? 0 : 1;
+    player.squadJumpsLeft = isDouble ? Math.max(0, player.squadJumpsLeft - 1) : (getMaxJumps(player.member) - 1);
     audio.sfxJump(isDouble);
     const baseY = getSectionAt(currentBeat).mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y;
     spawnParticles(player.x + 60, baseY + player.squadJumpY, 12, isDouble ? '#ffffff' : activeTrack.accent);
@@ -3914,7 +4275,7 @@
       ? Math.min(activeChart.duration - 0.5, BEAT_OFFSET + outroSec.startBeat * BEAT_SEC + 1.5)
       : (activeChart.duration - 0.5);
     if (songTime >= lapEndSec) {
-      if (!lapEndBossFought && mpMode === 'solo' && gameMode !== 'autoplay') {
+      if (!lapEndBossFought && gameMode !== 'autoplay') {
         enterBossArena(getSectionAt(currentBeat), true);
         return;
       }
@@ -3985,18 +4346,10 @@
           else if (diff.paceKind === 'normal') shakeMag = Math.max(shakeMag, 2.0);
         }
       }
-      if (mpMode === 'solo' && sec.member !== 'SQUAD' && sec.member !== player.member) {
-        player.member = sec.member;
-        player.swapFlash = 1.0;
-        if (prevId !== '') {
-          audio.sfxSwap();
-          spawnParticles(player.x, player.y - 16, 16, '#ffffff');
-        }
-      }
       if (!bossArenaActive && (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop')) {
         player.squadJumpY = 0;
         player.squadJumpVy = 0;
-        player.squadJumpsLeft = 2;
+        player.squadJumpsLeft = getMaxJumps(player.member);
       }
       if (sec.lasers) {
         for (let i = 0; i < 4; i++) {
@@ -4009,7 +4362,7 @@
           });
         }
       }
-      if (sec.id === 'chorus2' && mpMode === 'solo' && gameMode !== 'autoplay') {
+      if (sec.id === 'chorus2' && gameMode !== 'autoplay') {
         enterBossArena(sec, false);
         return;
       }
@@ -4160,6 +4513,7 @@
         gold,
         lap,
         hype: Math.round(hype),
+        bossDmg: myCoopBossDmg,
         alive: p1Alive,
         name: getDisplayName(),
       });
@@ -4277,7 +4631,7 @@
           player.vy = 0;
           player.grounded = true;
           player.onPlatform = true;
-          player.jumpsLeft = 2;
+          player.jumpsLeft = getMaxJumps(player.member);
           player.squash = -0.2;
           if (player.slamming) {
             player.slamming = false;
@@ -4380,10 +4734,11 @@
         player.vy = JUMP_VEL * 1.38;
         player.grounded = false;
         player.onPlatform = false;
-        player.jumpsLeft = 2;
+        player.jumpsLeft = getMaxJumps(player.member);
         if (audio.sfxPowerup) audio.sfxPowerup();
         triggerHaptic('pickup');
         spawnParticles(ex, ep.y - 6, 14, '#5ceeff');
+        if (ep.targetFloor === 3 && gameMode !== 'autoplay') awardTrophy('rooftop_climber');
         addFloatingText(ep.targetFloor === 3 ? I18n.t('floor3Toast') : I18n.t('floor2Toast'), ex, ep.y - 34, '#ffd24c');
       }
     }
@@ -4400,10 +4755,11 @@
             player.vy = 0;
             player.grounded = true;
             player.onPlatform = true;
-            player.jumpsLeft = 2;
+            player.jumpsLeft = getMaxJumps(player.member);
             onAnyDeckFloor = dk.floor;
             if (announcedFloor < dk.floor) {
               announcedFloor = dk.floor;
+              if (dk.floor === 3 && gameMode !== 'autoplay') awardTrophy('rooftop_climber');
               addFloatingText(dk.floor === 3 ? I18n.t('floor3Toast') : I18n.t('floor2Toast'), player.x, dk.y - 30, '#ffd24c');
             }
             break;
@@ -4425,7 +4781,7 @@
       player.vy = 0;
       player.grounded = true;
       player.onPlatform = false;
-      player.jumpsLeft = 2;
+      player.jumpsLeft = getMaxJumps(player.member);
       if (player.slamming) {
         player.slamming = false;
         slamRings.push({ x: player.x, y: SIDEWALK_Y, age: 0, dur: 0.36 });
@@ -4463,8 +4819,9 @@
       }
     }
 
-    const magnetActive = runBoosters.magnet || tempMagnetTimer > 0 || feverTimer > 0;
-    const magnetRange = feverTimer > 0 ? 215 : 175;
+    const isLuna = player.member === 'LUNA';
+    const magnetActive = runBoosters.magnet || tempMagnetTimer > 0 || feverTimer > 0 || isLuna;
+    const magnetRange = feverTimer > 0 ? 215 : ((runBoosters.magnet || tempMagnetTimer > 0) ? 175 : 115);
     for (const c of coins) {
       if (c.collected) continue;
       let cx = REF_X + (c.beat - currentBeat) * pxPerBeat;
@@ -4484,7 +4841,8 @@
         c.collected = true;
         gold++;
         const fMult = feverTimer > 0 ? 3 : 1;
-        score += (runBoosters.double ? 500 : 250) * fMult;
+        const lunaMult = isLuna ? 1.15 : 1;
+        score += Math.round((runBoosters.double ? 500 : 250) * fMult * lunaMult);
         hype = Math.min(100, hype + 4);
         addFeverCharge(4);
         trackMission('gold_total', 1, 'add');
@@ -4680,10 +5038,10 @@
 
     if (player2.jumpBuffer > 0) {
       if (player2.coyote > 0) {
-        player2.vy = JUMP_VEL * diff.jumpScale; player2.grounded = false; player2.onPlatform = false; player2.coyote = 0; player2.jumpBuffer = 0; player2.jumpsLeft = 1;
+        player2.vy = JUMP_VEL * diff.jumpScale; player2.grounded = false; player2.onPlatform = false; player2.coyote = 0; player2.jumpBuffer = 0; player2.jumpsLeft = getMaxJumps(player2.member) - 1;
         audio.sfxJump(false);
       } else if (player2.jumpsLeft > 0) {
-        player2.vy = DOUBLE_JUMP_VEL * diff.jumpScale; player2.grounded = false; player2.onPlatform = false; player2.jumpBuffer = 0; player2.jumpsLeft = 0;
+        player2.vy = DOUBLE_JUMP_VEL * diff.jumpScale; player2.grounded = false; player2.onPlatform = false; player2.jumpBuffer = 0; player2.jumpsLeft = Math.max(0, player2.jumpsLeft - 1);
         audio.sfxJump(true);
       }
     }
@@ -4698,7 +5056,7 @@
       const x1 = REF_X + (p.beat - currentBeat) * pxPerBeat;
       const x2 = x1 + Math.max(28, p.dur * pxPerBeat * diff.platWidthScale);
       if (player2.x + 11 >= x1 && player2.x - 11 <= x2 && player2.vy >= 0 && prevY <= p.y + 18 && player2.y >= p.y - 4) {
-        player2.y = p.y; player2.vy = 0; player2.grounded = true; player2.onPlatform = true; player2.jumpsLeft = 2;
+        player2.y = p.y; player2.vy = 0; player2.grounded = true; player2.onPlatform = true; player2.jumpsLeft = getMaxJumps(player2.member);
         if (!player2.hitPlatforms.has(p.id)) {
           player2.hitPlatforms.add(p.id);
           player2.combo++;
@@ -4722,7 +5080,7 @@
       }
     }
     if (!player2.grounded && player2.y >= SIDEWALK_Y) {
-      player2.y = SIDEWALK_Y; player2.vy = 0; player2.grounded = true; player2.jumpsLeft = 2;
+      player2.y = SIDEWALK_Y; player2.vy = 0; player2.grounded = true; player2.jumpsLeft = getMaxJumps(player2.member);
     }
     for (const c of coins) {
       if (c.collected) continue;
@@ -4776,7 +5134,7 @@
         : 1;
       Sprites.drawRooftopBackground(ctx, scrollX, panProgress, W, H, animClock);
     } else {
-      Sprites.drawStreetBackground(ctx, scrollX, W, H, currentTurbo, animClock, getActiveWorldStage(), store.getCustomCity());
+      Sprites.drawStreetBackground(ctx, scrollX, W, H, currentTurbo, animClock, getActiveWorldStage(), sharedCityConfig || store.getCustomCity());
     }
 
     if (!bossArenaActive && sec.mode !== 'pan_up' && sec.mode !== 'rooftop' && sec.mode !== 'outro' && currentTurbo < 0.5) {
@@ -4867,18 +5225,18 @@
     const squadShift = (player.x - REF_X) * 0.45;
     const isSquadMode = !bossArenaActive && (sec.mode === 'squad' || sec.mode === 'rooftop');
 
-    if (sec.mode !== 'outro') {
+    if (bossArenaActive || sec.mode !== 'outro') {
       // Render Remote Online Friends Live on Canvas!
       if (mpMode === 'online' && mp.isConnected()) {
         for (const rp of mp.getRemotePlayers()) {
-          const rx = Number.isFinite(rp.renderX) ? rp.renderX : rp.x;
-          const ry = Number.isFinite(rp.renderY) ? rp.renderY : rp.y;
+          const rx = bossArenaActive ? 160 : (Number.isFinite(rp.renderX) ? rp.renderX : rp.x);
+          const ry = bossArenaActive ? (Number.isFinite(rp.renderY) ? rp.renderY : SIDEWALK_Y) : (Number.isFinite(rp.renderY) ? rp.renderY : rp.y);
           Sprites.drawCustomMember(ctx, rp.member, rp.skin, rx, ry, animClock + 0.2, !rp.grounded, rp.name, rp.alive ? 0.85 : 0.35);
         }
       }
       // Render Local Player 2 Live on Canvas!
       if (mpMode === 'local2p' && player2.alive) {
-        const p2InSquad = sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop';
+        const p2InSquad = !bossArenaActive && (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop');
         const p2y = p2InSquad
           ? ((sec.mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y) + player2.squadJumpY)
           : player2.y;
@@ -5026,6 +5384,19 @@
     Sprites.drawHud(ctx, score, gold, combo, lives, hype, gameMode, W, player.member, isSquadMode, runBoosters);
     if (Sprites.drawBossHpBar && activeBoss) {
       Sprites.drawBossHpBar(ctx, activeBoss, noteAmmo, I18n ? I18n.getLang() : 'tr');
+      if (activeBoss.coopCount && activeBoss.coopCount > 1) {
+        ctx.save();
+        ctx.font = 'bold 8px "Press Start 2P", monospace';
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#090714';
+        ctx.fillRect(W - 88, 66, 78, 15);
+        ctx.strokeStyle = '#5ceeff';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(W - 88, 66, 78, 15);
+        ctx.fillStyle = '#5ceeff';
+        ctx.fillText(I18n.t('coopBossBadge', activeBoss.coopCount), W - 14, 77);
+        ctx.restore();
+      }
     }
 
     // Live Multiplayer Leaderboard Overlay
@@ -5208,12 +5579,51 @@
   document.querySelectorAll('[data-city-weather]').forEach((b) => b.addEventListener('click', () => { cityDraft.weather = b.dataset.cityWeather; syncCityBuilderUI(); }));
   document.querySelectorAll('[data-city-road]').forEach((b) => b.addEventListener('click', () => { cityDraft.road = b.dataset.cityRoad; syncCityBuilderUI(); }));
   btnCitySavePlay?.addEventListener('click', () => {
+    sharedCityConfig = null;
     const saved = store.saveCustomCity(cityDraft);
     previewState.stage = 'stage-custom';
     renderWalletUI();
     showPaymentBanner(I18n.t('citySavedToast', saved.name));
     if (cityBuilderDialog && cityBuilderDialog.open) cityBuilderDialog.close();
   });
+  btnCityShare?.addEventListener('click', async () => {
+    const clean = store.sanitizeCustomCity ? store.sanitizeCustomCity(cityDraft) : cityDraft;
+    const u = new URL('https://play.biblox.com.tr/');
+    u.searchParams.set('city_name', clean.name || 'MY CITY');
+    u.searchParams.set('city_sky', clean.sky || 'sunset');
+    u.searchParams.set('city_arch', clean.arch || 'istanbul');
+    u.searchParams.set('city_neon', clean.neon || '#ff3ea8');
+    u.searchParams.set('city_weather', clean.weather || 'stars');
+    u.searchParams.set('city_road', clean.road || 'midnight');
+    const shareUrl = u.toString();
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `PIXEL BEAT JUMP — ${clean.name}`, text: clean.name, url: shareUrl });
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      }
+    } catch {}
+    if (cityBuilderStatus) cityBuilderStatus.textContent = I18n.t('cityShareCopied');
+    showPaymentBanner(I18n.t('cityShareCopied'));
+  });
+  charSelectBar?.querySelectorAll('.hero-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const hero = btn.dataset.hero;
+      if (store.setSelectedCharacter) store.setSelectedCharacter(hero);
+      chosenOnlineMember = hero;
+      player.member = hero;
+      if (audio.sfxSwap) audio.sfxSwap();
+      syncHeroSelectUI();
+    });
+  });
+  bossLootBox?.querySelectorAll('.loot-card').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.lootIdx);
+      if (bossLootPicks === 0) revealBossLootCard(idx);
+      else if (bossLootPicks === 1 && !bossLootAdUsed) openSecondBossLootCard(idx);
+    });
+  });
+  btnBossLootAd?.addEventListener('click', () => openSecondBossLootCard(-1));
   btnCityUnlockPts?.addEventListener('click', () => {
     store.saveCustomCity(cityDraft);
     const res = store.buyCosmeticWithPoints('stage-custom');
@@ -5408,6 +5818,14 @@
       if (store.isAdFree()) badges.push('✓ REKLAMSIZ');
       badges.push(`♫ ${store.state.unlocked.length}/${Tracks.TRACKS.length} ŞARKI`);
       badges.push(`✦ ${store.state.unlockedCosmetics.length} KOSTÜM/TEMA`);
+      if (store.getWeeklyLeagueStatus) {
+        const wl = store.getWeeklyLeagueStatus();
+        const lNames = (I18n && I18n.t('leagueNames')) || {};
+        badges.push(`${wl.tier.icon} ${lNames[wl.tier.id] || wl.tier.id}`);
+      }
+      if (store.getTrophies && store.getTrophyDefs) {
+        badges.push(`🏆 ${store.getTrophies().length}/${store.getTrophyDefs().length}`);
+      }
       profileBadges.replaceChildren();
       for (const b of badges) {
         const span = document.createElement('span');
@@ -5796,6 +6214,7 @@
 
   // Global Android / Hardware Back Handler
   window.__pbHandleBack = () => {
+    if (window.__pbForceUpdateActive) return false;
     if (tutorialOverlay && !tutorialOverlay.hidden) {
       closeTutorial(true);
       return true;
@@ -6167,6 +6586,21 @@
       cUrl.searchParams.delete('track');
       const cleanHref = cUrl.pathname + (cUrl.search ? cUrl.search : '') + (cUrl.hash || '');
       window.history.replaceState(null, '', cleanHref);
+    }
+    const rawCityName = cUrl.searchParams.get('city_name');
+    if (rawCityName && window.PBStore && window.PBStore.sanitizeCustomCity) {
+      sharedCityConfig = window.PBStore.sanitizeCustomCity({
+        name: rawCityName,
+        sky: cUrl.searchParams.get('city_sky'),
+        arch: cUrl.searchParams.get('city_arch'),
+        neon: cUrl.searchParams.get('city_neon'),
+        weather: cUrl.searchParams.get('city_weather'),
+        road: cUrl.searchParams.get('city_road'),
+      });
+      ['city_name', 'city_sky', 'city_arch', 'city_neon', 'city_weather', 'city_road'].forEach((k) => cUrl.searchParams.delete(k));
+      const cleanHref = cUrl.pathname + (cUrl.search ? cUrl.search : '') + (cUrl.hash || '');
+      window.history.replaceState(null, '', cleanHref);
+      showPaymentBanner(I18n.t('citySharedBanner', sharedCityConfig.name));
     }
   } catch {}
 

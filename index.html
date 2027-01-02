@@ -57,7 +57,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=24">
+  <link rel="stylesheet" href="styles.css?v=25">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6504052384002004" crossorigin="anonymous"></script>
 </head>
 <body>
@@ -142,6 +142,26 @@
                 İZLE (AUTO)
               </button>
             </div>
+
+            <div class="char-select-bar" id="charSelectBar" role="group" aria-label="Başlangıç karakteri">
+              <button type="button" class="px-btn px-btn--mini hero-chip" data-hero="NOVA" aria-pressed="true">
+                <span class="hero-chip-name">🌸 NİL</span>
+                <span class="hero-chip-tag">🛡️ KALKAN</span>
+              </button>
+              <button type="button" class="px-btn px-btn--mini hero-chip" data-hero="LUNA" aria-pressed="false">
+                <span class="hero-chip-name">💎 MASAL</span>
+                <span class="hero-chip-tag">🧲 +%15 ALTIN</span>
+              </button>
+              <button type="button" class="px-btn px-btn--mini hero-chip" data-hero="KAI" aria-pressed="false">
+                <span class="hero-chip-name">⭐ KAI</span>
+                <span class="hero-chip-tag">🦘 3x ZIPLA</span>
+              </button>
+              <button type="button" class="px-btn px-btn--mini hero-chip" data-hero="ZARA" aria-pressed="false">
+                <span class="hero-chip-name">⚡ NİLÜFER</span>
+                <span class="hero-chip-tag">⚡ +1 HASAR</span>
+              </button>
+            </div>
+            <p class="hero-chip-desc" id="heroPowerDesc" aria-live="polite">NİL: Her bölümde +1 ücretsiz kalkan!</p>
 
             <div class="booster-loadout" role="group" aria-label="Oyun içi güçlendiriciler">
               <button type="button" class="px-btn px-btn--mini booster-toggle" data-booster="shield" aria-pressed="false">
@@ -259,6 +279,30 @@
             </div>
 
             <p class="stage-next-city" id="scNextCity">🌆 SIRADAKİ ŞEHİR: İSTANBUL BOĞAZI (ÜST KATLAR!)</p>
+
+            <div class="boss-loot-box" id="bossLootBox">
+              <div class="boss-loot-head">
+                <strong id="bossLootTitle">🎁 BOSS GİZEM SANDIĞI</strong>
+                <span id="bossLootSub">1 kart ücretsiz aç!</span>
+              </div>
+              <div class="boss-loot-cards">
+                <button type="button" class="px-btn loot-card" data-loot-idx="0" aria-label="Kart 1">
+                  <span class="loot-card-front">?</span>
+                  <span class="loot-card-back"></span>
+                </button>
+                <button type="button" class="px-btn loot-card" data-loot-idx="1" aria-label="Kart 2">
+                  <span class="loot-card-front">?</span>
+                  <span class="loot-card-back"></span>
+                </button>
+                <button type="button" class="px-btn loot-card" data-loot-idx="2" aria-label="Kart 3">
+                  <span class="loot-card-front">?</span>
+                  <span class="loot-card-back"></span>
+                </button>
+              </div>
+              <button type="button" id="btnBossLootAd" class="px-btn px-btn--mini px-btn--gold" hidden>
+                🎬 2. KARTI AÇ (ÜCRETSİZ)
+              </button>
+            </div>
 
             <div class="stage-shop-head" id="scShopTitle">🛒 HIZLI YÜKSELTME (PUANLARINLA AL)</div>
             <div class="stage-shop-grid">
@@ -869,6 +913,8 @@
       <div class="lb-meta-row">
         <span id="leaderboardWeekBadge" class="lb-week-badge">HAFTA</span>
       </div>
+      <div id="lbLeagueCard" class="lb-league-card"></div>
+      <div id="lbTrophyShelf" class="lb-trophy-shelf"></div>
       <div class="lb-tabs" id="lbTrackTabs" role="tablist" aria-label="Şarkı sıralaması">
         <button type="button" class="px-btn px-btn--mini lb-tab" data-track="daily" aria-selected="false">📅 GÜNÜN PARKURU</button>
         <button type="button" class="px-btn px-btn--mini lb-tab" data-track="starlight-hop" aria-selected="true">STARLIGHT HOP</button>
@@ -1012,6 +1058,7 @@
       </div>
       <p id="cityBuilderStatus" class="studio-desc"></p>
       <div class="dialog-actions results-actions">
+        <button type="button" id="btnCityShare" class="px-btn px-btn--mini">📤 ŞEHRİ PAYLAŞ</button>
         <button type="button" id="btnCityUnlockPts" class="px-btn px-btn--gold">★ 120.000 PUANLA AÇ</button>
         <button type="button" id="btnCityUnlockVip" class="px-btn px-btn--pink">👑 VIP İLE ANINDA AÇ (₺349,90)</button>
         <button type="button" id="btnCitySavePlay" class="px-btn px-btn--cyan px-btn--large" hidden>✓ KAYDET VE OYNA!</button>
@@ -1019,14 +1066,26 @@
     </div>
   </dialog>
 
-  <script src="i18n.js?v=26"></script>
+  <div id="forceUpdateOverlay" class="force-update-overlay" role="alertdialog" aria-modal="true" aria-labelledby="forceUpdateTitle" hidden>
+    <div class="overlay-card force-update-card">
+      <div class="force-update-icon" aria-hidden="true">🚀</div>
+      <h2 class="overlay-logo force-update-title" id="forceUpdateTitle">GÜNCELLEME ZORUNLU</h2>
+      <p class="force-update-desc" id="forceUpdateDesc">Yeni sürüm yayında! Oynamaya devam etmek için lütfen güncelle.</p>
+      <button type="button" id="btnForceUpdateNow" class="px-btn px-btn--pink px-btn--large">🔄 ŞİMDİ GÜNCELLE</button>
+      <button type="button" id="btnForceUpdateRetry" class="px-btn px-btn--mini">↻ TEKRAR KONTROL ET</button>
+      <p class="force-update-status" id="forceUpdateStatus" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <script>window.PB_WEB_VERSION=38;</script>
+  <script src="i18n.js?v=27"></script>
   <script src="tracks.js?v=13"></script>
-  <script src="store.js?v=22"></script>
+  <script src="store.js?v=23"></script>
   <script src="ads.js?v=14"></script>
-  <script src="multiplayer.js?v=12"></script>
+  <script src="multiplayer.js?v=13"></script>
   <script src="audio.js?v=26"></script>
   <script src="sprites.js?v=27"></script>
-  <script src="game.js?v=37"></script>
-  <script src="pwa.js?v=12"></script>
+  <script src="game.js?v=38"></script>
+  <script src="pwa.js?v=13"></script>
 </body>
 </html>

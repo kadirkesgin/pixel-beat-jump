@@ -2540,3 +2540,312 @@ body.pb-playing .smart-install-bar {
   gap: 0.5rem;
   inline-size: 100%;
 }
+
+/* === v38: Character Select Bar === */
+.char-select-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.3rem;
+  inline-size: 100%;
+  max-inline-size: 460px;
+}
+
+.hero-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.12rem;
+  padding: 0.28rem 0.2rem;
+  font-size: 0.44rem;
+  line-height: 1.25;
+  border-color: rgb(255 255 255 / 0.24);
+  background: rgb(16 12 30 / 0.85);
+}
+
+.hero-chip-name {
+  font-family: var(--font-pixel);
+  font-size: 0.44rem;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.hero-chip-tag {
+  font-size: 0.38rem;
+  color: #5ceeff;
+  white-space: nowrap;
+}
+
+.hero-chip[aria-pressed="true"] {
+  border-color: #ff6ec7;
+  background: linear-gradient(180deg, rgb(255 62 168 / 0.28), rgb(28 14 48 / 0.95));
+  box-shadow: 0 0 10px rgb(255 62 168 / 0.45);
+}
+
+.hero-chip[data-hero="LUNA"][aria-pressed="true"] {
+  border-color: #5ceeff;
+  background: linear-gradient(180deg, rgb(92 238 255 / 0.24), rgb(14 26 48 / 0.95));
+  box-shadow: 0 0 10px rgb(92 238 255 / 0.45);
+}
+
+.hero-chip[data-hero="KAI"][aria-pressed="true"] {
+  border-color: #ffd24c;
+  background: linear-gradient(180deg, rgb(255 210 76 / 0.24), rgb(44 30 14 / 0.95));
+  box-shadow: 0 0 10px rgb(255 210 76 / 0.45);
+}
+
+.hero-chip[data-hero="ZARA"][aria-pressed="true"] {
+  border-color: #c678ff;
+  background: linear-gradient(180deg, rgb(198 120 255 / 0.26), rgb(34 14 52 / 0.95));
+  box-shadow: 0 0 10px rgb(198 120 255 / 0.45);
+}
+
+.hero-chip-desc {
+  margin: -0.14rem 0 0;
+  font-size: 0.62rem;
+  color: #ffd8ee;
+  text-align: center;
+  min-block-size: 0.78rem;
+}
+
+/* === v38: 3-Card Boss Mystery Chest === */
+.boss-loot-box {
+  inline-size: 100%;
+  display: grid;
+  gap: 0.34rem;
+  padding: 0.42rem 0.5rem;
+  background: rgb(26 16 44 / 0.92);
+  border: 2px solid #ff6ec7;
+  box-shadow: inset 0 0 16px rgb(255 62 168 / 0.16);
+}
+
+.boss-loot-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.boss-loot-head strong {
+  font-family: var(--font-pixel);
+  font-size: 0.48rem;
+  color: #ffd24c;
+}
+
+.boss-loot-head span {
+  font-size: 0.62rem;
+  color: #f6d5eb;
+}
+
+.boss-loot-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.42rem;
+}
+
+.loot-card {
+  position: relative;
+  min-block-size: 46px;
+  padding: 0.4rem 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #4b2369 0%, #241038 100%);
+  border: 2px solid #ffd24c;
+  color: #ffd24c;
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.loot-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.loot-card .loot-card-back {
+  display: none;
+  font-size: 0.42rem;
+  line-height: 1.35;
+  color: #fff;
+  text-align: center;
+  word-break: break-word;
+}
+
+.loot-card.loot-card--revealed {
+  background: linear-gradient(180deg, #1d3c34 0%, #102422 100%);
+  border-color: #3ce88b;
+  box-shadow: 0 0 12px rgb(60 232 139 / 0.35);
+}
+
+.loot-card.loot-card--revealed .loot-card-front {
+  display: none;
+}
+
+.loot-card.loot-card--revealed .loot-card-back {
+  display: block;
+}
+
+.loot-card.loot-card--dim {
+  opacity: 0.55;
+}
+
+/* === v38: Weekly League Card & Trophy Shelf === */
+.lb-league-card {
+  display: grid;
+  gap: 0.28rem;
+  padding: 0.5rem 0.65rem;
+  background: #120d22;
+  border: 2px solid #ffd24c;
+  margin-block-end: 0.45rem;
+}
+
+.lb-league-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.lb-league-tier {
+  font-family: var(--font-pixel);
+  font-size: 0.56rem;
+  color: #ffd24c;
+}
+
+.lb-league-pts {
+  font-family: var(--font-pixel);
+  font-size: 0.48rem;
+  color: #5ceeff;
+}
+
+.lb-league-track {
+  inline-size: 100%;
+  block-size: 8px;
+  background: #0a0714;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  overflow: hidden;
+}
+
+.lb-league-fill {
+  block-size: 100%;
+  background: linear-gradient(90deg, #5ceeff, #ff3ea8, #ffd24c);
+}
+
+.lb-league-gap {
+  font-size: 0.62rem;
+  color: #d6c8eb;
+}
+
+.lb-trophy-shelf {
+  display: grid;
+  gap: 0.28rem;
+  padding: 0.45rem 0.55rem;
+  background: #0e0a1b;
+  border: 1.5px solid var(--border-pixel);
+  margin-block-end: 0.45rem;
+}
+
+.lb-trophy-title {
+  font-family: var(--font-pixel);
+  font-size: 0.48rem;
+  color: #ff9ed8;
+}
+
+.lb-trophy-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.28rem;
+}
+
+.lb-trophy-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.14rem;
+  padding: 0.28rem 0.18rem;
+  background: #17122b;
+  border: 1.5px solid rgb(255 255 255 / 0.14);
+  font-size: 0.56rem;
+  text-align: center;
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.lb-trophy-badge--unlocked {
+  opacity: 1;
+  filter: none;
+  border-color: #ffd24c;
+  background: rgb(255 210 76 / 0.12);
+}
+
+.lb-trophy-badge span:last-child {
+  font-family: var(--font-pixel);
+  font-size: 0.34rem;
+  line-height: 1.25;
+  color: #fff;
+}
+
+@media (max-width: 520px) {
+  .char-select-bar {
+    gap: 0.22rem;
+  }
+  .hero-chip-name {
+    font-size: 0.38rem;
+  }
+  .hero-chip-tag {
+    font-size: 0.33rem;
+  }
+  .lb-trophy-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* === v38: Mandatory Update Blocking Gate === */
+.force-update-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(7 5 15 / 0.96);
+  backdrop-filter: blur(8px);
+}
+
+.force-update-overlay[hidden] {
+  display: none !important;
+}
+
+.force-update-card {
+  max-inline-size: min(440px, 92vw);
+  text-align: center;
+  gap: 0.72rem;
+  border: 3px solid #ff3ea8;
+  box-shadow: 0 0 36px rgb(255 62 168 / 0.42), 6px 6px 0 #000;
+}
+
+.force-update-icon {
+  font-size: 2.4rem;
+  line-height: 1;
+}
+
+.force-update-title {
+  color: #ffd24c;
+  font-size: clamp(0.85rem, 2.8vw, 1.2rem);
+}
+
+.force-update-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: #f6e7ff;
+}
+
+.force-update-status {
+  margin: 0;
+  min-block-size: 1rem;
+  font-size: 0.68rem;
+  color: #5ceeff;
+}

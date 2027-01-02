@@ -72,6 +72,38 @@
     { id: 'starter_perfect', type: 'perfect_hits', target: 6, progress: 0, rewardKind: 'shield', rewardAmount: 1, completed: false },
   ];
 
+  const ALLOWED_CHARACTERS = new Set(['NOVA', 'LUNA', 'KAI', 'ZARA']);
+
+  const TROPHY_DEFS = [
+    { id: 'boss_mecha', icon: '🤖', color: '#ff52b8' },
+    { id: 'boss_octo', icon: '🐙', color: '#5ceeff' },
+    { id: 'boss_king', icon: '👑', color: '#ffd24c' },
+    { id: 'city_istanbul', icon: '🌉', color: '#ff9e42' },
+    { id: 'city_miami', icon: '🌴', color: '#3ce88b' },
+    { id: 'city_cairo', icon: '🏜️', color: '#ffe07d' },
+    { id: 'rooftop_climber', icon: '🏙️', color: '#c678ff' },
+    { id: 'fever_master', icon: '🔥', color: '#ff3ea8' },
+  ];
+  const ALLOWED_TROPHY_IDS = new Set(TROPHY_DEFS.map((t) => t.id));
+
+  const LEAGUE_TIERS = [
+    { id: 'bronze', min: 0, icon: '🥉', color: '#d08b5b' },
+    { id: 'silver', min: 5000, icon: '🥈', color: '#cfd9e8' },
+    { id: 'gold', min: 20000, icon: '🥇', color: '#ffd24c' },
+    { id: 'diamond', min: 60000, icon: '💎', color: '#5ceeff' },
+    { id: 'legend', min: 150000, icon: '👑', color: '#ff52b8' },
+  ];
+
+  function currentIsoWeekKey() {
+    const now = new Date();
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    const week = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+    return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+  }
+
   const DEFAULT_CUSTOM_CITY = {
     name: 'MY CITY',
     sky: 'sunset',
@@ -218,6 +250,10 @@
       runsPlayed: 0,
       rookieGiftClaimed: false,
       dailyChallengeBest: { date: null, score: 0, claimedBonus: false },
+      selectedCharacter: 'NOVA',
+      trophies: [],
+      feverCountTotal: 0,
+      weeklyLeague: { week: currentIsoWeekKey(), points: 0 },
       hapticsEnabled: true,
       processedSessions: [],
       purchases: [],
@@ -266,6 +302,19 @@
         : base.dailyChallengeBest,
       hapticsEnabled: parsed.hapticsEnabled !== false,
       customCity: sanitizeCustomCity(parsed.customCity),
+      selectedCharacter: ALLOWED_CHARACTERS.has(parsed.selectedCharacter) ? parsed.selectedCharacter : 'NOVA',
+      trophies: Array.isArray(parsed.trophies)
+        ? Array.from(new Set(parsed.trophies.filter((id) => typeof id === 'string' && ALLOWED_TROPHY_IDS.has(id))))
+        : [],
+      feverCountTotal: Math.max(0, Math.floor(Number(parsed.feverCountTotal) || 0)),
+      weeklyLeague: (() => {
+        const curWeek = currentIsoWeekKey();
+        const wl = parsed.weeklyLeague && typeof parsed.weeklyLeague === 'object' ? parsed.weeklyLeague : {};
+        const week = typeof wl.week === 'string' && /^\d{4}-W\d{2}$/.test(wl.week) ? wl.week : curWeek;
+        return week === curWeek
+          ? { week: curWeek, points: Math.max(0, Math.floor(Number(wl.points) || 0)) }
+          : { week: curWeek, points: 0 };
+      })(),
       processedSessions: Array.isArray(parsed.processedSessions) ? parsed.processedSessions : [],
       purchases: Array.isArray(parsed.purchases) ? parsed.purchases : [],
     };
@@ -321,6 +370,18 @@
         ? b.dailyChallengeBest
         : a.dailyChallengeBest,
       hapticsEnabled: a.hapticsEnabled !== false,
+      selectedCharacter: ALLOWED_CHARACTERS.has(b.selectedCharacter) && b.selectedCharacter !== 'NOVA'
+        ? b.selectedCharacter
+        : (ALLOWED_CHARACTERS.has(a.selectedCharacter) ? a.selectedCharacter : 'NOVA'),
+      trophies: Array.from(new Set([...(a.trophies || []), ...(b.trophies || [])]))
+        .filter((id) => ALLOWED_TROPHY_IDS.has(id)),
+      feverCountTotal: Math.max(a.feverCountTotal || 0, b.feverCountTotal || 0),
+      weeklyLeague: (() => {
+        const curWeek = currentIsoWeekKey();
+        const wa = a.weeklyLeague && a.weeklyLeague.week === curWeek ? (a.weeklyLeague.points || 0) : 0;
+        const wb = b.weeklyLeague && b.weeklyLeague.week === curWeek ? (b.weeklyLeague.points || 0) : 0;
+        return { week: curWeek, points: Math.max(wa, wb) };
+      })(),
       processedSessions: Array.from(new Set([...a.processedSessions, ...b.processedSessions])).slice(-50),
       purchases: [...a.purchases, ...b.purchases].slice(-80),
       boostersMigratedV6: true,
@@ -940,6 +1001,79 @@
     getSelectedTrackId() { return this.state.selectedTrackId || 'starlight-hop'; }
     getEquippedSkin() { return this.state.equippedSkin || 'skin-classic'; }
     getEquippedStage() { return this.state.equippedStage || 'stage-classic'; }
+    getSelectedCharacter() {
+      const ch = this.state.selectedCharacter;
+      return ALLOWED_CHARACTERS.has(ch) ? ch : 'NOVA';
+    }
+    setSelectedCharacter(id) {
+      const clean = ALLOWED_CHARACTERS.has(id) ? id : 'NOVA';
+      if (this.state.selectedCharacter === clean) return clean;
+      this.state.selectedCharacter = clean;
+      this._save();
+      this._scheduleCloudSync(true);
+      return clean;
+    }
+    getTrophyDefs() { return TROPHY_DEFS.map((t) => ({ ...t })); }
+    getTrophies() { return Array.isArray(this.state.trophies) ? [...this.state.trophies] : []; }
+    unlockTrophy(id) {
+      if (!ALLOWED_TROPHY_IDS.has(id)) return false;
+      if (!Array.isArray(this.state.trophies)) this.state.trophies = [];
+      if (this.state.trophies.includes(id)) return false;
+      this.state.trophies.push(id);
+      this._save();
+      this._scheduleCloudSync(true);
+      return true;
+    }
+    getFeverCountTotal() { return Math.max(0, Math.floor(Number(this.state.feverCountTotal) || 0)); }
+    incrementFeverCount() {
+      this.state.feverCountTotal = Math.max(0, Math.floor(Number(this.state.feverCountTotal) || 0)) + 1;
+      const unlockedMaster = this.state.feverCountTotal >= 3 ? this.unlockTrophy('fever_master') : false;
+      if (!unlockedMaster) {
+        this._save();
+        this._scheduleCloudSync(false);
+      }
+      return { count: this.state.feverCountTotal, unlockedMaster };
+    }
+    _ensureWeeklyLeagueWeek() {
+      const curWeek = currentIsoWeekKey();
+      if (!this.state.weeklyLeague || this.state.weeklyLeague.week !== curWeek) {
+        this.state.weeklyLeague = { week: curWeek, points: 0 };
+      }
+      return this.state.weeklyLeague;
+    }
+    addWeeklyLeaguePoints(amount) {
+      const add = Math.max(0, Math.floor(Number(amount) || 0));
+      const wl = this._ensureWeeklyLeagueWeek();
+      if (add > 0) {
+        wl.points = Math.min(99999999, (wl.points || 0) + add);
+        this._save();
+        this._scheduleCloudSync(true);
+      }
+      return this.getWeeklyLeagueStatus();
+    }
+    getWeeklyLeagueStatus() {
+      const wl = this._ensureWeeklyLeagueWeek();
+      const pts = Math.max(0, Math.floor(Number(wl.points) || 0));
+      let idx = 0;
+      for (let i = 0; i < LEAGUE_TIERS.length; i++) {
+        if (pts >= LEAGUE_TIERS[i].min) idx = i;
+      }
+      const current = LEAGUE_TIERS[idx];
+      const next = idx < LEAGUE_TIERS.length - 1 ? LEAGUE_TIERS[idx + 1] : null;
+      const progressPct = next
+        ? Math.max(0, Math.min(100, Math.round(((pts - current.min) / (next.min - current.min)) * 100)))
+        : 100;
+      return {
+        week: wl.week,
+        points: pts,
+        tier: { ...current },
+        nextTier: next ? { ...next } : null,
+        neededForNext: next ? Math.max(0, next.min - pts) : 0,
+        progressPct,
+        tiers: LEAGUE_TIERS.map((t) => ({ ...t })),
+      };
+    }
+    sanitizeCustomCity(cfg) { return sanitizeCustomCity(cfg); }
     getCustomCity() { return sanitizeCustomCity(this.state.customCity); }
     isCustomCityUnlocked() {
       return Boolean(this.state.vip || (Array.isArray(this.state.unlockedCosmetics) && this.state.unlockedCosmetics.includes('stage-custom')));
@@ -1442,5 +1576,8 @@
     }
   }
 
+  PBStore.sanitizeCustomCity = sanitizeCustomCity;
+  PBStore.TROPHY_DEFS = TROPHY_DEFS;
+  PBStore.LEAGUE_TIERS = LEAGUE_TIERS;
   window.PBStore = PBStore;
 })();

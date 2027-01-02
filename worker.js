@@ -332,7 +332,21 @@ export default {
       if (p === '/api/health' && request.method === 'GET') {
         return jsonResponse({ ok: true, service: 'pixel-beat-jump-worker' });
       }
-      if (request.method === 'OPTIONS' && (p === '/api/leaderboard' || p === '/api/analytics/event' || p.startsWith('/api/room/') || p.startsWith('/api/account/'))) {
+      if (p === '/api/app-version' && request.method === 'GET') {
+        const minAndroidVersionCode = Math.max(1, Math.floor(Number(env.MIN_ANDROID_VERSION_CODE) || 11));
+        const latestAndroidVersionCode = Math.max(minAndroidVersionCode, Math.floor(Number(env.LATEST_ANDROID_VERSION_CODE) || 11));
+        const minWebVersion = Math.max(1, Math.floor(Number(env.MIN_WEB_VERSION) || 38));
+        const latestWebVersion = Math.max(minWebVersion, Math.floor(Number(env.LATEST_WEB_VERSION) || 38));
+        return jsonResponse({
+          ok: true,
+          minAndroidVersionCode,
+          latestAndroidVersionCode,
+          minWebVersion,
+          latestWebVersion,
+          playStoreUrl: 'https://play.google.com/store/apps/details?id=com.jumpbeatarcade.pixelbeatjump',
+        }, 200, appCorsHeaders(request));
+      }
+      if (request.method === 'OPTIONS' && (p === '/api/leaderboard' || p === '/api/analytics/event' || p === '/api/app-version' || p.startsWith('/api/room/') || p.startsWith('/api/account/'))) {
         const cors = (p.startsWith('/api/room/') || p.startsWith('/api/account/'))
           ? roomCorsHeaders(request, url.origin)
           : appCorsHeaders(request);
@@ -780,12 +794,14 @@ function sanitizeRoomLiveState(st) {
     hype: Math.round(clampRoomNum(st.hype, 0, 100, 100)),
     alive: Boolean(st.alive),
     name: sanitizeRoomName(st.name),
+    bossDmg: Math.floor(clampRoomNum(st.bossDmg, 0, 99999, 0)),
   };
 }
 
 export class RoomDO extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.bossDmgMap = new Map();
     this.ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
         CREATE TABLE IF NOT EXISTS room_meta (
@@ -826,6 +842,12 @@ export class RoomDO extends DurableObject {
     );
   }
 
+  _getCoopBossDmg() {
+    let total = 0;
+    for (const v of this.bossDmgMap.values()) total += Math.max(0, Number(v) || 0);
+    return Math.min(999999, total);
+  }
+
   _getPlayersList() {
     const rows = this.ctx.storage.sql.exec(
       'SELECT client_id, name, member, skin, is_host, alive, x, y, grounded, score, gold, lap, hype, connected FROM room_players ORDER BY joined_at ASC'
@@ -844,6 +866,7 @@ export class RoomDO extends DurableObject {
       gold: Number(r.gold),
       lap: Number(r.lap),
       hype: Number(r.hype),
+      bossDmg: Math.max(0, Math.floor(Number(this.bossDmgMap.get(r.client_id)) || 0)),
       connected: Boolean(r.connected),
     }));
   }
@@ -870,6 +893,7 @@ export class RoomDO extends DurableObject {
       now
     ).toArray();
     if (stale.length === 0) return false;
+    for (const row of stale) this.bossDmgMap.delete(String(row.client_id));
     this.ctx.storage.sql.exec(
       'DELETE FROM room_players WHERE connected = 0 AND disconnected_at > 0 AND (? - disconnected_at) >= 45000',
       now
@@ -1064,6 +1088,7 @@ export class RoomDO extends DurableObject {
     if (msg.type === 'start' && isHost) {
       const trackId = sanitizeRoomTrack(msg.trackId || this._getMeta('selectedTrackId', 'starlight-hop'));
       this._setMeta('selectedTrackId', trackId);
+      this.bossDmgMap.clear();
       this.ctx.storage.sql.exec(
         'UPDATE room_players SET alive = 1, score = 0, gold = 0, lap = 1, hype = 100, x = 224, y = 234, grounded = 1'
       );
@@ -1085,6 +1110,9 @@ export class RoomDO extends DurableObject {
     if (msg.type === 'state') {
       const clean = sanitizeRoomLiveState(msg.state);
       if (!clean) return;
+      const prevDmg = this.bossDmgMap.get(clientId) || 0;
+      if (clean.bossDmg >= prevDmg) this.bossDmgMap.set(clientId, clean.bossDmg);
+      else if (clean.bossDmg === 0) this.bossDmgMap.set(clientId, 0);
       this.ctx.storage.sql.exec(
         `UPDATE room_players
          SET x = ?, y = ?, grounded = ?, member = ?, skin = ?, score = ?, gold = ?, lap = ?, hype = ?, alive = ?, name = ?, connected = 1, disconnected_at = 0
@@ -1092,12 +1120,13 @@ export class RoomDO extends DurableObject {
         clean.x, clean.y, clean.grounded ? 1 : 0, clean.member, clean.skin,
         clean.score, clean.gold, clean.lap, clean.hype, clean.alive ? 1 : 0, clean.name, clientId
       );
-      this._broadcast({ type: 'peer_state', id: clientId, state: clean }, ws);
+      this._broadcast({ type: 'peer_state', id: clientId, state: clean, coopBossDmg: this._getCoopBossDmg() }, ws);
       return;
     }
 
     if (msg.type === 'leave') {
       ws.serializeAttachment({ clientId: '', rejected: true });
+      this.bossDmgMap.delete(clientId);
       this.ctx.storage.sql.exec('DELETE FROM room_players WHERE client_id = ?', clientId);
       this._ensureHostAssigned();
       this._broadcastLobby();
@@ -1138,6 +1167,7 @@ export class RoomDO extends DurableObject {
       role: hostId === clientId ? 'host' : 'guest',
       trackId: this._getMeta('selectedTrackId', 'starlight-hop'),
       players: this._getPlayersList(),
+      coopBossDmg: this._getCoopBossDmg(),
       matchSeq: Number(this._getMeta('matchSeq', '0')) || 0,
       matchStartAt: Number(this._getMeta('matchStartAt', '0')) || 0,
       serverNow: now,
@@ -1201,6 +1231,7 @@ export class RoomDO extends DurableObject {
     }
 
     if (action === 'leave') {
+      this.bossDmgMap.delete(clientId);
       this.ctx.storage.sql.exec('DELETE FROM room_players WHERE client_id = ?', clientId);
       this._ensureHostAssigned();
       this._broadcastLobby();
@@ -1239,6 +1270,7 @@ export class RoomDO extends DurableObject {
       }
       const trackId = sanitizeRoomTrack(body.trackId || this._getMeta('selectedTrackId', 'starlight-hop'));
       this._setMeta('selectedTrackId', trackId);
+      this.bossDmgMap.clear();
       this.ctx.storage.sql.exec(
         'UPDATE room_players SET alive = 1, score = 0, gold = 0, lap = 1, hype = 100, x = 224, y = 234, grounded = 1'
       );
@@ -1263,6 +1295,9 @@ export class RoomDO extends DurableObject {
       if (body.state) {
         const clean = sanitizeRoomLiveState(body.state);
         if (clean) {
+          const prevDmg = this.bossDmgMap.get(clientId) || 0;
+          if (clean.bossDmg >= prevDmg) this.bossDmgMap.set(clientId, clean.bossDmg);
+          else if (clean.bossDmg === 0) this.bossDmgMap.set(clientId, 0);
           this.ctx.storage.sql.exec(
             `UPDATE room_players
              SET x = ?, y = ?, grounded = ?, member = ?, skin = ?, score = ?, gold = ?, lap = ?, hype = ?, alive = ?, name = ?, disconnected_at = ?
@@ -1270,7 +1305,7 @@ export class RoomDO extends DurableObject {
             clean.x, clean.y, clean.grounded ? 1 : 0, clean.member, clean.skin,
             clean.score, clean.gold, clean.lap, clean.hype, clean.alive ? 1 : 0, clean.name, now, clientId
           );
-          this._broadcast({ type: 'peer_state', id: clientId, state: clean });
+          this._broadcast({ type: 'peer_state', id: clientId, state: clean, coopBossDmg: this._getCoopBossDmg() });
         }
       } else {
         this.ctx.storage.sql.exec('UPDATE room_players SET disconnected_at = ? WHERE client_id = ?', now, clientId);
@@ -1391,8 +1426,27 @@ function sanitizeCloudAccountData(raw) {
     }));
 
   const equippedSkin = ALLOWED_SKINS.has(src.equippedSkin) ? src.equippedSkin : 'skin-classic';
-  const equippedStage = (src.equippedStage === 'stage-tokyo') ? 'stage-tokyo' : 'stage-classic';
+  const equippedStage = ALLOWED_COSMETIC_IDS.has(src.equippedStage) && String(src.equippedStage).startsWith('stage-')
+    ? src.equippedStage
+    : 'stage-classic';
   const selectedTrackId = OFFICIAL_TRACK_IDS.has(src.selectedTrackId) ? src.selectedTrackId : 'starlight-hop';
+  const ALLOWED_TROPHIES = new Set([
+    'boss_mecha', 'boss_octo', 'boss_king',
+    'city_istanbul', 'city_miami', 'city_cairo',
+    'rooftop_climber', 'fever_master',
+  ]);
+  const selectedCharacter = sanitizeRoomMember(src.selectedCharacter);
+  const trophies = Array.from(new Set(
+    (Array.isArray(src.trophies) ? src.trophies : [])
+      .filter((id) => typeof id === 'string' && ALLOWED_TROPHIES.has(id))
+  )).slice(0, 16);
+  const feverCountTotal = Math.floor(clampRoomNum(src.feverCountTotal, 0, 999999, 0));
+  const wlRaw = src.weeklyLeague && typeof src.weeklyLeague === 'object' ? src.weeklyLeague : {};
+  const wlWeek = typeof wlRaw.week === 'string' && /^\d{4}-W\d{2}$/.test(wlRaw.week) ? wlRaw.week : '';
+  const weeklyLeague = {
+    week: wlWeek,
+    points: Math.floor(clampRoomNum(wlRaw.points, 0, 99999999, 0)),
+  };
 
   return {
     points: Math.floor(clampRoomNum(src.points, 0, 999999999, 0)),
@@ -1438,6 +1492,10 @@ function sanitizeCloudAccountData(raw) {
     },
     runsPlayed: Math.floor(clampRoomNum(src.runsPlayed, 0, 999999, 0)),
     rookieGiftClaimed: Boolean(src.rookieGiftClaimed),
+    selectedCharacter,
+    trophies,
+    feverCountTotal,
+    weeklyLeague,
     dailyChallengeBest: {
       date: src.dailyChallengeBest && typeof src.dailyChallengeBest.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.dailyChallengeBest.date)
         ? src.dailyChallengeBest.date

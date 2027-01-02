@@ -326,6 +326,68 @@
       cityLockedHint: 'Önizleme serbest! Şehrini oyunda kullanmak için VIP ile veya 120.000 puanla açabilirsin.',
       cityUnlockedHint: '✓ Özel Şehir Stüdyosu açık! İstediğin gibi tasarla, kaydet ve oyna.',
       citySavedToast: (name) => `🏙️ "${name}" kaydedildi ve aktif edildi!`,
+      heroPowerShort: {
+        NOVA: '🛡️ KALKAN',
+        LUNA: '🧲 +%15 ALTIN',
+        KAI: '🦘 3x ZIPLA',
+        ZARA: '⚡ +1 BOSS HASAR',
+      },
+      heroPowerDesc: {
+        NOVA: 'NİL: Her bölümde +1 ücretsiz kalkan!',
+        LUNA: 'MASAL: Pasif altın mıknatısı + %15 fazla altın puanı!',
+        KAI: 'KAI: Havada 3 kez zıplayabilir (Triple Jump)!',
+        ZARA: 'NİLÜFER: Boss\'a +1 fazla hasar + %25 hızlı FEVER!',
+      },
+      bossLootTitle: '🎁 BOSS GİZEM SANDIĞI',
+      bossLootSubFree: '1 kart ücretsiz aç! Şansını dene:',
+      bossLootSubAd: 'İstersen reklam izleyip 2. kartı da aç!',
+      bossLootDone: '✓ Sandık açıldı!',
+      bossLootAdBtn: '🎬 2. KARTI AÇ (ÜCRETSİZ)',
+      bossLootAdUnavailable: 'Şu an reklam hazır değil — ödülünü aldın!',
+      bossLootPrize: (p) => {
+        if (!p) return '?';
+        if (p.kind === 'points') return `★ +${p.amount.toLocaleString('tr-TR')} PUAN`;
+        if (p.kind === 'shield') return `🛡️ +${p.amount} KALKAN`;
+        if (p.kind === 'magnet') return `🧲 +${p.amount} MIKNATIS`;
+        if (p.kind === 'double') return `⚡ +${p.amount} 2x BOOST`;
+        if (p.kind === 'power') return `💥 +${p.amount} TOP GÜCÜ`;
+        return '?';
+      },
+      leagueNames: {
+        bronze: 'BRONZ LİGİ',
+        silver: 'GÜMÜŞ LİGİ',
+        gold: 'ALTIN LİGİ',
+        diamond: 'ELMAS LİGİ',
+        legend: 'EFSANE LİGİ',
+      },
+      leagueTitle: '🏅 HAFTALIK LİGİN',
+      leagueNextGap: (n, name) => `${name} için ${n.toLocaleString('tr-TR')} puan kaldı`,
+      leagueMaxed: '👑 EN ÜST LİGDESİN! EFSANE!',
+      trophyShelfTitle: '🏆 KUPA RAFIN',
+      trophyNames: {
+        boss_mecha: 'Mecha Avcısı',
+        boss_octo: 'Ahtapot Avcısı',
+        boss_king: 'Kral Deviren',
+        city_istanbul: 'Boğaz Fatihi',
+        city_miami: 'Miami Yıldızı',
+        city_cairo: 'Piramit Kaşifi',
+        rooftop_climber: 'Çatı Tırmanıcısı',
+        fever_master: 'FEVER Ustası',
+      },
+      trophyUnlocked: (name) => `🏆 KUPA AÇILDI: ${name}!`,
+      btnCityShare: '📤 ŞEHRİ PAYLAŞ',
+      cityShareCopied: '🔗 Şehir linki kopyalandı! Arkadaşına gönder!',
+      citySharedBanner: (name) => `🏙️ Arkadaşının şehri: ${name}`,
+      coopBossToast: (name) => `🤝 ${name} Boss'a vurdu!`,
+      coopBossBadge: (n) => `CO-OP ×${n}`,
+      forceUpdateTitle: '🚀 GÜNCELLEME ZORUNLU',
+      forceUpdateAndroidDesc: 'Oyuna devam edebilmek için en yeni sürümü Google Play\'den indirmen gerekiyor.',
+      forceUpdateWebDesc: 'Oyunun yeni sürümü yayında! Devam etmek için hemen yenile.',
+      forceUpdateAndroidBtn: '▶ GOOGLE PLAY\'DE GÜNCELLE',
+      forceUpdateWebBtn: '🔄 ŞİMDİ GÜNCELLE',
+      forceUpdateRetryBtn: '↻ TEKRAR KONTROL ET',
+      forceUpdateChecking: 'Sürüm kontrol ediliyor...',
+      forceUpdateStillOld: 'Yeni sürüm henüz yüklenmedi — lütfen güncellemeyi tamamla!',
       missionReward: (kind, amount) => {
         if (kind === 'shield') return `${amount}x 🛡️`;
         if (kind === 'magnet') return `${amount}x 🧲`;
@@ -671,6 +733,68 @@
       cityLockedHint: 'Preview for free! Unlock your custom city in-game with VIP or 120,000 points.',
       cityUnlockedHint: '✓ Custom City Studio unlocked! Design, save, and play anytime.',
       citySavedToast: (name) => `🏙️ "${name}" saved and equipped!`,
+      heroPowerShort: {
+        NOVA: '🛡️ SHIELD',
+        LUNA: '🧲 +15% GOLD',
+        KAI: '🦘 3x JUMP',
+        ZARA: '⚡ +1 BOSS DMG',
+      },
+      heroPowerDesc: {
+        NOVA: 'NİL: +1 free shield every stage!',
+        LUNA: 'MASAL: Passive coin magnet + 15% bonus gold pts!',
+        KAI: 'KAI: True Triple Jump in mid-air!',
+        ZARA: 'NİLÜFER: +1 Boss damage & 25% faster FEVER!',
+      },
+      bossLootTitle: '🎁 BOSS MYSTERY CHEST',
+      bossLootSubFree: 'Pick 1 free card! Test your luck:',
+      bossLootSubAd: 'Watch a short ad to open a 2nd card!',
+      bossLootDone: '✓ Chest opened!',
+      bossLootAdBtn: '🎬 OPEN 2ND CARD (FREE)',
+      bossLootAdUnavailable: 'No ad ready right now — enjoy your reward!',
+      bossLootPrize: (p) => {
+        if (!p) return '?';
+        if (p.kind === 'points') return `★ +${p.amount.toLocaleString('en-US')} PTS`;
+        if (p.kind === 'shield') return `🛡️ +${p.amount} SHIELD`;
+        if (p.kind === 'magnet') return `🧲 +${p.amount} MAGNET`;
+        if (p.kind === 'double') return `⚡ +${p.amount} 2x BOOST`;
+        if (p.kind === 'power') return `💥 +${p.amount} BALL DMG`;
+        return '?';
+      },
+      leagueNames: {
+        bronze: 'BRONZE LEAGUE',
+        silver: 'SILVER LEAGUE',
+        gold: 'GOLD LEAGUE',
+        diamond: 'DIAMOND LEAGUE',
+        legend: 'LEGEND LEAGUE',
+      },
+      leagueTitle: '🏅 WEEKLY LEAGUE',
+      leagueNextGap: (n, name) => `${n.toLocaleString('en-US')} pts to ${name}`,
+      leagueMaxed: '👑 TOP LEAGUE REACHED! LEGEND!',
+      trophyShelfTitle: '🏆 TROPHY SHELF',
+      trophyNames: {
+        boss_mecha: 'Mecha Slayer',
+        boss_octo: 'Octo Breaker',
+        boss_king: 'King Crusher',
+        city_istanbul: 'Bosphorus Hero',
+        city_miami: 'Miami Star',
+        city_cairo: 'Pyramid Scout',
+        rooftop_climber: 'Rooftop Climber',
+        fever_master: 'FEVER Master',
+      },
+      trophyUnlocked: (name) => `🏆 TROPHY UNLOCKED: ${name}!`,
+      btnCityShare: '📤 SHARE CITY',
+      cityShareCopied: '🔗 City link copied! Send it to a friend!',
+      citySharedBanner: (name) => `🏙️ Friend's city: ${name}`,
+      coopBossToast: (name) => `🤝 ${name} hit the Boss!`,
+      coopBossBadge: (n) => `CO-OP ×${n}`,
+      forceUpdateTitle: '🚀 UPDATE REQUIRED',
+      forceUpdateAndroidDesc: 'Please update to the latest version on Google Play to keep playing.',
+      forceUpdateWebDesc: 'A new version of Pixel Beat Jump is live! Refresh now to continue.',
+      forceUpdateAndroidBtn: '▶ UPDATE ON GOOGLE PLAY',
+      forceUpdateWebBtn: '🔄 UPDATE NOW',
+      forceUpdateRetryBtn: '↻ CHECK AGAIN',
+      forceUpdateChecking: 'Checking version...',
+      forceUpdateStillOld: 'Still on an older version — please complete the update!',
       missionReward: (kind, amount) => {
         if (kind === 'shield') return `${amount}x 🛡️`;
         if (kind === 'magnet') return `${amount}x 🧲`;

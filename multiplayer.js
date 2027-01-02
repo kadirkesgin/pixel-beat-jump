@@ -40,6 +40,7 @@
       gold: clampNum(st.gold, 0, 999999, 0),
       lap: clampNum(st.lap, 1, 999, 1),
       hype: clampNum(st.hype, 0, 100, 100),
+      bossDmg: Math.floor(clampNum(st.bossDmg, 0, 99999, 0)),
       alive: Boolean(st.alive),
       name: sanitizeName(st.name),
     };
@@ -103,6 +104,7 @@
       this.lastSendMs = 0;
       this.serverClockOffsetMs = 0;
       this.lastMatchSeq = 0;
+      this.coopBossDmg = 0;
 
       this.manualClose = false;
       this.wsWelcomed = false;
@@ -259,6 +261,7 @@
       this.connectMode = null;
       this.roomCode = '';
       this.lastMatchSeq = 0;
+      this.coopBossDmg = 0;
       this.reconnectAttempt = 0;
       this.players.clear();
       this._emitLobby();
@@ -491,9 +494,13 @@
           this.selectedTrackId = d.trackId || this.selectedTrackId;
           this.role = d.role === 'host' ? 'host' : 'guest';
           this._applyPlayersList(d.players);
+          if (Number.isFinite(d.coopBossDmg)) {
+            this.coopBossDmg = Math.max(0, Math.floor(Number(d.coopBossDmg) || 0));
+          }
           const seq = Number(d.matchSeq) || 0;
           if (seq > this.lastMatchSeq && Number.isFinite(d.matchStartAt)) {
             this.lastMatchSeq = seq;
+            this.coopBossDmg = 0;
             const delayMs = Math.max(0, Math.min(3000, Math.round(d.matchStartAt - (Date.now() + this.serverClockOffsetMs))));
             this._emit('start', { trackId: d.trackId || 'starlight-hop', delayMs });
           } else {
@@ -533,6 +540,7 @@
           gold: clampNum(p.gold, 0, 999999, 0),
           lap: clampNum(p.lap, 1, 999, 1),
           hype: clampNum(p.hype, 0, 100, 100),
+          bossDmg: Math.floor(clampNum(p.bossDmg, 0, 99999, 0)),
           connected: Boolean(p.connected !== false),
         });
       }
@@ -588,6 +596,7 @@
       if (msg.type === 'start') {
         const seq = Number(msg.matchSeq) || (this.lastMatchSeq + 1);
         this.lastMatchSeq = Math.max(this.lastMatchSeq, seq);
+        this.coopBossDmg = 0;
         const serverNow = Number(msg.serverNow);
         if (Number.isFinite(serverNow)) {
           this.serverClockOffsetMs = serverNow - Date.now();
@@ -609,6 +618,9 @@
         const clean = sanitizePeerState(msg.state);
         if (existing && clean) {
           Object.assign(existing, clean);
+        }
+        if (Number.isFinite(msg.coopBossDmg)) {
+          this.coopBossDmg = Math.max(0, Math.floor(Number(msg.coopBossDmg) || 0));
         }
       }
     }
@@ -674,6 +686,31 @@
         }
       }
       return out;
+    }
+
+    getCoopBossDmg() {
+      let sum = 0;
+      for (const p of this.players.values()) sum += Math.max(0, Math.floor(Number(p.bossDmg) || 0));
+      return Math.max(this.coopBossDmg || 0, sum);
+    }
+
+    getCoopPeerDamages() {
+      const out = [];
+      for (const p of this.players.values()) {
+        if (p.id === this.myId) continue;
+        out.push({
+          id: p.id,
+          name: p.name,
+          member: p.member,
+          bossDmg: Math.max(0, Math.floor(Number(p.bossDmg) || 0)),
+        });
+      }
+      return out;
+    }
+
+    resetCoopBossDmg() {
+      this.coopBossDmg = 0;
+      for (const p of this.players.values()) p.bossDmg = 0;
     }
 
     getLeaderboard() {
