@@ -335,8 +335,8 @@ export default {
       if (p === '/api/app-version' && request.method === 'GET') {
         const minAndroidVersionCode = Math.max(1, Math.floor(Number(env.MIN_ANDROID_VERSION_CODE) || 11));
         const latestAndroidVersionCode = Math.max(minAndroidVersionCode, Math.floor(Number(env.LATEST_ANDROID_VERSION_CODE) || 11));
-        const minWebVersion = Math.max(1, Math.floor(Number(env.MIN_WEB_VERSION) || 39));
-        const latestWebVersion = Math.max(minWebVersion, Math.floor(Number(env.LATEST_WEB_VERSION) || 39));
+        const minWebVersion = 0;
+        const latestWebVersion = 0;
         return jsonResponse({
           ok: true,
           minAndroidVersionCode,
