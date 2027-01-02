@@ -2375,6 +2375,10 @@
         if (audio.sfxSlam) audio.sfxSlam();
       }
     } else {
+      if (player.y < 36) {
+        player.y = 36;
+        if (player.vy < 0) player.vy = 0;
+      }
       player.grounded = false;
     }
     player.ducking = Boolean(keys.down && player.grounded && gameMode !== 'autoplay');
@@ -3148,10 +3152,14 @@
         const midBeat = (sec.startBeat + sec.endBeat) * 0.5;
         return { angle: beat < midBeat ? 28 : -28, scale: 1.22, focusX: W / 2, focusY: H / 2 };
       }
-      case 'sideways':
-        return { angle: -90, scale: 0.76, focusX: 365, focusY: 195 };
-      case 'sideways_rev':
-        return { angle: 90, scale: 0.76, focusX: 365, focusY: 165 };
+      case 'sideways': {
+        const fx = Math.max(210, Math.min(320, (Number.isFinite(player.x) ? player.x : REF_X) + 45));
+        return { angle: -90, scale: 0.72, focusX: fx, focusY: 185 };
+      }
+      case 'sideways_rev': {
+        const fx = Math.max(210, Math.min(320, (Number.isFinite(player.x) ? player.x : REF_X) + 45));
+        return { angle: 90, scale: 0.72, focusX: fx, focusY: 175 };
+      }
       case 'upside_down':
         return { angle: 180, scale: 1.0, focusX: W / 2, focusY: H / 2 };
       default:
@@ -4504,11 +4512,15 @@
 
     if (p1Alive) {
       if (!bossArenaActive && (sec.mode === 'platform' || sec.mode === 'turbo' || sec.mode === 'tilt')) {
+        player.y = Math.min(SIDEWALK_Y, Math.max(36, Number.isFinite(player.y) ? player.y : SIDEWALK_Y));
         updatePlatformerPhysics(dt, diff);
       } else if (sec.mode === 'squad' || sec.mode === 'squad_solo' || sec.mode === 'rooftop') {
         updateSquadHurdleMode(dt, sec, diff);
       } else if (sec.mode === 'pan_up') {
-        player.y -= 320 * dt;
+        const panP = Math.max(0, Math.min(1, (currentBeat - sec.startBeat) / Math.max(1, sec.endBeat - sec.startBeat)));
+        player.y = Math.round(SIDEWALK_Y - panP * 85 - Math.abs(Math.sin(animClock * 8)) * 10);
+        player.vy = 0;
+        player.grounded = false;
       }
     }
 
@@ -4791,7 +4803,11 @@
     } else if (onAnyDeckFloor >= 2) {
       playerFloor = onAnyDeckFloor;
     }
-    const targetLift = player.y < 126 ? 34 : (player.y < 172 ? 18 : 0);
+    if (player.y < 36) {
+      player.y = 36;
+      if (player.vy < 0) player.vy = 0;
+    }
+    const targetLift = player.y < 130 ? Math.min(48, Math.round((130 - player.y) * 0.5)) : (player.y < 172 ? 16 : 0);
     cameraLiftY += (targetLift - cameraLiftY) * Math.min(1, dt * 5);
 
     if (!player.grounded && player.y >= SIDEWALK_Y) {
@@ -5144,6 +5160,8 @@
 
     if (!bossArenaActive && cameraLiftY > 0.3) {
       ctx.translate(0, Math.round(cameraLiftY));
+      ctx.fillStyle = '#0d081d';
+      ctx.fillRect(0, -64, W, 68);
     }
 
     if (!bossArenaActive && (sec.mode === 'pan_up' || sec.mode === 'rooftop' || sec.mode === 'outro')) {
@@ -5266,55 +5284,66 @@
       }
     }
 
+    if (!Number.isFinite(player.x)) player.x = REF_X;
+    if (!Number.isFinite(player.y)) player.y = SIDEWALK_Y;
+    if (!Number.isFinite(player.squash)) player.squash = 0;
+    player.squash = Math.max(-0.45, Math.min(0.45, player.squash));
+
     if (isSquadMode) {
       const baseY = sec.mode === 'rooftop' ? SKYBRIDGE_Y : ROAD_RUN_Y;
       const squadOrder = Sprites.SQUAD_ORDER;
-      if (!blinkHide) {
-        for (let i = 0; i < squadOrder.length; i++) {
-          const mx = 165 + i * 54 + squadShift;
-          ctx.fillStyle = 'rgba(0,0,0,0.28)';
-          ctx.fillRect(mx - 10, baseY - 2, 20, 4);
-          Sprites.drawMember(ctx, squadOrder[i], mx, baseY + player.squadJumpY, animClock + i * 0.08, player.squadJumpY < -2, false, squadOrder[i] === 'KAI', player.ducking);
-        }
+      ctx.save();
+      if (blinkHide) ctx.globalAlpha = 0.42;
+      for (let i = 0; i < squadOrder.length; i++) {
+        const mx = 165 + i * 54 + squadShift;
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.fillRect(mx - 10, baseY - 2, 20, 4);
+        Sprites.drawMember(ctx, squadOrder[i], mx, baseY + player.squadJumpY, animClock + i * 0.08, player.squadJumpY < -2, false, squadOrder[i] === 'KAI', player.ducking);
       }
+      ctx.restore();
     } else if (!bossArenaActive && sec.mode === 'squad_solo') {
       const baseY = ROAD_RUN_Y;
       const jx = 280 + squadShift;
-      if (!blinkHide) {
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
-        ctx.fillRect(jx - 10, baseY - 2, 20, 4);
-        Sprites.drawMember(ctx, player.member, jx, baseY + player.squadJumpY, animClock, player.squadJumpY < -2, false, true, player.ducking);
+      ctx.save();
+      if (blinkHide) ctx.globalAlpha = 0.42;
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(jx - 10, baseY - 2, 20, 4);
+      Sprites.drawMember(ctx, player.member, jx, baseY + player.squadJumpY, animClock, player.squadJumpY < -2, false, true, player.ducking);
+      ctx.restore();
+    } else {
+      const drawY = (!bossArenaActive && sec.mode === 'outro') ? SKYBRIDGE_Y : player.y;
+      const drawAir = (!bossArenaActive && sec.mode === 'outro') ? false : !player.grounded;
+      ctx.save();
+      if (blinkHide) ctx.globalAlpha = 0.42;
+      if (Sprites.drawPlayerTrail && playerTrail.length > 0) {
+        Sprites.drawPlayerTrail(ctx, playerTrail, animClock, feverTimer > 0);
       }
-    } else if (bossArenaActive || sec.mode !== 'outro') {
-      if (!blinkHide) {
-        if (Sprites.drawPlayerTrail && playerTrail.length > 0) {
-          Sprites.drawPlayerTrail(ctx, playerTrail, animClock, feverTimer > 0);
-        }
-        if (bossArenaActive || sec.mode !== 'pan_up') {
-          ctx.fillStyle = 'rgba(0,0,0,0.24)';
-          ctx.fillRect(player.x - 10, SIDEWALK_Y - 2, 20, 4);
-        }
-        ctx.save();
-        ctx.translate(player.x, player.y);
-        ctx.scale(1 - player.squash * 0.35, 1 + player.squash * 0.35);
-        Sprites.drawMember(ctx, player.member, 0, 0, animClock, !player.grounded, true, false, player.ducking);
-        ctx.restore();
-        if (Sprites.drawSlamRing && slamRings.length > 0) {
-          for (const sr of slamRings) {
-            Sprites.drawSlamRing(ctx, sr.x, sr.y, sr.age / sr.dur);
-          }
-        }
-        if (runBoosters.shield > 0 || runBoosters.magnet || tempMagnetTimer > 0) {
-          Sprites.drawPowerupAura(ctx, player.x, player.y, animClock, runBoosters.shield, runBoosters.magnet || tempMagnetTimer > 0);
+      if (bossArenaActive || sec.mode !== 'pan_up') {
+        const shY = (!bossArenaActive && sec.mode === 'outro') ? SKYBRIDGE_Y : SIDEWALK_Y;
+        ctx.fillStyle = 'rgba(0,0,0,0.24)';
+        ctx.fillRect(player.x - 10, shY - 2, 20, 4);
+      }
+      ctx.save();
+      ctx.translate(player.x, drawY);
+      ctx.scale(1 - player.squash * 0.35, 1 + player.squash * 0.35);
+      Sprites.drawMember(ctx, player.member, 0, 0, animClock, drawAir, true, false, player.ducking);
+      ctx.restore();
+      if (Sprites.drawSlamRing && slamRings.length > 0) {
+        for (const sr of slamRings) {
+          Sprites.drawSlamRing(ctx, sr.x, sr.y, sr.age / sr.dur);
         }
       }
+      if (runBoosters.shield > 0 || runBoosters.magnet || tempMagnetTimer > 0) {
+        Sprites.drawPowerupAura(ctx, player.x, drawY, animClock, runBoosters.shield, runBoosters.magnet || tempMagnetTimer > 0);
+      }
+      ctx.restore();
       if (player.swapFlash > 0) {
         ctx.save();
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 4;
         ctx.globalAlpha = player.swapFlash;
         ctx.beginPath();
-        ctx.arc(player.x, player.y - 16, (1 - player.swapFlash) * 44 + 10, 0, Math.PI * 2);
+        ctx.arc(player.x, drawY - 16, (1 - player.swapFlash) * 44 + 10, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
