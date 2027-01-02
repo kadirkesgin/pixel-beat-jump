@@ -2278,6 +2278,13 @@
     ctx.lineWidth = 2;
     ctx.strokeRect(bx - 24, by - 22, 48, 44);
 
+    // Subtle pulsing neon arena spotlight on floor when Boss is active
+    if (!boss.retreating) {
+      ctx.fillStyle = 'rgba(255, 62, 168, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(bx, 234, 48, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // Crown / DJ Headphones
     ctx.fillStyle = palette.trim;
     ctx.fillRect(bx - 18, by - 30, 36, 5);
@@ -2344,7 +2351,7 @@
     ctx.strokeRect(ax, hy - 14, aw, bh + 18);
     ctx.textAlign = 'center';
     ctx.fillStyle = noteAmmo > 0 ? '#ffd24c' : '#9c92b0';
-    ctx.fillText(`NOTE x${noteAmmo}`, ax + aw / 2, hy - 9);
+    ctx.fillText(lang === 'en' ? `BALL x${noteAmmo}` : `TOP x${noteAmmo}`, ax + aw / 2, hy - 9);
     ctx.fillStyle = noteAmmo > 0 ? '#3ce88b' : '#7b738f';
     ctx.fillText(lang === 'en' ? '[F] FIRE!' : '[F] AT!', ax + aw / 2, hy + 2);
     ctx.restore();

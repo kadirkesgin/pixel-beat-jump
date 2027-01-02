@@ -39,6 +39,7 @@
       // Master game clock
       this.playing = false;
       this.paused = false;
+      this.looping = false;
       this.playbackRate = 1.0;
       this.songTime = 0;
       this.lastPerfMs = 0;
@@ -187,7 +188,7 @@
       const s = this.muted ? 0 : this.sfxVol;
       if (this.mediaEl) this.mediaEl.volume = m;
       if (this.musicGain && this.ctx) {
-        const gainVal = this._isUsingBuffer() ? m : m * 0.28;
+        const gainVal = this._isUsingBuffer() ? m : m * 0.34;
         this.musicGain.gain.setTargetAtTime(gainVal, this.ctx.currentTime, 0.015);
       }
       if (this.sfxGain && this.ctx) {
@@ -227,6 +228,7 @@
       this.lastAudioCtxTime = this.ctx.currentTime;
       this.audioStallSec = 0;
       this.audioClockSynced = false;
+      src.loop = Boolean(this.looping);
       src.playbackRate.value = this.playbackRate;
       src.onended = () => {
         if (this.bufferSource === src) this.bufferSource = null;
@@ -248,6 +250,13 @@
         this.bufferSource = null;
       }
       this._applyVolumes();
+    }
+
+    setLooping(flag) {
+      this.looping = Boolean(flag);
+      if (this.bufferSource) {
+        try { this.bufferSource.loop = this.looping; } catch {}
+      }
     }
 
     setMusicVolume(v) {
@@ -376,10 +385,9 @@
         }
       } else {
         this.songTime += dt * this.playbackRate;
-        const isChiptuneTrack = this.activeTrack && this.activeTrack.audioType === 'chiptune';
-        if (isChiptuneTrack || (this.bufferFailed && this.mediaFailed)) {
-          this._tickChiptuneSequencer(this.songTime);
-        }
+        // Zero-latency instant music: play chiptune groove immediately while MP3 loads/decodes!
+        // The instant _decodeUrl finishes, _startBufferAt seamlessly takes over!
+        this._tickChiptuneSequencer(this.songTime);
       }
       return this.songTime;
     }
