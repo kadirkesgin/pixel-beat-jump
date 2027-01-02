@@ -2849,3 +2849,92 @@ body.pb-playing .smart-install-bar {
   font-size: 0.68rem;
   color: #5ceeff;
 }
+
+/* === v42: Minimal First-Run Menu, One-More-Run Box, Nickname Prompt, Mastery & Weekly Badges === */
+body.pb-first-run .header-actions,
+body.pb-first-run .wallet-strip,
+body.pb-first-run .mode-pills,
+body.pb-first-run .char-select-bar,
+body.pb-first-run .hero-chip-desc,
+body.pb-first-run .booster-loadout,
+body.pb-first-run #btnDailyChallenge,
+body.pb-first-run .overlay-secondary-row,
+body.pb-first-run #missionStrip,
+body.pb-first-run #adBannerSlot,
+body.pb-first-run .control-deck {
+  display: none !important;
+}
+
+body.pb-first-run #btnShowFullMenu {
+  display: inline-flex !important;
+  opacity: 0.8;
+}
+
+body.pb-first-run .overlay-card {
+  gap: 0.72rem;
+  padding-block: 1.4rem;
+}
+
+body.pb-first-run #btnPlay {
+  font-size: 0.9rem;
+  padding: 0.85rem 1.8rem;
+}
+
+.one-more-box {
+  display: grid;
+  gap: 0.28rem;
+  padding: 0.5rem 0.65rem;
+  margin-block: 0.35rem;
+  background: rgb(22 14 42 / 0.92);
+  border: 2px solid #5ceeff;
+  text-align: center;
+  font-size: 0.68rem;
+  line-height: 1.45;
+  color: #f4ecff;
+}
+
+.one-more-line--gold {
+  color: #ffd24c;
+  font-weight: 700;
+}
+
+.one-more-line--pink {
+  color: #ff9ed8;
+  font-weight: 700;
+}
+
+.one-more-line--green {
+  color: #3ce88b;
+  font-weight: 700;
+}
+
+.res-nick-prompt {
+  display: grid;
+  gap: 0.32rem;
+  padding: 0.5rem 0.65rem;
+  margin-block: 0.35rem;
+  background: rgb(16 32 48 / 0.92);
+  border: 2px solid #ffd24c;
+}
+
+.res-nick-prompt label {
+  font-size: 0.64rem;
+  color: #ffd24c;
+}
+
+.track-stars-row {
+  color: #ffd24c;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+}
+
+.weekly-badge {
+  background: rgb(60 232 139 / 0.18) !important;
+  border-color: #3ce88b !important;
+  color: #3ce88b !important;
+}
+
+.hero-chip-lvl {
+  font-size: 0.32rem;
+  color: #ffd24c;
+}

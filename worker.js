@@ -393,11 +393,12 @@ export default {
 // === Global Weekly Leaderboard & Funnel Analytics (SQLite Durable Objects) ===
 const OFFICIAL_TRACK_IDS = new Set(['starlight-hop', 'neon-rush', 'venom-pulse', 'classic-bit', 'hyper-bounce']);
 const ALLOWED_GRADES = new Set(['C', 'B', 'A', 'S', 'S+']);
-const ALLOWED_SKINS = new Set(['skin-classic', 'skin-cyber', 'skin-gold']);
+const ALLOWED_SKINS = new Set(['skin-classic', 'skin-season', 'skin-cyber', 'skin-gold']);
 const ALLOWED_ANALYTICS_EVENTS = new Set([
-  'page_view', 'game_start', 'game_finish', 'shop_open', 'checkout_click',
+  'page_view', 'session_start', 'game_start', 'game_finish', 'shop_open', 'checkout_click',
   'purchase_complete', 'daily_claim', 'mp3_upload', 'mp_room_create', 'share_click', 'ad_reward',
   'fever_trigger', 'revive_used', 'mission_complete', 'daily_challenge_start',
+  'track_preview_start', 'track_unlock', 'ghost_race_start', 'ghost_share', 'notif_opt_in',
 ]);
 
 function isAllowedLeaderboardTrack(track) {
@@ -514,10 +515,10 @@ export class LeaderboardDO extends DurableObject {
     };
   }
 
-  async getTop(limit = 20) {
+  async getTop(limit = 20, viewerKey = '') {
     const cleanLimit = Math.max(1, Math.min(20, Math.floor(Number(limit) || 20)));
     const rows = this.ctx.storage.sql.exec(
-      'SELECT player_name AS name, score, lap, acc, grade, skin, updated_at AS updatedAt FROM scores ORDER BY score DESC, updated_at ASC LIMIT ?',
+      'SELECT player_key, player_name AS name, score, lap, acc, grade, skin, updated_at AS updatedAt FROM scores ORDER BY score DESC, updated_at ASC LIMIT ?',
       cleanLimit
     ).toArray();
     return rows.map((r, i) => ({
@@ -529,6 +530,7 @@ export class LeaderboardDO extends DurableObject {
       grade: r.grade,
       skin: r.skin,
       updatedAt: Number(r.updatedAt),
+      isMe: Boolean(viewerKey && String(r.player_key) === viewerKey),
     }));
   }
 }
@@ -544,6 +546,14 @@ export class AnalyticsDO extends DurableObject {
           count INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY (event_name, label)
         );
+        CREATE TABLE IF NOT EXISTS cohorts (
+          uid TEXT PRIMARY KEY,
+          first_day TEXT NOT NULL,
+          last_day TEXT NOT NULL,
+          runs INTEGER NOT NULL DEFAULT 0,
+          seen_d1 INTEGER NOT NULL DEFAULT 0,
+          seen_d7 INTEGER NOT NULL DEFAULT 0
+        );
       `);
     });
   }
@@ -554,6 +564,52 @@ export class AnalyticsDO extends DurableObject {
        ON CONFLICT(event_name, label) DO UPDATE SET count = count + 1`,
       eventName, label
     );
+  }
+
+  async trackCohort(uid, day, isRun = false, cohortDays = 0) {
+    const row = this.ctx.storage.sql.exec(
+      'SELECT first_day, runs, seen_d1, seen_d7 FROM cohorts WHERE uid = ?',
+      uid
+    ).toArray()[0];
+    if (!row) {
+      const d1 = cohortDays >= 1 ? 1 : 0;
+      const d7 = cohortDays >= 7 ? 1 : 0;
+      this.ctx.storage.sql.exec(
+        'INSERT INTO cohorts (uid, first_day, last_day, runs, seen_d1, seen_d7) VALUES (?, ?, ?, ?, ?, ?)',
+        uid, day, day, isRun ? 1 : 0, d1, d7
+      );
+      return;
+    }
+    const diffDays = Math.max(
+      Math.floor(Number(cohortDays) || 0),
+      Math.max(0, Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${row.first_day}T00:00:00Z`)) / 86400000))
+    );
+    const nextD1 = row.seen_d1 || diffDays >= 1 ? 1 : 0;
+    const nextD7 = row.seen_d7 || diffDays >= 7 ? 1 : 0;
+    const nextRuns = (Number(row.runs) || 0) + (isRun ? 1 : 0);
+    this.ctx.storage.sql.exec(
+      'UPDATE cohorts SET last_day = ?, runs = ?, seen_d1 = ?, seen_d7 = ? WHERE uid = ?',
+      day, nextRuns, nextD1, nextD7, uid
+    );
+  }
+
+  async retentionSummary() {
+    const row = this.ctx.storage.sql.exec(
+      'SELECT COUNT(*) AS total, COALESCE(SUM(seen_d1), 0) AS d1, COALESCE(SUM(seen_d7), 0) AS d7, COALESCE(SUM(runs), 0) AS runs FROM cohorts'
+    ).one();
+    const totalUsers = Number(row.total) || 0;
+    const d1Users = Number(row.d1) || 0;
+    const d7Users = Number(row.d7) || 0;
+    const totalRuns = Number(row.runs) || 0;
+    return {
+      totalUsers,
+      d1Users,
+      d1RetentionPct: totalUsers > 0 ? Math.round((d1Users / totalUsers) * 100) : 0,
+      d7Users,
+      d7RetentionPct: totalUsers > 0 ? Math.round((d7Users / totalUsers) * 100) : 0,
+      totalRuns,
+      avgRunsPerUser: totalUsers > 0 ? Number((totalRuns / totalUsers).toFixed(2)) : 0,
+    };
   }
 
   async summary() {
@@ -580,10 +636,12 @@ async function handleLeaderboardRequest(request, url, env) {
     if (!isAllowedLeaderboardTrack(track)) {
       return jsonResponse({ error: 'Unknown track' }, 400, cors);
     }
+    const rawViewerKey = String(url.searchParams.get('playerKey') || '').trim();
+    const viewerKey = /^[a-zA-Z0-9_:-]{4,48}$/.test(rawViewerKey) ? rawViewerKey : '';
     const isDaily = track.startsWith('daily:');
     const period = isDaily ? track.slice(6) : week;
     const stub = env.LEADERBOARD.getByName(isDaily ? track : `${track}:${week}`);
-    const entries = await stub.getTop(20);
+    const entries = await stub.getTop(20, viewerKey);
     return jsonResponse({ ok: true, trackId: track, week: period, period, entries }, 200, cors);
   }
 
@@ -658,12 +716,18 @@ async function handleAnalyticsEvent(request, url, env) {
   const label = String(body && body.label || '')
     .replace(/[^a-zA-Z0-9_-]/g, '')
     .slice(0, 32);
+  const rawUid = String(body && body.uid || '').trim();
+  const uid = /^[0-9a-f]{12,48}$/i.test(rawUid) ? rawUid.toLowerCase() : '';
+  const cohortDays = Math.max(0, Math.min(3650, Math.floor(Number(body && body.cohortDays) || 0)));
   const day = utcDayKey(0);
 
   console.log(JSON.stringify({ event: 'analytics', type, label, day }));
   if (env.ANALYTICS) {
     try {
       await env.ANALYTICS.getByName(`day:${day}`).track(type, label);
+      if (uid) {
+        await env.ANALYTICS.getByName('cohorts:global').trackCohort(uid, day, type === 'game_finish', cohortDays);
+      }
     } catch {
       // Never block user experience if analytics write hits quota
     }
@@ -692,7 +756,8 @@ async function handleAnalyticsSummary(request, url, env) {
       return { day, ...data };
     })
   );
-  return jsonResponse({ ok: true, days });
+  const retention = await env.ANALYTICS.getByName('cohorts:global').retentionSummary();
+  return jsonResponse({ ok: true, retention, days });
 }
 
 // === Realtime WebSocket Multiplayer Rooms (SQLite + Hibernatable Durable Objects) ===
@@ -1332,7 +1397,7 @@ export class RoomDO extends DurableObject {
 
 // === Global Cloud Player Accounts (PBKDF2-SHA256 + Bearer Sessions + SQLite Durable Object) ===
 const ALLOWED_COSMETIC_IDS = new Set([
-  'skin-classic', 'skin-cyber', 'skin-gold',
+  'skin-classic', 'skin-season', 'skin-cyber', 'skin-gold',
   'stage-classic', 'stage-istanbul', 'stage-miami', 'stage-cairo', 'stage-tokyo', 'stage-custom',
 ]);
 const ACCOUNT_SESSION_TTL_MS = 90 * 86400 * 1000;
@@ -1476,6 +1541,24 @@ function sanitizeCloudAccountData(raw) {
     dailyStreak: {
       count: Math.floor(clampRoomNum(streakRaw.count, 0, 7, 0)),
       lastClaimDate,
+      freezeWeek: typeof streakRaw.freezeWeek === 'string' && /^\d{4}-W\d{2}$/.test(streakRaw.freezeWeek)
+        ? streakRaw.freezeWeek
+        : null,
+    },
+    trackStars: (() => {
+      const ts = src.trackStars && typeof src.trackStars === 'object' ? src.trackStars : {};
+      const out = {};
+      for (const tid of OFFICIAL_TRACK_IDS) {
+        const s = Math.floor(clampRoomNum(ts[tid], 0, 3, 0));
+        if (s > 0) out[tid] = s;
+      }
+      return out;
+    })(),
+    charXp: {
+      NOVA: Math.floor(clampRoomNum(src.charXp && src.charXp.NOVA, 0, 999999, 0)),
+      LUNA: Math.floor(clampRoomNum(src.charXp && src.charXp.LUNA, 0, 999999, 0)),
+      KAI: Math.floor(clampRoomNum(src.charXp && src.charXp.KAI, 0, 999999, 0)),
+      ZARA: Math.floor(clampRoomNum(src.charXp && src.charXp.ZARA, 0, 999999, 0)),
     },
     missionsCompleted: Math.floor(clampRoomNum(src.missionsCompleted, 0, 999999, 0)),
     customCity: {

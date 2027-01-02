@@ -158,7 +158,10 @@
     // Rosy cheek pixel
     px(ctx, ox + 9 * S, oy + 8 * S, 1 * S, 1 * S, '#ffb0cc');
 
-    // --- Royal Gold Crown for skin-gold ---
+    // --- Royal Gold Crown for skin-gold / Seasonal Sparkle for skin-season ---
+    const seasonInfo = (COSMETIC.skin === 'skin-season' && window.PBStore && window.PBStore.getCurrentSeasonInfo)
+      ? window.PBStore.getCurrentSeasonInfo()
+      : null;
     if (COSMETIC.skin === 'skin-gold') {
       px(ctx, ox + 5 * S, oy - 3 * S, 7 * S, 3 * S, '#000');
       px(ctx, ox + 6 * S, oy - 2 * S, 5 * S, 2 * S, '#ffd24c');
@@ -166,12 +169,16 @@
       px(ctx, ox + 8 * S, oy - 4 * S, 1 * S, 2 * S, '#fff3b0');
       px(ctx, ox + 10 * S, oy - 3 * S, 1 * S, 1 * S, '#fff3b0');
       px(ctx, ox + 8 * S, oy - 1 * S, 1 * S, 1 * S, '#ff3ea8');
+    } else if (seasonInfo) {
+      px(ctx, ox + 6 * S, oy - 2 * S, 5 * S, 2 * S, '#000');
+      px(ctx, ox + 7 * S, oy - 1 * S, 3 * S, 1 * S, seasonInfo.accent);
+      px(ctx, ox + 8 * S, oy - 2 * S, 1 * S, 1 * S, '#fff');
     }
 
     // --- Torso / Outfit (customized by equipped skin!) ---
-    const outfitTop = COSMETIC.skin === 'skin-gold' ? '#ffd24c' : (COSMETIC.skin === 'skin-cyber' ? '#0c1f33' : m.top);
-    const outfitBot = COSMETIC.skin === 'skin-gold' ? '#fff3b0' : (COSMETIC.skin === 'skin-cyber' ? '#5ceeff' : m.bottom);
-    const outfitShoe = COSMETIC.skin === 'skin-gold' ? '#ffd24c' : (COSMETIC.skin === 'skin-cyber' ? '#ff3ea8' : m.shoes);
+    const outfitTop = COSMETIC.skin === 'skin-gold' ? '#ffd24c' : (COSMETIC.skin === 'skin-cyber' ? '#0c1f33' : (seasonInfo ? seasonInfo.top : m.top));
+    const outfitBot = COSMETIC.skin === 'skin-gold' ? '#fff3b0' : (COSMETIC.skin === 'skin-cyber' ? '#5ceeff' : (seasonInfo ? seasonInfo.bot : m.bottom));
+    const outfitShoe = COSMETIC.skin === 'skin-gold' ? '#ffd24c' : (COSMETIC.skin === 'skin-cyber' ? '#ff3ea8' : (seasonInfo ? seasonInfo.shoe : m.shoes));
     px(ctx, ox + 5 * S, oy + 10 * S, 7 * S, 5 * S, '#000');
     px(ctx, ox + 6 * S, oy + 11 * S, 5 * S, 2 * S, outfitTop);
     px(ctx, ox + 6 * S, oy + 13 * S, 5 * S, 1 * S, outfitBot);

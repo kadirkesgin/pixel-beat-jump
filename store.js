@@ -32,15 +32,39 @@
     return '';
   }
 
-  function todayKey() {
-    const d = new Date();
+  function daysAgoKey(n) {
+    const now = new Date();
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - n);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
-  function yesterdayKey() {
-    const now = new Date();
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  function todayKey() { return daysAgoKey(0); }
+
+  function yesterdayKey() { return daysAgoKey(1); }
+
+  const CHAR_LEVEL_XP = [0, 250, 650, 1200, 2000, 3100, 4500, 6200, 8400, 11000];
+  const WEEKLY_FEATURED_POOL = ['neon-rush', 'venom-pulse', 'classic-bit', 'hyper-bounce'];
+
+  function getWeeklyFeaturedTrackId(weekKey = currentIsoWeekKey()) {
+    const m = String(weekKey || '').match(/^(\d{4})-W(\d{2})$/);
+    if (!m) return 'neon-rush';
+    const year = Number(m[1]) || 2027;
+    const week = Number(m[2]) || 1;
+    return WEEKLY_FEATURED_POOL[(year * 53 + week) % WEEKLY_FEATURED_POOL.length];
+  }
+
+  function getCurrentSeasonInfo() {
+    const month = new Date().getMonth(); // 0..11
+    if (month >= 2 && month <= 4) {
+      return { id: 'spring', labelTr: 'İLKBAHAR', labelEn: 'SPRING', top: '#3ce88b', bot: '#ff9ed8', shoe: '#ffffff', accent: '#ff9ed8' };
+    }
+    if (month >= 5 && month <= 7) {
+      return { id: 'summer', labelTr: 'YAZ', labelEn: 'SUMMER', top: '#ff9e42', bot: '#5ceeff', shoe: '#ffd24c', accent: '#ffd24c' };
+    }
+    if (month >= 8 && month <= 10) {
+      return { id: 'autumn', labelTr: 'SONBAHAR', labelEn: 'AUTUMN', top: '#d9534f', bot: '#f5b041', shoe: '#6e3a1f', accent: '#ffd24c' };
+    }
+    return { id: 'winter', labelTr: 'KIŞ', labelEn: 'WINTER', top: '#5ceeff', bot: '#e8f7ff', shoe: '#3b6db5', accent: '#b7f3ff' };
   }
 
   const DAILY_REWARDS = [
@@ -244,7 +268,7 @@
       bestScores: {},
       bestLap: 1,
       clientId: randomSaltHex(),
-      dailyStreak: { count: 0, lastClaimDate: null },
+      dailyStreak: { count: 0, lastClaimDate: null, freezeWeek: null },
       missions: STARTER_MISSIONS.map((m) => ({ ...m })),
       missionsCompleted: 0,
       runsPlayed: 0,
@@ -254,6 +278,10 @@
       trophies: [],
       feverCountTotal: 0,
       weeklyLeague: { week: currentIsoWeekKey(), points: 0 },
+      trackStars: {},
+      charXp: { NOVA: 0, LUNA: 0, KAI: 0, ZARA: 0 },
+      notificationsEnabled: false,
+      lastNotifDate: null,
       hapticsEnabled: true,
       processedSessions: [],
       purchases: [],
@@ -285,6 +313,9 @@
         ? {
             count: Math.max(0, Math.min(7, Math.floor(Number(parsed.dailyStreak.count) || 0))),
             lastClaimDate: typeof parsed.dailyStreak.lastClaimDate === 'string' ? parsed.dailyStreak.lastClaimDate : null,
+            freezeWeek: typeof parsed.dailyStreak.freezeWeek === 'string' && /^\d{4}-W\d{2}$/.test(parsed.dailyStreak.freezeWeek)
+              ? parsed.dailyStreak.freezeWeek
+              : null,
           }
         : base.dailyStreak,
       missionsCompleted: Math.max(0, Math.floor(Number(parsed.missionsCompleted) || 0)),
@@ -315,6 +346,25 @@
           ? { week: curWeek, points: Math.max(0, Math.floor(Number(wl.points) || 0)) }
           : { week: curWeek, points: 0 };
       })(),
+      trackStars: (() => {
+        const src = parsed.trackStars && typeof parsed.trackStars === 'object' ? parsed.trackStars : {};
+        const out = {};
+        for (const [k, v] of Object.entries(src)) {
+          const s = Math.max(0, Math.min(3, Math.floor(Number(v) || 0)));
+          if (s > 0 && typeof k === 'string' && k.length <= 32) out[k] = s;
+        }
+        return out;
+      })(),
+      charXp: {
+        NOVA: Math.max(0, Math.floor(Number(parsed.charXp && parsed.charXp.NOVA) || 0)),
+        LUNA: Math.max(0, Math.floor(Number(parsed.charXp && parsed.charXp.LUNA) || 0)),
+        KAI: Math.max(0, Math.floor(Number(parsed.charXp && parsed.charXp.KAI) || 0)),
+        ZARA: Math.max(0, Math.floor(Number(parsed.charXp && parsed.charXp.ZARA) || 0)),
+      },
+      notificationsEnabled: Boolean(parsed.notificationsEnabled),
+      lastNotifDate: typeof parsed.lastNotifDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.lastNotifDate)
+        ? parsed.lastNotifDate
+        : null,
       processedSessions: Array.isArray(parsed.processedSessions) ? parsed.processedSessions : [],
       purchases: Array.isArray(parsed.purchases) ? parsed.purchases : [],
     };
@@ -382,6 +432,21 @@
         const wb = b.weeklyLeague && b.weeklyLeague.week === curWeek ? (b.weeklyLeague.points || 0) : 0;
         return { week: curWeek, points: Math.max(wa, wb) };
       })(),
+      trackStars: (() => {
+        const out = { ...(a.trackStars || {}) };
+        for (const [k, v] of Object.entries(b.trackStars || {})) {
+          out[k] = Math.max(out[k] || 0, Math.max(0, Math.min(3, Math.floor(Number(v) || 0))));
+        }
+        return out;
+      })(),
+      charXp: {
+        NOVA: Math.max((a.charXp && a.charXp.NOVA) || 0, (b.charXp && b.charXp.NOVA) || 0),
+        LUNA: Math.max((a.charXp && a.charXp.LUNA) || 0, (b.charXp && b.charXp.LUNA) || 0),
+        KAI: Math.max((a.charXp && a.charXp.KAI) || 0, (b.charXp && b.charXp.KAI) || 0),
+        ZARA: Math.max((a.charXp && a.charXp.ZARA) || 0, (b.charXp && b.charXp.ZARA) || 0),
+      },
+      notificationsEnabled: Boolean(a.notificationsEnabled || b.notificationsEnabled),
+      lastNotifDate: a.lastNotifDate || b.lastNotifDate || null,
       processedSessions: Array.from(new Set([...a.processedSessions, ...b.processedSessions])).slice(-50),
       purchases: [...a.purchases, ...b.purchases].slice(-80),
       boostersMigratedV6: true,
@@ -1201,10 +1266,10 @@
       return true;
     }
 
-    bankRunRewards({ trackId, score, gold, lap = 1, doubleActive = false }) {
+    bankRunRewards({ trackId, score, gold, lap = 1, doubleActive = false, completed = false }) {
       const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
       const cleanGold = Math.max(0, Math.floor(Number(gold) || 0));
-      let basePoints = Math.max(0, Math.round(cleanScore * 0.015 + cleanGold * 2));
+      let basePoints = Math.max(0, Math.round(cleanScore * 0.03 + cleanGold * 2) + (completed ? 500 : 0));
       if (doubleActive) basePoints *= 2;
       const earnedPoints = this.state.vip ? Math.round(basePoints * 1.5) : basePoints;
       const vipBonus = earnedPoints - basePoints;
@@ -1398,14 +1463,118 @@
       return `g:${this.state.clientId}`;
     }
 
+    getWeeklyFeaturedTrackId() {
+      return getWeeklyFeaturedTrackId(currentIsoWeekKey());
+    }
+
+    isWeeklyFeaturedTrack(trackId) {
+      return Boolean(trackId && trackId === this.getWeeklyFeaturedTrackId());
+    }
+
+    isTrackPlayable(trackId) {
+      return this.isUnlocked(trackId) || this.isWeeklyFeaturedTrack(trackId);
+    }
+
+    getTrackStars(trackId) {
+      if (!trackId || !this.state.trackStars) return 0;
+      return Math.max(0, Math.min(3, Math.floor(Number(this.state.trackStars[trackId]) || 0)));
+    }
+
+    recordTrackMastery(trackId, score, acc) {
+      if (!trackId) return { stars: 0, prevStars: 0, improved: false };
+      if (!this.state.trackStars || typeof this.state.trackStars !== 'object') this.state.trackStars = {};
+      const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
+      const cleanAcc = Math.max(0, Math.min(100, Math.floor(Number(acc) || 0)));
+      let earned = 0;
+      if (cleanScore >= 30000 && cleanAcc >= 88) earned = 3;
+      else if (cleanScore >= 15000 && cleanAcc >= 75) earned = 2;
+      else if (cleanScore >= 5000 || cleanAcc >= 60) earned = 1;
+      const prevStars = this.getTrackStars(trackId);
+      const improved = earned > prevStars;
+      if (improved) {
+        this.state.trackStars[trackId] = earned;
+        this._save();
+        this._scheduleCloudSync(true);
+      }
+      return { stars: Math.max(prevStars, earned), earned, prevStars, improved };
+    }
+
+    getCharacterLevelInfo(member) {
+      const m = ALLOWED_CHARACTERS.has(member) ? member : 'NOVA';
+      const xp = Math.max(0, Math.floor(Number(this.state.charXp && this.state.charXp[m]) || 0));
+      let level = 1;
+      for (let i = 0; i < CHAR_LEVEL_XP.length; i++) {
+        if (xp >= CHAR_LEVEL_XP[i]) level = i + 1;
+      }
+      const curFloor = CHAR_LEVEL_XP[level - 1] || 0;
+      const nextXp = level < CHAR_LEVEL_XP.length ? CHAR_LEVEL_XP[level] : null;
+      const pct = nextXp
+        ? Math.max(0, Math.min(100, Math.round(((xp - curFloor) / (nextXp - curFloor)) * 100)))
+        : 100;
+      return {
+        member: m,
+        xp,
+        level,
+        nextLevelXp: nextXp,
+        pct,
+        scoreBonusPct: Math.min(18, (level - 1) * 2),
+      };
+    }
+
+    addCharacterXp(member, xpAmount) {
+      const m = ALLOWED_CHARACTERS.has(member) ? member : 'NOVA';
+      const add = Math.max(0, Math.floor(Number(xpAmount) || 0));
+      if (!this.state.charXp || typeof this.state.charXp !== 'object') {
+        this.state.charXp = { NOVA: 0, LUNA: 0, KAI: 0, ZARA: 0 };
+      }
+      const prev = this.getCharacterLevelInfo(m);
+      if (add > 0) {
+        this.state.charXp[m] = Math.min(999999, (this.state.charXp[m] || 0) + add);
+        this._save();
+        this._scheduleCloudSync(true);
+      }
+      const next = this.getCharacterLevelInfo(m);
+      return {
+        member: m,
+        prevLevel: prev.level,
+        level: next.level,
+        leveledUp: next.level > prev.level,
+        xp: next.xp,
+        pct: next.pct,
+        scoreBonusPct: next.scoreBonusPct,
+      };
+    }
+
+    isNotificationsEnabled() {
+      return Boolean(this.state.notificationsEnabled);
+    }
+
+    setNotificationsEnabled(val) {
+      this.state.notificationsEnabled = Boolean(val);
+      this._save();
+    }
+
+    canSendNotificationToday() {
+      return Boolean(this.state.notificationsEnabled && this.state.lastNotifDate !== todayKey());
+    }
+
+    markNotificationSentToday() {
+      this.state.lastNotifDate = todayKey();
+      this._save();
+    }
+
     getDailyStreakStatus() {
       const today = todayKey();
       const yesterday = yesterdayKey();
-      const st = this.state.dailyStreak || { count: 0, lastClaimDate: null };
+      const twoDaysAgo = daysAgoKey(2);
+      const curWeek = currentIsoWeekKey();
+      const st = this.state.dailyStreak || { count: 0, lastClaimDate: null, freezeWeek: null };
       const count = Math.max(0, Math.min(7, Math.floor(Number(st.count) || 0)));
       const last = st.lastClaimDate || null;
       const claimedToday = last === today;
-      const continuing = last === yesterday;
+      const freezeAvailable = st.freezeWeek !== curWeek;
+      const usedFreeze = !claimedToday && last === twoDaysAgo && count > 0 && freezeAvailable;
+      const continuing = last === yesterday || usedFreeze;
       const nextDay = claimedToday
         ? Math.min(7, Math.max(1, count))
         : (continuing ? (count % 7) + 1 : 1);
@@ -1416,6 +1585,8 @@
         canClaim: !claimedToday,
         streakCount,
         nextDay,
+        freezeAvailable,
+        usedFreeze,
       };
     }
 
@@ -1425,8 +1596,10 @@
         return { ok: false, already: true };
       }
       const nextDay = status.nextDay;
+      const prevFreezeWeek = (this.state.dailyStreak && this.state.dailyStreak.freezeWeek) || null;
+      const freezeWeek = status.usedFreeze ? currentIsoWeekKey() : prevFreezeWeek;
       const reward = DAILY_REWARDS.find((r) => r.day === nextDay) || DAILY_REWARDS[0];
-      this.state.dailyStreak = { count: nextDay, lastClaimDate: todayKey() };
+      this.state.dailyStreak = { count: nextDay, lastClaimDate: todayKey(), freezeWeek };
       this._ensureToday();
 
       if (reward.kind === 'points') {
@@ -1440,7 +1613,7 @@
 
       this._save();
       this._scheduleCloudSync(true);
-      return { ok: true, day: nextDay, reward };
+      return { ok: true, day: nextDay, reward, usedFreeze: Boolean(status.usedFreeze) };
     }
 
     getMissions() {
@@ -1579,5 +1752,7 @@
   PBStore.sanitizeCustomCity = sanitizeCustomCity;
   PBStore.TROPHY_DEFS = TROPHY_DEFS;
   PBStore.LEAGUE_TIERS = LEAGUE_TIERS;
+  PBStore.getCurrentSeasonInfo = getCurrentSeasonInfo;
+  PBStore.getWeeklyFeaturedTrackId = getWeeklyFeaturedTrackId;
   window.PBStore = PBStore;
 })();

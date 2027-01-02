@@ -179,6 +179,13 @@
   const btnScBuyMagnet = document.getElementById('btnScBuyMagnet');
   const btnScOpenMainShop = document.getElementById('btnScOpenMainShop');
   const btnNextStageContinue = document.getElementById('btnNextStageContinue');
+  const btnShowFullMenu = document.getElementById('btnShowFullMenu');
+  const resOneMoreBox = document.getElementById('resOneMoreBox');
+  const resNickPrompt = document.getElementById('resNickPrompt');
+  const resNickInput = document.getElementById('resNickInput');
+  const btnResGhostShare = document.getElementById('btnResGhostShare');
+  const btnResNotifyOptIn = document.getElementById('btnResNotifyOptIn');
+  const optNotifications = document.getElementById('optNotifications');
   const missionStrip = document.getElementById('missionStrip');
   const btnPlayIntro = document.getElementById('btnPlayIntro');
   const reviveOverlay = document.getElementById('reviveOverlay');
@@ -473,6 +480,14 @@
     setTxt('lblOptInteractiveNotes', 'lblOptInteractiveNotes');
     setTxt('lblOptJumpGuide', 'lblOptJumpGuide');
     setTxt('lblOptHaptics', 'lblOptHaptics');
+    setTxt('lblOptNotifications', 'lblOptNotifications');
+    setTxt('btnShowFullMenu', 'btnShowFullMenu');
+    setTxt('resNickLabel', 'resNickPromptLabel');
+    setTxt('btnResNickSave', 'resNickSaveBtn');
+    setTxt('btnResGhostShare', 'btnGhostShare');
+    setTxt('btnResNotifyOptIn', 'btnNotifyOptIn');
+    setTxt('btnResReplay', 'btnPlayOneMore');
+    if (resNickInput) resNickInput.placeholder = I18n.t('resNickPlaceholder');
     setTxt('cityBuilderTitle', 'cityBuilderTitle');
     setTxt('cityNameLabel', 'cityNameLabel');
     setTxt('citySkyLabel', 'citySkyLabel');
@@ -556,7 +571,10 @@
     if (changeUsernameInput) changeUsernameInput.placeholder = lang === 'en' ? 'e.g. nil_pro' : 'ör. nil_pro';
     if (activeTrack) {
       const diffMap = I18n.t('trackDiffLabels') || {};
-      activeTrackMeta.textContent = `${activeTrack.title} · ${activeTrack.bpm} BPM · ${diffMap[activeTrack.diffLabel] || activeTrack.diffLabel}`;
+      const tStars = store.getTrackStars ? store.getTrackStars(activeTrack.id) : 0;
+      const starStr = tStars > 0 ? ` · ${'★'.repeat(tStars)}${'☆'.repeat(3 - tStars)}` : '';
+      const wkTag = (store.isWeeklyFeaturedTrack && store.isWeeklyFeaturedTrack(activeTrack.id)) ? ` · ${I18n.t('weeklyTrackBadge')}` : '';
+      activeTrackMeta.textContent = `${activeTrack.title} · ${activeTrack.bpm} BPM · ${diffMap[activeTrack.diffLabel] || activeTrack.diffLabel}${starStr}${wkTag}`;
       populateSectionSelect();
     }
     if (tutorialOverlay && !tutorialOverlay.hidden) renderTutorialStep();
@@ -679,6 +697,15 @@
   let bossLootCards = [];
   let bossLootPicks = 0;
   let bossLootAdUsed = false;
+  let firstRunMenuExpanded = false;
+  let previewRunActive = false;
+  let previewRunRemaining = 0;
+  let previewPrevTrackId = null;
+  let activeGhostRace = null;
+  let ghostRecordedSamples = [];
+  let ghostSampleTimer = 0;
+  let lastNotifCheckKey = '';
+  let lastSubmittedRunPayload = null;
   let cityDraft = store.getCustomCity ? store.getCustomCity() : { name: 'MY CITY', sky: 'sunset', arch: 'istanbul', neon: '#ff3ea8', weather: 'stars', road: 'midnight' };
   const WORLD_TOUR_STAGES = ['stage-classic', 'stage-istanbul', 'stage-miami', 'stage-cairo', 'stage-tokyo'];
   let playerTrail = [];
@@ -880,16 +907,98 @@
     showShopToast._timer = setTimeout(() => { shopToast.textContent = ''; }, 3500);
   }
 
+  function getCohortUid() {
+    try {
+      let uid = localStorage.getItem('pb_cohort_uid_v1');
+      if (!uid || !/^[0-9a-f]{16,48}$/i.test(uid)) {
+        const bytes = new Uint8Array(12);
+        if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+        else for (let i = 0; i < 12; i++) bytes[i] = Math.floor(Math.random() * 256);
+        uid = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem('pb_cohort_uid_v1', uid);
+      }
+      return uid;
+    } catch {
+      return '';
+    }
+  }
+
+  function getCohortDays() {
+    try {
+      const today = getUtcTodayKey();
+      let installDay = localStorage.getItem('pb_install_date_v1');
+      if (!installDay || !/^\d{4}-\d{2}-\d{2}$/.test(installDay)) {
+        installDay = today;
+        localStorage.setItem('pb_install_date_v1', installDay);
+      }
+      return Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${installDay}T00:00:00Z`)) / 86400000));
+    } catch {
+      return 0;
+    }
+  }
+
   function trackEvent(event, label = '') {
     try {
       if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+      const uid = getCohortUid();
+      const cohortDays = getCohortDays();
       fetch('/api/analytics/event', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event, label }),
+        body: JSON.stringify({ event, label, uid, cohortDays }),
         keepalive: true,
       }).catch(() => {});
     } catch {}
+  }
+
+  function syncFirstRunMenuMode() {
+    const isFirstRun = !firstRunMenuExpanded
+      && ((store.state && store.state.runsPlayed) || 0) === 0
+      && !store.getCurrentUser()
+      && !(store.state && Array.isArray(store.state.purchases) && store.state.purchases.length > 0);
+    document.body.classList.toggle('pb-first-run', isFirstRun);
+  }
+
+  function maybeNotifyRivalPassed(rivalName, trackTitle) {
+    if (!store.canSendNotificationToday || !store.canSendNotificationToday()) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const key = `${rivalName}:${trackTitle}`;
+    if (lastNotifCheckKey === key) return;
+    lastNotifCheckKey = key;
+    store.markNotificationSentToday();
+    try {
+      new Notification(I18n.t('notifyRivalTitle'), {
+        body: I18n.t('notifyRivalBody', rivalName, trackTitle),
+        icon: 'icon-192.png',
+      });
+    } catch {}
+  }
+
+  function bytesToBase64Url(arr) {
+    let bin = '';
+    for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i] & 255);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  function base64UrlToBytes(str) {
+    const clean = String(str || '').replace(/-/g, '+').replace(/_/g, '/');
+    const pad = clean.length % 4 === 0 ? '' : '='.repeat(4 - (clean.length % 4));
+    const bin = atob(clean + pad);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function startTrackPreview(track) {
+    if (!track || window.__pbForceUpdateActive) return;
+    previewPrevTrackId = activeTrack ? activeTrack.id : store.getSelectedTrackId();
+    previewRunActive = true;
+    previewRunRemaining = 25;
+    mpMode = 'solo';
+    loadTrack(track);
+    if (shopDialog && shopDialog.open) shopDialog.close();
+    trackEvent('track_preview_start', track.id);
+    startGame(Math.min(32, getDefaultPlayBeat()), 0.9);
   }
 
   function refreshDailyBadge() {
@@ -1004,8 +1113,9 @@
     charSelectBar.querySelectorAll('.hero-chip').forEach((btn) => {
       const hero = btn.dataset.hero;
       btn.setAttribute('aria-pressed', String(hero === selected));
+      const lvlInfo = store.getCharacterLevelInfo ? store.getCharacterLevelInfo(hero) : { level: 1 };
       const tagEl = btn.querySelector('.hero-chip-tag');
-      if (tagEl && tags[hero]) tagEl.textContent = tags[hero];
+      if (tagEl && tags[hero]) tagEl.textContent = `${tags[hero]} · Lv.${lvlInfo.level}`;
     });
     if (heroPowerDesc && descs[selected]) heroPowerDesc.textContent = descs[selected];
   }
@@ -1180,11 +1290,17 @@
     cachedTrackLeaderboard = [];
     if (!trackKey || (location.protocol !== 'http:' && location.protocol !== 'https:')) return;
     try {
-      const resp = await fetch(`/api/leaderboard?track=${encodeURIComponent(trackKey)}`, { cache: 'no-store' });
+      const pKey = store.getLeaderboardPlayerKey ? store.getLeaderboardPlayerKey() : '';
+      const resp = await fetch(`/api/leaderboard?track=${encodeURIComponent(trackKey)}&playerKey=${encodeURIComponent(pKey)}`, { cache: 'no-store' });
       if (!resp.ok) return;
       const data = await resp.json();
       if (data && Array.isArray(data.entries)) {
         cachedTrackLeaderboard = data.entries;
+        const myBest = store.getBestScore ? store.getBestScore(activeTrack.id) : 0;
+        if (myBest > 0 && store.canSendNotificationToday && store.canSendNotificationToday()) {
+          const ahead = data.entries.find((e) => e && !e.isMe && e.score > myBest);
+          if (ahead) maybeNotifyRivalPassed(ahead.name, activeTrack.title.split(' (')[0]);
+        }
       }
     } catch {}
   }
@@ -1207,11 +1323,10 @@
       triggerHaptic('quest');
     }
     if (cachedTrackLeaderboard.length > 0) {
-      const myName = getDisplayName();
       for (const entry of cachedTrackLeaderboard) {
-        if (!entry || entry.name === myName || passedRivalNames.has(entry.name)) continue;
+        if (!entry || entry.isMe || passedRivalNames.has(`${entry.rank}:${entry.name}`)) continue;
         if (sInt > entry.score && entry.score >= 500) {
-          passedRivalNames.add(entry.name);
+          passedRivalNames.add(`${entry.rank}:${entry.name}`);
           const isEn = I18n && I18n.getLang() === 'en';
           activePopups.push({
             text: isEn ? `🔥 PASSED ${entry.name}!` : `🔥 ${entry.name} GEÇİLDİ!`,
@@ -1237,6 +1352,8 @@
     refreshDailyBadge();
     updateDailyChallengeButton();
     renderMissionStrip();
+    syncFirstRunMenuMode();
+    syncHeroSelectUI();
     const pts = store.getPoints();
     const gld = store.getTotalGold();
     const vip = store.isVip();
@@ -1315,8 +1432,12 @@
     shopPanelTracks.innerHTML = '';
     for (const track of Tracks.TRACKS) {
       const unlocked = store.isUnlocked(track.id);
+      const isWeeklyFeatured = Boolean(store.isWeeklyFeaturedTrack && store.isWeeklyFeaturedTrack(track.id));
+      const isPlayable = unlocked || isWeeklyFeatured;
       const isSelected = activeTrack.id === track.id;
       const best = store.getBestScore(track.id);
+      const masteryStars = store.getTrackStars ? store.getTrackStars(track.id) : 0;
+      const masteryStr = masteryStars > 0 ? `${'★'.repeat(masteryStars)}${'☆'.repeat(3 - masteryStars)}` : '';
       const stars = '★'.repeat(track.difficulty) + '☆'.repeat(5 - track.difficulty);
 
       const card = document.createElement('article');
@@ -1331,19 +1452,23 @@
       const tRarities = I18n.t('trackRarities') || {};
       const tDescs = I18n.t('trackDescriptions') || {};
       const isEnLang = I18n.getLang() === 'en';
+      const badgeText = isWeeklyFeatured
+        ? `${I18n.t('weeklyTrackBadge')}${isSelected ? (isEnLang ? ' · SELECTED' : ' · SEÇİLİ') : ''}`
+        : `${tRarities[track.rarity] || track.rarity || (unlocked ? (isEnLang ? 'OPEN' : 'AÇIK') : (isEnLang ? 'LOCKED' : 'KİLİTLİ'))}${isSelected ? (isEnLang ? ' · SELECTED' : ' · SEÇİLİ') : ''}`;
       card.innerHTML = `
         <div class="track-card-top">
           <div>
             <h2 class="track-card-title">${track.title}</h2>
             <p class="track-card-sub">${track.artist}</p>
           </div>
-          <span class="track-badge">${tRarities[track.rarity] || track.rarity || (unlocked ? (isEnLang ? 'OPEN' : 'AÇIK') : (isEnLang ? 'LOCKED' : 'KİLİTLİ'))}${isSelected ? (isEnLang ? ' · SELECTED' : ' · SEÇİLİ') : ''}</span>
+          <span class="track-badge${isWeeklyFeatured ? ' weekly-badge' : ''}">${badgeText}</span>
         </div>
         <div>
-          <p class="track-card-desc">${tDescs[track.id] || track.description}</p>
+          <p class="track-card-desc">${tDescs[track.id] || track.description}${isWeeklyFeatured ? ` <strong style="color:#3ce88b">${I18n.t('weeklyTrackBonus')}</strong>` : ''}</p>
           <div class="track-card-meta">
             <span>${track.bpm} BPM</span>
             <span>${stars}</span>
+            ${masteryStr ? `<span class="track-stars-row">${masteryStr}</span>` : ''}
             ${best > 0 ? `<span>${isEnLang ? 'BEST' : 'REKOR'}: ${formatNum(best)}</span>` : ''}
           </div>
           ${!unlocked ? `
@@ -1362,19 +1487,29 @@
       `;
 
       const actions = card.querySelector('.track-card-actions');
-      if (unlocked) {
+      if (isPlayable) {
         const playBtn = document.createElement('button');
         playBtn.type = 'button';
         playBtn.className = 'px-btn px-btn--pink';
         playBtn.textContent = isSelected ? I18n.t('btnPlayThis') : I18n.t('btnSelectPlay');
         playBtn.addEventListener('click', () => {
-          store.selectTrack(track.id);
+          previewRunActive = false;
+          if (unlocked) store.selectTrack(track.id);
           loadTrack(track);
           shopDialog.close();
           startGame(getDefaultPlayBeat());
         });
         actions.appendChild(playBtn);
-      } else {
+      }
+      if (!unlocked) {
+        if (!isWeeklyFeatured) {
+          const tryBtn = document.createElement('button');
+          tryBtn.type = 'button';
+          tryBtn.className = 'px-btn px-btn--cyan';
+          tryBtn.textContent = I18n.t('btnTryTrack25s');
+          tryBtn.addEventListener('click', () => startTrackPreview(track));
+          actions.appendChild(tryBtn);
+        }
         const canAfford = pts >= track.pricePoints;
         const ptsBtn = document.createElement('button');
         ptsBtn.type = 'button';
@@ -1386,6 +1521,7 @@
           const res = store.buyTrackWithPoints(track.id);
           if (res.ok) {
             audio.sfxUnlock();
+            trackEvent('track_unlock', `${track.id}_d${getCohortDays()}`);
             loadTrack(track);
             showShopToast(`✓ ${track.title} açıldı!`);
             renderShop();
@@ -1396,12 +1532,14 @@
         });
         actions.appendChild(ptsBtn);
 
-        const buyBtn = document.createElement('button');
-        buyBtn.type = 'button';
-        buyBtn.className = 'px-btn px-btn--pink';
-        buyBtn.textContent = paddleBuyLabel(track);
-        buyBtn.addEventListener('click', () => openCheckout(track));
-        actions.appendChild(buyBtn);
+        if (track.priceTRY > 0) {
+          const buyBtn = document.createElement('button');
+          buyBtn.type = 'button';
+          buyBtn.className = 'px-btn px-btn--pink';
+          buyBtn.textContent = paddleBuyLabel(track);
+          buyBtn.addEventListener('click', () => openCheckout(track));
+          actions.appendChild(buyBtn);
+        }
       }
 
       shopPanelTracks.appendChild(card);
@@ -1493,12 +1631,15 @@
             if (r.ok) { audio.sfxUnlock(); showShopToast(`✓ ${r.message}`); renderShop(); }
             else { audio.sfxMiss(); showShopToast(r.reason); }
           });
-          const sBtn = document.createElement('button');
-          sBtn.type = 'button';
-          sBtn.className = 'px-btn px-btn--pink';
-          sBtn.textContent = paddleBuyLabel(item);
-          sBtn.addEventListener('click', () => openCheckout(item));
-          actions.append(pBtn, sBtn);
+          actions.appendChild(pBtn);
+          if (item.priceTRY > 0) {
+            const sBtn = document.createElement('button');
+            sBtn.type = 'button';
+            sBtn.className = 'px-btn px-btn--pink';
+            sBtn.textContent = paddleBuyLabel(item);
+            sBtn.addEventListener('click', () => openCheckout(item));
+            actions.appendChild(sBtn);
+          }
         }
         shopPanelCosmetics.appendChild(card);
       }
@@ -1922,10 +2063,17 @@
     }
   }
 
-  function bankCurrentRunIfNeeded() {
-    if (rewardsBanked || runUsedAuto || (score < 50 && gold === 0)) return 0;
+  function bankCurrentRunIfNeeded(completed = false) {
+    if (rewardsBanked || runUsedAuto || previewRunActive || (score < 50 && gold === 0)) return 0;
     rewardsBanked = true;
-    const reward = store.bankRunRewards({ trackId: activeTrack.id, score, gold, lap, doubleActive: runBoosters.double });
+    const reward = store.bankRunRewards({
+      trackId: activeTrack.id,
+      score,
+      gold,
+      lap,
+      doubleActive: runBoosters.double,
+      completed: Boolean(completed),
+    });
     return reward.earnedPoints || 0;
   }
 
@@ -2937,6 +3085,8 @@
     trailAccum = 0;
     playerTrail = [];
     slamRings = [];
+    ghostRecordedSamples = [];
+    ghostSampleTimer = 0;
     bouncingBalls = [];
     bossProjectiles = [];
     activeBoss = null;
@@ -3297,6 +3447,13 @@
       activeDailyConfig = null;
       loadTrack(Tracks.getTrackById(store.getSelectedTrackId()));
     }
+    if (previewRunActive) {
+      previewRunActive = false;
+      previewRunRemaining = 0;
+      const restoreId = previewPrevTrackId || store.getSelectedTrackId();
+      previewPrevTrackId = null;
+      loadTrack(Tracks.getTrackById(restoreId));
+    }
     audio.stop();
     keys.left = false;
     keys.right = false;
@@ -3408,9 +3565,8 @@
       return I18n.t('reviveHookNewPB', formatNum(sInt));
     }
     if (cachedTrackLeaderboard.length > 0) {
-      const myName = getDisplayName();
       const ahead = cachedTrackLeaderboard
-        .filter((e) => e && e.name !== myName && e.score > sInt)
+        .filter((e) => e && !e.isMe && e.score > sInt)
         .sort((a, b) => a.score - b.score)[0];
       if (ahead && ahead.score - sInt <= 4000) {
         return I18n.t('reviveHookRival', ahead.name, formatNum(ahead.score - sInt));
@@ -3535,7 +3691,11 @@
     if (btnMenu) btnMenu.disabled = false;
     btnPause.disabled = true;
 
-    const earnedPoints = bankCurrentRunIfNeeded();
+    const prevTrackBest = store.getBestScore ? store.getBestScore(activeTrack.id) : 0;
+    const isPreviewEnd = previewRunActive;
+    const previewTrackTitle = activeTrack.title.split(' (')[0];
+    const previewUnlockCost = activeTrack.pricePoints || 0;
+    const earnedPoints = isPreviewEnd ? 0 : bankCurrentRunIfNeeded(true);
     const total = hitsTotal + missesTotal;
     const acc = total > 0 ? Math.round((hitsTotal / total) * 100) : 100;
     let grade = 'C';
@@ -3545,9 +3705,11 @@
     else if (acc >= 55) grade = 'B';
 
     const rateStr = Number(runBoosters.speedRate || 1).toFixed(2);
-    let titleTxt = isGameOver
-      ? `${I18n.t('resStageLabel', lap, stageNum, rateStr)} · ${gameMode === 'arcade' ? I18n.t('resLivesOut') : I18n.t('resHypeOut')}`
-      : `${activeTrack.title.split(' (')[0]} (${I18n.getLang() === 'en' ? 'LAP' : 'TUR'} ${lap})`;
+    let titleTxt = isPreviewEnd
+      ? I18n.t('previewEndedTitle', previewTrackTitle)
+      : (isGameOver
+        ? `${I18n.t('resStageLabel', lap, stageNum, rateStr)} · ${gameMode === 'arcade' ? I18n.t('resLivesOut') : I18n.t('resHypeOut')}`
+        : `${previewTrackTitle} (${I18n.getLang() === 'en' ? 'LAP' : 'TUR'} ${lap})`);
     if (mpMode === 'local2p') {
       const winner = score >= player2.score ? `${local2pCfg.p1Name} (${formatNum(score)})` : `${local2pCfg.p2Name} (${formatNum(player2.score)})`;
       titleTxt = I18n.t('resWinner', winner);
@@ -3557,16 +3719,34 @@
     }
     const finalScoreInt = Math.floor(score);
     let dailyBonusGranted = false;
-    if (!runUsedAuto && isDailyChallengeRun && activeDailyConfig && store.recordDailyChallengeRun) {
+    if (!runUsedAuto && !isPreviewEnd && isDailyChallengeRun && activeDailyConfig && store.recordDailyChallengeRun) {
       const dRes = store.recordDailyChallengeRun(activeDailyConfig.dateKey, finalScoreInt);
       dailyBonusGranted = Boolean(dRes && dRes.firstClearBonus);
     }
     let rookieInfo = null;
-    if (!runUsedAuto && store.recordCompletedRun) {
+    if (!runUsedAuto && !isPreviewEnd && store.recordCompletedRun) {
       rookieInfo = store.recordCompletedRun();
     }
-    if (!runUsedAuto && store.addWeeklyLeaguePoints && finalScoreInt > 0) {
+    if (!runUsedAuto && !isPreviewEnd && store.addWeeklyLeaguePoints && finalScoreInt > 0) {
       store.addWeeklyLeaguePoints(Math.round(finalScoreInt * 0.1));
+    }
+    let masteryInfo = null;
+    let heroXpInfo = null;
+    if (!runUsedAuto && !isPreviewEnd) {
+      if (store.recordTrackMastery) {
+        masteryInfo = store.recordTrackMastery(activeTrack.id, finalScoreInt, acc);
+      }
+      if (store.addCharacterXp) {
+        const xpMult = (store.isWeeklyFeaturedTrack && store.isWeeklyFeaturedTrack(activeTrack.id)) ? 2 : 1;
+        heroXpInfo = store.addCharacterXp(player.member, Math.round(finalScoreInt / 40) * xpMult);
+      }
+    }
+    if (isPreviewEnd) {
+      previewRunActive = false;
+      previewRunRemaining = 0;
+      const restoreId = previewPrevTrackId || store.getSelectedTrackId();
+      previewPrevTrackId = null;
+      loadTrack(Tracks.getTrackById(restoreId));
     }
     lastResultSummary = {
       score: finalScoreInt,
@@ -3577,10 +3757,12 @@
     if (btnResShare) btnResShare.textContent = I18n.t('btnResShare');
 
     document.getElementById('resultsTitle').textContent = titleTxt;
-    document.getElementById('resGrade').textContent = grade;
+    document.getElementById('resGrade').textContent = isPreviewEnd ? '🎧' : grade;
     const nextLocked = Tracks.TRACKS.find((t) => !store.isUnlocked(t.id));
     let rewardMsg = '';
-    if (runUsedAuto) {
+    if (isPreviewEnd) {
+      rewardMsg = I18n.t('previewEndedDesc', formatNum(previewUnlockCost));
+    } else if (runUsedAuto) {
       rewardMsg = I18n.t('autoRunNoWalletRewards');
     } else {
       if (dailyBonusGranted) {
@@ -3599,6 +3781,62 @@
       }
     }
     document.getElementById('resRewardBanner').textContent = rewardMsg;
+
+    // "Bir Tur Daha" Hooks Box
+    if (resOneMoreBox) {
+      resOneMoreBox.replaceChildren();
+      const lines = [];
+      if (!isPreviewEnd && !runUsedAuto) {
+        if (prevTrackBest > 0 && finalScoreInt > prevTrackBest) {
+          lines.push({ cls: 'one-more-line--gold', txt: I18n.t('oneMoreNewRecord', formatNum(finalScoreInt - prevTrackBest)) });
+        } else if (prevTrackBest > finalScoreInt) {
+          lines.push({ cls: 'one-more-line--pink', txt: I18n.t('oneMoreRecordGap', formatNum(prevTrackBest - finalScoreInt)) });
+        }
+        if (nextLocked) {
+          const left = Math.max(0, nextLocked.pricePoints - store.getPoints());
+          const shortName = nextLocked.title.split(' (')[0];
+          if (left > 0) {
+            const runsEst = Math.max(1, Math.ceil(left / Math.max(500, earnedPoints)));
+            lines.push({ cls: '', txt: I18n.t('oneMoreRunsToTrack', shortName, runsEst) });
+          } else {
+            lines.push({ cls: 'one-more-line--green', txt: I18n.t('oneMoreTrackReady', shortName) });
+          }
+        }
+        if (masteryInfo) {
+          lines.push({ cls: 'track-stars-row', txt: `${'★'.repeat(masteryInfo.stars)}${'☆'.repeat(3 - masteryInfo.stars)}` });
+        }
+        if (heroXpInfo && heroXpInfo.leveledUp) {
+          lines.push({ cls: 'one-more-line--green', txt: I18n.t('heroLevelUp', player.member, heroXpInfo.level) });
+        }
+        if (activeGhostRace && activeGhostRace.trackId === activeTrack.id) {
+          lines.push(finalScoreInt >= activeGhostRace.score
+            ? { cls: 'one-more-line--green', txt: I18n.t('ghostWin', activeGhostRace.name) }
+            : { cls: 'one-more-line--pink', txt: I18n.t('ghostLose', activeGhostRace.name, formatNum(activeGhostRace.score - finalScoreInt)) });
+        }
+      }
+      for (const l of lines) {
+        const div = document.createElement('div');
+        if (l.cls) div.className = l.cls;
+        div.textContent = l.txt;
+        resOneMoreBox.appendChild(div);
+      }
+      resOneMoreBox.hidden = lines.length === 0;
+    }
+
+    // Ask nickname after first good score (replaces generic "Oyuncu")
+    if (resNickPrompt) {
+      const needsNick = !isPreviewEnd && !runUsedAuto && !store.getCurrentUser()
+        && !(store.getNickname && store.getNickname()) && finalScoreInt >= 3000;
+      resNickPrompt.hidden = !needsNick;
+      if (needsNick && resNickInput) resNickInput.value = '';
+    }
+
+    // Show opt-in notification button if supported & not yet enabled
+    if (btnResNotifyOptIn) {
+      const canOffer = typeof Notification !== 'undefined' && Notification.permission !== 'denied'
+        && !(store.isNotificationsEnabled && store.isNotificationsEnabled() && Notification.permission === 'granted');
+      btnResNotifyOptIn.hidden = !canOffer || runUsedAuto || isPreviewEnd;
+    }
 
     if (resRookieBanner) {
       if (rookieInfo && rookieInfo.rookieGiftGranted) {
@@ -3665,8 +3903,8 @@
       ? `daily:${activeDailyConfig.dateKey}`
       : activeTrack.id;
     const isOfficialTrack = isDailyChallengeRun || Tracks.TRACKS.some((t) => t.id === activeTrack.id);
-    if (!runUsedAuto && isOfficialTrack && finalScoreInt > 0 && (location.protocol === 'http:' || location.protocol === 'https:')) {
-      submitScoreToLeaderboard({
+    if (!isPreviewEnd && !runUsedAuto && isOfficialTrack && finalScoreInt > 0 && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      lastSubmittedRunPayload = {
         trackId: lbTargetTrack,
         playerKey: store.getLeaderboardPlayerKey(),
         playerName: getDisplayName(),
@@ -3676,7 +3914,8 @@
         grade,
         skin: store.getEquippedSkin(),
         auto: false,
-      });
+      };
+      submitScoreToLeaderboard(lastSubmittedRunPayload);
     }
 
     if (!resultsDialog.open) resultsDialog.showModal();
@@ -3811,7 +4050,10 @@
     const lang = I18n.getLang();
     const st = store.getDailyStreakStatus();
     if (dailyStreakSub) {
-      dailyStreakSub.innerHTML = I18n.t('dailyStreakText', st.streakCount);
+      const baseText = I18n.t('dailyStreakText', st.streakCount);
+      dailyStreakSub.innerHTML = st.usedFreeze
+        ? `${baseText}<br><strong style="color:#3ce88b">${I18n.t('streakFreezeSaved')}</strong>`
+        : baseText;
     }
     dailyRewardGrid.replaceChildren();
     for (const r of st.rewards) {
@@ -3859,7 +4101,8 @@
     renderWalletUI();
     renderDailyModal();
     const label = I18n.getLang() === 'en' ? res.reward.labelEn : res.reward.labelTr;
-    showPaymentBanner(I18n.t('dailyClaimToast', res.day, label));
+    const toastMsg = I18n.t('dailyClaimToast', res.day, label);
+    showPaymentBanner(res.usedFreeze ? `${I18n.t('streakFreezeSaved')} · ${toastMsg}` : toastMsg);
   });
 
   // === Global Weekly Top 20 Leaderboard ===
@@ -3897,11 +4140,10 @@
       return;
     }
     if (lbStatus) lbStatus.textContent = '';
-    const myName = getDisplayName();
     for (const entry of entries) {
       const li = document.createElement('li');
       const topCls = entry.rank <= 3 ? ` lb-row--top${entry.rank}` : '';
-      const meCls = entry.name === myName ? ' lb-row--me' : '';
+      const meCls = entry.isMe === true ? ' lb-row--me' : '';
       li.className = `lb-row${topCls}${meCls}`;
 
       const rankSpan = document.createElement('span');
@@ -3939,7 +4181,8 @@
     if (lbStatus) lbStatus.textContent = I18n.t('lbLoading');
     if (lbList) lbList.replaceChildren();
     try {
-      const resp = await fetch(`/api/leaderboard?track=${encodeURIComponent(cleanTrack)}`, { cache: 'no-store' });
+      const pKey = store.getLeaderboardPlayerKey ? store.getLeaderboardPlayerKey() : '';
+      const resp = await fetch(`/api/leaderboard?track=${encodeURIComponent(cleanTrack)}&playerKey=${encodeURIComponent(pKey)}`, { cache: 'no-store' });
       if (!resp.ok) throw new Error('lb_failed');
       const data = await resp.json();
       if (leaderboardWeekBadge && (data.period || data.week)) {
@@ -4289,6 +4532,20 @@
     runElapsed += dt;
     songTime = audio.tick();
     currentBeat = (songTime - BEAT_OFFSET) / BEAT_SEC;
+
+    if (previewRunActive) {
+      previewRunRemaining = Math.max(0, previewRunRemaining - dt);
+      if (previewRunRemaining <= 0) {
+        finishGame(false);
+        return;
+      }
+    } else if (!bossArenaActive) {
+      ghostSampleTimer += dt;
+      if (ghostSampleTimer >= 0.4 && ghostRecordedSamples.length < 240) {
+        ghostSampleTimer = 0;
+        ghostRecordedSamples.push(Math.max(0, Math.min(255, Math.round(player.y))));
+      }
+    }
 
     const pct = Math.max(0, Math.min(100, (songTime / activeChart.duration) * 100));
     progressFill.style.inlineSize = `${pct}%`;
@@ -4699,7 +4956,8 @@
             hype = Math.min(100, hype + (isPerfect ? 4.2 : 3.2) + (isComboMilestone ? 10 : 0));
             const feverMult = feverTimer > 0 ? 3 : 1;
             const floorBonus = playerFloor === 3 ? 1.5 : (playerFloor === 2 ? 1.25 : 1);
-            const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1) * feverMult * floorBonus;
+            const heroLvlMult = store.getCharacterLevelInfo ? (1 + store.getCharacterLevelInfo(player.member).scoreBonusPct / 100) : 1;
+            const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1) * feverMult * floorBonus * heroLvlMult;
             if (combo > stageMaxCombo) stageMaxCombo = combo;
             const pts = Math.round(((isPerfect ? 210 : 150) + p.tier * 25) * mult);
             score += pts;
@@ -4971,7 +5229,8 @@
         if (combo > maxCombo) maxCombo = combo;
         const isComboMilestone = combo % 10 === 0;
         hype = Math.min(100, hype + 5 + (isComboMilestone ? 10 : 0));
-        const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1) * (feverTimer > 0 ? 3 : 1);
+        const heroLvlMult = store.getCharacterLevelInfo ? (1 + store.getCharacterLevelInfo(player.member).scoreBonusPct / 100) : 1;
+        const mult = (1 + Math.min(2.5, Math.floor(combo / 10) * 0.25)) * diff.scoreMult * (runBoosters.double ? 2 : 1) * (feverTimer > 0 ? 3 : 1) * heroLvlMult;
         const pts = Math.round((sh.big ? 400 : (sh.aerial ? 300 : 250)) * mult);
         score += pts;
         addFeverCharge(sh.big ? 12 : 9);
@@ -5262,6 +5521,17 @@
     const isSquadMode = !bossArenaActive && (sec.mode === 'squad' || sec.mode === 'rooftop');
 
     if (bossArenaActive || sec.mode !== 'outro') {
+      // Render Async Ghost Race Opponent!
+      if (activeGhostRace && activeGhostRace.trackId === activeTrack.id && !bossArenaActive) {
+        const gSamples = activeGhostRace.samples;
+        if (gSamples && gSamples.length > 0) {
+          const gIdx = Math.min(gSamples.length - 1, Math.max(0, songTime / 0.4));
+          const i0 = Math.floor(gIdx);
+          const i1 = Math.min(gSamples.length - 1, i0 + 1);
+          const gy = gSamples[i0] + (gSamples[i1] - gSamples[i0]) * (gIdx - i0);
+          Sprites.drawCustomMember(ctx, activeGhostRace.member, activeGhostRace.skin, REF_X + 26, gy, animClock + 0.3, gy < SIDEWALK_Y - 6, `👻 ${activeGhostRace.name}`, 0.52);
+        }
+      }
       // Render Remote Online Friends Live on Canvas!
       if (mpMode === 'online' && mp.isConnected()) {
         for (const rp of mp.getRemotePlayers()) {
@@ -5428,7 +5698,36 @@
       Sprites.drawOutroLogo(ctx, W / 2, -60 + outroT * 235, Math.min(1, outroT * 1.4));
     }
 
-    Sprites.drawHud(ctx, score, gold, combo, lives, hype, gameMode, W, player.member, isSquadMode, runBoosters);
+    if (Sprites.drawHud) {
+      Sprites.drawHud(ctx, score, gold, combo, lives, hype, gameMode, W, player.member, isSquadMode, runBoosters);
+    }
+    if (previewRunActive) {
+      ctx.save();
+      ctx.font = 'bold 8px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#090714';
+      ctx.fillRect(W / 2 - 78, 8, 156, 18);
+      ctx.strokeStyle = '#5ceeff';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(W / 2 - 78, 8, 156, 18);
+      ctx.fillStyle = '#5ceeff';
+      ctx.fillText(I18n.t('previewBadge', Math.ceil(previewRunRemaining)), W / 2, 20);
+      ctx.restore();
+    } else if (activeGhostRace && activeGhostRace.trackId === activeTrack.id && state === 'playing') {
+      const estGhostScore = Math.round(activeGhostRace.score * Math.min(1, songTime / Math.max(10, activeChart.duration)));
+      const diffPts = Math.floor(score) - estGhostScore;
+      ctx.save();
+      ctx.font = 'bold 7px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#090714';
+      ctx.fillRect(W / 2 - 60, 8, 120, 16);
+      ctx.strokeStyle = diffPts >= 0 ? '#3ce88b' : '#ff6ec7';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(W / 2 - 60, 8, 120, 16);
+      ctx.fillStyle = diffPts >= 0 ? '#3ce88b' : '#ff9ed8';
+      ctx.fillText(diffPts >= 0 ? I18n.t('ghostAhead', formatNum(diffPts)) : I18n.t('ghostBehind', formatNum(-diffPts)), W / 2, 19);
+      ctx.restore();
+    }
     if (Sprites.drawBossHpBar && activeBoss) {
       Sprites.drawBossHpBar(ctx, activeBoss, noteAmmo, I18n ? I18n.getLang() : 'tr');
       if (activeBoss.coopCount && activeBoss.coopCount > 1) {
@@ -5820,6 +6119,80 @@
       if (store.setHapticsEnabled) store.setHapticsEnabled(optHaptics.checked);
     });
   }
+  if (optNotifications) {
+    optNotifications.checked = Boolean(store.isNotificationsEnabled && store.isNotificationsEnabled() && typeof Notification !== 'undefined' && Notification.permission === 'granted');
+    optNotifications.addEventListener('change', async () => {
+      if (!optNotifications.checked) {
+        if (store.setNotificationsEnabled) store.setNotificationsEnabled(false);
+        return;
+      }
+      if (typeof Notification === 'undefined') { optNotifications.checked = false; return; }
+      try {
+        const perm = await Notification.requestPermission();
+        const ok = perm === 'granted';
+        optNotifications.checked = ok;
+        if (store.setNotificationsEnabled) store.setNotificationsEnabled(ok);
+        if (ok) {
+          trackEvent('notif_opt_in', 'settings');
+          showPaymentBanner(I18n.t('notifyEnabledToast'));
+        }
+      } catch {
+        optNotifications.checked = false;
+      }
+    });
+  }
+  btnShowFullMenu?.addEventListener('click', () => {
+    firstRunMenuExpanded = true;
+    syncFirstRunMenuMode();
+  });
+  resNickPrompt?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const res = store.setNickname(resNickInput ? resNickInput.value : '');
+    if (res && res.ok) {
+      resNickPrompt.hidden = true;
+      renderWalletUI();
+      showPaymentBanner(I18n.t('resNickSaved', res.nickname));
+      if (lastSubmittedRunPayload) {
+        lastSubmittedRunPayload.playerName = res.nickname;
+        void submitScoreToLeaderboard(lastSubmittedRunPayload);
+      }
+    }
+  });
+  btnResGhostShare?.addEventListener('click', async () => {
+    const payload = {
+      v: 1,
+      n: getDisplayName().slice(0, 14),
+      m: player.member,
+      s: store.getEquippedSkin(),
+      t: activeTrack.id,
+      sc: lastResultSummary ? lastResultSummary.score : Math.floor(score),
+      d: bytesToBase64Url(ghostRecordedSamples.slice(0, 240)),
+    };
+    const encoded = bytesToBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+    const url = `https://play.biblox.com.tr/?ghost=${encodeURIComponent(encoded)}`;
+    trackEvent('ghost_share', activeTrack.id);
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'PIXEL BEAT JUMP — Hayalet Yarış', text: I18n.t('ghostBanner', payload.n, formatNum(payload.sc)), url });
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+      }
+    } catch {}
+    showPaymentBanner(I18n.t('ghostCopied'));
+  });
+  btnResNotifyOptIn?.addEventListener('click', async () => {
+    if (typeof Notification === 'undefined') return;
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        if (store.setNotificationsEnabled) store.setNotificationsEnabled(true);
+        if (optNotifications) optNotifications.checked = true;
+        btnResNotifyOptIn.hidden = true;
+        trackEvent('notif_opt_in', 'results');
+        showPaymentBanner(I18n.t('notifyEnabledToast'));
+      }
+    } catch {}
+  });
 
   document.getElementById('btnResetWallet').addEventListener('click', () => {
     store.resetAll();
@@ -6649,10 +7022,36 @@
       window.history.replaceState(null, '', cleanHref);
       showPaymentBanner(I18n.t('citySharedBanner', sharedCityConfig.name));
     }
+    const rawGhost = cUrl.searchParams.get('ghost');
+    if (rawGhost && rawGhost.length <= 1400) {
+      try {
+        const gObj = JSON.parse(new TextDecoder().decode(base64UrlToBytes(rawGhost)));
+        if (gObj && gObj.v === 1 && typeof gObj.t === 'string' && Tracks.TRACKS.some((t) => t.id === gObj.t)) {
+          const validMembers = new Set(['NOVA', 'LUNA', 'KAI', 'ZARA']);
+          const validSkins = new Set(['skin-classic', 'skin-season', 'skin-cyber', 'skin-gold']);
+          const rawSamples = gObj.d ? base64UrlToBytes(gObj.d) : new Uint8Array(0);
+          activeGhostRace = {
+            name: String(gObj.n || 'Oyuncu').replace(/[<>&"'`\\]/g, '').trim().slice(0, 14) || 'Oyuncu',
+            member: validMembers.has(gObj.m) ? gObj.m : 'NOVA',
+            skin: validSkins.has(gObj.s) ? gObj.s : 'skin-classic',
+            trackId: gObj.t,
+            score: Math.max(0, Math.min(5000000, Math.floor(Number(gObj.sc) || 0))),
+            samples: rawSamples,
+          };
+          loadTrack(Tracks.getTrackById(activeGhostRace.trackId));
+          trackEvent('ghost_race_start', activeGhostRace.trackId);
+          showPaymentBanner(I18n.t('ghostBanner', activeGhostRace.name, formatNum(activeGhostRace.score)));
+        }
+      } catch {}
+      cUrl.searchParams.delete('ghost');
+      const cleanHref = cUrl.pathname + (cUrl.search ? cUrl.search : '') + (cUrl.hash || '');
+      window.history.replaceState(null, '', cleanHref);
+    }
   } catch {}
 
   resetRun(getDefaultPlayBeat());
   trackEvent('page_view');
+  trackEvent('session_start', `d${getCohortDays()}`);
 
   const inviteRoom = mp.readRoomCodeFromUrl();
   if (inviteRoom) {

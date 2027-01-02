@@ -5,7 +5,7 @@
   const RECONNECT_DELAYS_MS = [1000, 2000, 3000, 5000, 5000, 5000, 5000, 5000];
 
   const ALLOWED_MEMBERS = new Set(['NOVA', 'LUNA', 'KAI', 'ZARA']);
-  const ALLOWED_SKINS = new Set(['skin-classic', 'skin-cyber', 'skin-gold']);
+  const ALLOWED_SKINS = new Set(['skin-classic', 'skin-season', 'skin-cyber', 'skin-gold']);
 
   function sanitizeName(raw) {
     return String(raw || 'OYUNCU')
